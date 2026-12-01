@@ -13,7 +13,23 @@ interface StudioRouteStorage {
   removeItem(key: string): void;
 }
 
+function normalizeCompareReturn(value: string): string {
+  if (value === "/compare") return value;
+  if (!value.startsWith("/compare?") || value.includes("#")) return "";
+  const selected = new URLSearchParams(value.slice("/compare?".length));
+  const validated = new URLSearchParams();
+  for (const [key, field] of selected) {
+    if (validated.has(key)) return "";
+    if (key === "project" && PROJECT_ID.test(field)) validated.set(key, field);
+    else if (key === "job" && /^[a-z][a-z-]{0,23}$/.test(field)) validated.set(key, field);
+    else return "";
+  }
+  return validated.size ? `/compare?${validated}` : "/compare";
+}
+
 export function normalizeStudioSignInRoute(hash: unknown): string {
+  if (typeof hash === "string" && hash.length <= 180 && hash.startsWith("/compare"))
+    return normalizeCompareReturn(hash);
   if (typeof hash !== "string" || !hash.startsWith("#/") || hash.length > 180) return "";
   const route = parseStudioHash(hash);
   const projectId = "projectId" in route ? route.projectId : "";

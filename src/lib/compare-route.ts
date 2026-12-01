@@ -13,6 +13,7 @@ import {
 } from "./auth.ts";
 import { comparePage } from "./compare-page.ts";
 import {
+  JOB_GROUPS,
   jobCatalogue,
   latestPerModel,
   likeForLike,
@@ -80,6 +81,15 @@ export interface CompareRouteDeps {
   ): Promise<CompareProjectRow | null>;
 }
 
+function compareReturnPath(params: URLSearchParams): string {
+  const selected = new URLSearchParams();
+  const [project, ...extraProjects] = params.getAll("project");
+  if (project && !extraProjects.length && /^prj_[0-9a-f]{32}$/.test(project)) selected.set("project", project);
+  const [job, ...extraJobs] = params.getAll("job");
+  if (!extraJobs.length && JOB_GROUPS.some(group => group.id === job)) selected.set("job", job);
+  return selected.size ? `/compare?${selected}` : "/compare";
+}
+
 /**
  * Build the private `/compare` response. The Worker matches the route.
  *
@@ -100,7 +110,7 @@ export async function compareRouteResponse(
     if (!(error instanceof HttpError && error.status === 401)) throw error;
     return new Response(
       loginPage({
-        next: "/compare",
+        next: compareReturnPath(url.searchParams),
         revision: deps.revision,
         bridged: Boolean(env.BRIDGE_SECRET),
         composerOrigin: env.COMPOSER_ORIGIN,

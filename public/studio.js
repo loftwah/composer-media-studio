@@ -480,8 +480,12 @@ async function boot() {
   state.destinations = data.destinations ?? {};
   state.woodhouseShare = data.woodhouseShare === true;
   state.showcase = data.showcase ?? [];
-  const returnedHash = consumeStudioSignInRoute(location.hash);
-  if (returnedHash) history.replaceState(history.state, "", returnedHash);
+  const returnedRoute = consumeStudioSignInRoute(location.hash);
+  if (returnedRoute.startsWith("/compare")) {
+    location.replace(returnedRoute);
+    return;
+  }
+  if (returnedRoute) history.replaceState(history.state, "", returnedRoute);
   const openedHash = location.hash;
   const route = parseHash();
   const invalidRoute = route.view === "invalid";

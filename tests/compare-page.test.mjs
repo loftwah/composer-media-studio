@@ -23,6 +23,16 @@ test('a signed-out reader is refused with the Compare login page', async () => {
   assert.match(html, /Owner passphrase/);
 });
 
+test('the sign-in screen carries only its validated comparison destination', async () => {
+  const { call } = await fixture();
+  const projectId = 'prj_' + '1'.repeat(32);
+  const good = await call(`/compare?project=${projectId}&job=reference-edit&data=drop`, null);
+  assert.equal(good.status, 401);
+  assert.match(await good.text(), new RegExp(`name="next" value="/compare\\?project=${projectId}&amp;job=reference-edit"`));
+  const invalid = await call(`/compare?project=${projectId}&project=${projectId}&job=unavailable`, null);
+  assert.match(await invalid.text(), /name="next" value="\/compare"/);
+});
+
 test('the compare path keeps answering methods other than GET', async () => {
   const { env, project, owner } = await fixture();
   const response = await worker.fetch(new Request(`https://studio.test/compare?project=${encodeURIComponent(project.id)}`, {

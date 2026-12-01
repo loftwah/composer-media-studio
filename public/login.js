@@ -3,16 +3,23 @@
 // Authored here; public/login.js is emitted by scripts/launcher-assets.mjs.
 import { rememberStudioSignInRoute } from "./studio-login-return.js";
 const studioSignIn = location.pathname === "/studio" || location.pathname === "/login";
+const form = document.querySelector("#login-form");
+const compareSignIn = location.pathname === "/compare";
+const rememberReturn = () => {
+    if (compareSignIn)
+        rememberStudioSignInRoute(form.querySelector('[name="next"]')?.value);
+    else if (studioSignIn)
+        rememberStudioSignInRoute(location.hash);
+};
 const continueLink = document.querySelector("[data-composer-sign-in]");
-if (studioSignIn) {
+if (studioSignIn || compareSignIn) {
     continueLink?.addEventListener("click", (event) => {
         if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
             event.ctrlKey || event.shiftKey || event.altKey)
             return;
-        rememberStudioSignInRoute(location.hash);
+        rememberReturn();
     });
 }
-const form = document.querySelector("#login-form");
 const status = document.querySelector("#login-status");
 form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -33,8 +40,7 @@ form.addEventListener("submit", async (event) => {
             form.querySelector('[name="passphrase"]').select();
             return;
         }
-        if (studioSignIn)
-            rememberStudioSignInRoute(location.hash);
+        rememberReturn();
         location.href = "/";
     }
     catch {

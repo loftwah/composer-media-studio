@@ -78,3 +78,15 @@ test("broken browser storage and corrupted stored data do not affect sign-in", (
   assert.doesNotThrow(() => rememberStudioSignInRoute(library, blocked, now));
   assert.equal(consumeStudioSignInRoute("", blocked, now), "");
 });
+
+test("retains a comparison destination without allowing an external URL", () => {
+  const sameTab = storage();
+  const route = `/compare?project=${project}&job=reference-edit`;
+  rememberStudioSignInRoute(route, sameTab, now);
+  assert.equal(consumeStudioSignInRoute("", sameTab, now + 1), route);
+  assert.equal(consumeStudioSignInRoute("", sameTab, now + 2), "");
+  for (const invalid of [
+    "//example.org/compare", "https://example.org/compare", "/compare/other", "/compare#private",
+    "/compare?next=https://example.org", "/compare?job=still&job=music", "/compare?project=outside",
+  ]) assert.equal(normalizeStudioSignInRoute(invalid), "", invalid);
+});

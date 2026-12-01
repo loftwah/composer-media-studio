@@ -3,18 +3,23 @@
 import { rememberStudioSignInRoute } from "./studio-login-return.js";
 
 const studioSignIn = location.pathname === "/studio" || location.pathname === "/login";
+const form = document.querySelector<HTMLFormElement>("#login-form")!;
+const compareSignIn = location.pathname === "/compare";
+const rememberReturn = () => {
+  if (compareSignIn) rememberStudioSignInRoute(form.querySelector<HTMLInputElement>('[name="next"]')?.value);
+  else if (studioSignIn) rememberStudioSignInRoute(location.hash);
+};
 const continueLink = document.querySelector<HTMLAnchorElement>("[data-composer-sign-in]");
-if (studioSignIn) {
+if (studioSignIn || compareSignIn) {
   continueLink?.addEventListener("click", (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
         event.ctrlKey || event.shiftKey || event.altKey) return;
-    rememberStudioSignInRoute(location.hash);
+    rememberReturn();
   });
 }
 
 type LoginResponse = { error?: { message?: string } };
 
-const form = document.querySelector<HTMLFormElement>("#login-form")!;
 const status = document.querySelector<HTMLElement>("#login-status")!;
 
 form.addEventListener("submit", async (event) => {
@@ -36,7 +41,7 @@ form.addEventListener("submit", async (event) => {
       form.querySelector<HTMLInputElement>('[name="passphrase"]')!.select();
       return;
     }
-    if (studioSignIn) rememberStudioSignInRoute(location.hash);
+    rememberReturn();
     location.href = "/";
   } catch {
     status.textContent = "Could not reach the studio. Check the connection.";
