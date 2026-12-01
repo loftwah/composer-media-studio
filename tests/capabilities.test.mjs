@@ -6,11 +6,14 @@ import assert from "node:assert/strict";
 import {
   CAPABILITIES_KEY,
   CAPABILITIES_STATE_KEY,
+  CAPABILITIES_OBSERVATION_KEY,
   buildAlerts,
   capabilityManifest,
   falModelMatches,
   parseCloudflareModelPage,
   parseFalModel,
+  readCapabilityManifest,
+  readCapabilityState,
   refreshCapabilities,
 } from "../src/lib/capabilities.ts";
 import { publicDiagnosticsResponse } from "../src/lib/public-diagnostics.ts";
@@ -97,12 +100,11 @@ test("a complete refresh keeps the manifest and spends nothing", async () => {
   assert.equal(result.state.outcome, "complete");
   assert.equal(result.state.modelCalls, 0);
   assert.equal(result.state.issuesWritten, 0);
-  assert.ok(bucket.objects.has(CAPABILITIES_KEY));
-  assert.ok(bucket.objects.has(CAPABILITIES_STATE_KEY));
-  const stored = JSON.parse(new TextDecoder().decode(bucket.objects.get(CAPABILITIES_KEY)));
+  assert.deepEqual(bucket.puts, [CAPABILITIES_OBSERVATION_KEY]);
+  const stored = await readCapabilityManifest(env);
   assert.equal(stored.checkedAt, "2026-11-15T00:00:00.000Z");
   assert.equal(stored.lastGoodAt, "2026-11-15T00:00:00.000Z");
-  const state = JSON.parse(new TextDecoder().decode(bucket.objects.get(CAPABILITIES_STATE_KEY)));
+  const state = await readCapabilityState(env);
   assert.equal(state.nextDueAt, "2026-11-16T00:00:00.000Z");
 });
 
@@ -114,7 +116,7 @@ test("a partial refresh retains the last good manifest and raises one schema ite
   assert.equal(result.state.outcome, "partial");
   assert.equal(result.manifest.lastGoodAt, "2026-11-15T00:00:00.000Z");
   assert.ok(result.manifest.alerts.some((alert) => alert.id === "schema:studio-craft:cloudflare-workers-ai"));
-  assert.ok(env.MEDIA.objects.has(CAPABILITIES_KEY), "the failed run still records what it checked");
+  assert.ok(env.MEDIA.objects.has(CAPABILITIES_OBSERVATION_KEY), "the failed run still records what it checked");
 });
 
 test("a provider price change creates one migration item, not a new default", async () => {
@@ -233,4 +235,76 @@ test("pricing returns to the reviewed baseline and resolves", async () => {
   setPrice("$1");
   const resolved = await refreshCapabilities(env, { now: Date.parse("2026-11-17T00:00:00Z"), fetchImpl });
   assert.ok(!resolved.manifest.alerts.some((alert) => alert.id === "pricing:studio-craft"));
+});
+
+test("an older finishing refresh keeps the newer observation and its alerts", async () => {
+  const { env, fetchImpl } = refreshEnv();
+  const base = Date.parse("2026-11-15T00:00:00Z");
+  await refreshCapabilities(env, { now: base, fetchImpl });
+  const newer = refreshEnv();
+  newer.setPrice("$2");
+  let entered, resume;
+  const started = new Promise(resolve => { entered = resolve; });
+  const hold = new Promise(resolve => { resume = resolve; });
+  const late = refreshCapabilities(env, { force: true, now: base + 1000, fetchImpl: async (...args) => {
+    entered();
+    await hold;
+    return fetchImpl(...args);
+  }});
+  await started;
+  const current = await refreshCapabilities(env, { force: true, now: base + 2000, fetchImpl: newer.fetchImpl });
+  resume();
+  const older = await late;
+  const retained = await readCapabilityManifest(env);
+  assert.equal(retained.checkedAt, current.state.checkedAt);
+  assert.equal(retained.lastGoodAt, current.state.lastGoodAt);
+  assert.ok(retained.alerts.some(alert => alert.id === "pricing:studio-craft" && alert.current === "$2"));
+  assert.deepEqual(await readCapabilityState(env), current.state);
+  assert.equal(older.skipped, true);
+  assert.equal(older.reason, "superseded");
+});
+
+test("a newer observation rebases on the just-published alerts without fetching again", async () => {
+  const { env, fetchImpl, setPrice } = refreshEnv();
+  const base = Date.parse("2026-11-15T00:00:00Z");
+  await refreshCapabilities(env, { now: base, fetchImpl });
+  setPrice("$2");
+  let entered, resume;
+  const started = new Promise(resolve => { entered = resolve; });
+  const hold = new Promise(resolve => { resume = resolve; });
+  const newer = refreshCapabilities(env, { force: true, now: base + 2000, fetchImpl: async (...args) => {
+    entered();
+    await hold;
+    return fetchImpl(...args);
+  }});
+  await started;
+  const first = await refreshCapabilities(env, { force: true, now: base + 1000, fetchImpl });
+  resume();
+  const result = await newer;
+  assert.equal(result.skipped, false);
+  assert.equal(result.manifest.alerts.find(alert => alert.id === "pricing:studio-craft").firstSeenAt, first.manifest.checkedAt);
+  assert.equal((await readCapabilityManifest(env)).checkedAt, result.state.checkedAt);
+});
+
+test("a pre-upgrade observation stays readable and survives a failed publication attempt", async () => {
+  const { env, bucket, fetchImpl } = refreshEnv();
+  const now = Date.parse("2026-11-15T00:00:00Z");
+  const checkedAt = new Date(now).toISOString();
+  const manifest = capabilityManifest({ checkedAt, lastGoodAt: checkedAt });
+  const state = { checkedAt, outcome: "complete", nextDueAt: new Date(now+86_400_000).toISOString() };
+  const raw = value => new TextEncoder().encode(JSON.stringify(value));
+  await bucket.put(CAPABILITIES_KEY, raw(manifest));
+  await bucket.put(CAPABILITIES_STATE_KEY, raw(state));
+  assert.deepEqual(await readCapabilityManifest(env), manifest);
+  assert.deepEqual(await readCapabilityState(env), state);
+
+  const put = bucket.put.bind(bucket);
+  bucket.put = async () => { throw new Error("storage unavailable"); };
+  await assert.rejects(refreshCapabilities(env, { force: true, now: now+1000, fetchImpl }), /storage unavailable/);
+  assert.deepEqual(await readCapabilityManifest(env), manifest);
+  bucket.put = put;
+  const recovered = await refreshCapabilities(env, { force: true, now: now+2000, fetchImpl });
+  assert.equal(recovered.skipped, false);
+  assert.equal((await readCapabilityManifest(env)).checkedAt, recovered.state.checkedAt);
+  assert.deepEqual(await readCapabilityState(env), recovered.state);
 });

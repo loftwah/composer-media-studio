@@ -511,7 +511,8 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       nextDueAt: result.state.nextDueAt,
       openAlerts: result.state.openAlerts,
       modelCalls: 0,
-      manifest: result.manifest,
+      skipped: result.skipped,
+      ...(result.skipped ? { reason: result.reason } : { manifest: result.manifest }),
     });
   }
 

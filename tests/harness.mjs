@@ -50,10 +50,12 @@ export class FakeBucket {
     this.puts = [];
   }
   async put(key, bytes, options = {}) {
-    // A conditional write (Darkroom's immutable output) refuses an existing key.
-    if (options.onlyIf && this.objects.has(key)) return null;
+    const existing = this.meta.get(key);
+    const condition = options.onlyIf;
+    if (condition && (condition.etagMatches
+      ? condition.etagMatches !== existing?.etag : this.objects.has(key))) return null;
     this.objects.set(key, new Uint8Array(bytes));
-    this.meta.set(key, { httpMetadata: options.httpMetadata, customMetadata: options.customMetadata });
+    this.meta.set(key, { etag: `test-etag-${this.puts.length + 1}`, httpMetadata: options.httpMetadata, customMetadata: options.customMetadata });
     this.puts.push(key);
     return { version: `v${this.puts.length}` };
   }

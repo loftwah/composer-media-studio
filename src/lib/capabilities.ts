@@ -11,6 +11,7 @@ export const CAPABILITIES_VERSION = 1;
 export const CAPABILITIES_KEY = "capabilities/latest.json";
 export const CAPABILITIES_LAST_GOOD_KEY = "capabilities/last-good.json";
 export const CAPABILITIES_STATE_KEY = "capabilities/state.json";
+export const CAPABILITIES_OBSERVATION_KEY = "capabilities/observation-v1.json";
 export const CAPABILITIES_REFRESH_MS = 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_SOURCE_BYTES = 12 * 1024 * 1024;
@@ -128,7 +129,7 @@ export interface CapabilityRefreshState {
 }
 
 export type CapabilityRefreshResult =
-  | { skipped: true; reason: "not-due"; state: CapabilityRefreshState }
+  | { skipped: true; reason: "not-due" | "superseded" | "contended"; state: CapabilityRefreshState }
   | { skipped: false; manifest: CapabilityManifest; state: CapabilityRefreshState };
 
 export type FetchLike = (
@@ -138,6 +139,7 @@ export type FetchLike = (
 
 /** The narrow R2 surface this lane reads and writes. */
 export interface CapabilityBucketObject {
+  etag: string;
   arrayBuffer?: () => Promise<ArrayBuffer>;
   body?: ReadableStream<Uint8Array> | null;
 }
@@ -147,7 +149,10 @@ export interface CapabilityBucket {
   put(
     key: string,
     value: Uint8Array,
-    options: { httpMetadata: { contentType: string; cacheControl: string } },
+    options: {
+      httpMetadata: { contentType: string; cacheControl: string };
+      onlyIf?: { etagMatches: string } | { etagDoesNotMatch: string };
+    },
   ): Promise<unknown>;
 }
 
@@ -485,8 +490,15 @@ export function capabilityManifest({
   };
 }
 
-async function readJson(bucket: CapabilityBucket, key: string): Promise<unknown> {
-  const object = await bucket.get(key);
+interface CapabilityObservation {
+  version: 1;
+  manifest: CapabilityManifest;
+  state: CapabilityRefreshState;
+  // In a complete observation the manifest itself is the last good record.
+  lastGood: CapabilityManifest | null;
+}
+
+async function decodeJson(object: CapabilityBucketObject | null): Promise<unknown> {
   if (!object) return null;
   try {
     const text = typeof object.arrayBuffer === "function"
@@ -498,34 +510,37 @@ async function readJson(bucket: CapabilityBucket, key: string): Promise<unknown>
   }
 }
 
-async function writeJson(bucket: CapabilityBucket, key: string, value: unknown): Promise<void> {
-  await bucket.put(key, new TextEncoder().encode(JSON.stringify(value, null, 2)), {
-    httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl: "no-store" },
-  });
+async function readJson(bucket: CapabilityBucket, key: string): Promise<unknown> {
+  return decodeJson(await bucket.get(key));
 }
 
-/** The bucket holds JSON this module wrote. It is returned as-is; the in-code
- * manifest is used only when the object is missing or unreadable. */
+async function readObservation(bucket: CapabilityBucket): Promise<{ etag: string | null; value: CapabilityObservation | null }> {
+  const object = await bucket.get(CAPABILITIES_OBSERVATION_KEY);
+  const record = await decodeJson(object) as CapabilityObservation | null;
+  const value = record?.version === 1 && record.state && record.manifest &&
+    record.state.checkedAt === record.manifest.checkedAt ? record : null;
+  return { etag: object?.etag ?? null, value };
+}
+
+/** Public consumers keep the original manifest shape and can read pre-upgrade data. */
 export async function readCapabilityManifest(env: CapabilityEnv): Promise<CapabilityManifest> {
-  return ((await readJson(env.MEDIA, CAPABILITIES_KEY)) ?? capabilityManifest()) as CapabilityManifest;
+  const { value } = await readObservation(env.MEDIA);
+  return value?.manifest ?? ((await readJson(env.MEDIA, CAPABILITIES_KEY)) as CapabilityManifest | null) ?? capabilityManifest();
 }
 
 export async function readCapabilityState(env: CapabilityEnv): Promise<CapabilityRefreshState | null> {
-  return ((await readJson(env.MEDIA, CAPABILITIES_STATE_KEY)) as CapabilityRefreshState | null) ?? null;
+  const { value } = await readObservation(env.MEDIA);
+  return value?.state ?? (await readJson(env.MEDIA, CAPABILITIES_STATE_KEY)) as CapabilityRefreshState | null;
 }
 
-/** Run one bounded, read-only check. The previous manifest is the fallback. */
-export async function refreshCapabilities(
-  env: CapabilityEnv,
-  { now = Date.now(), fetchImpl = fetch, force = false }: CapabilityRefreshOptions = {},
-): Promise<CapabilityRefreshResult> {
-  const state = await readCapabilityState(env);
-  if (!force && state?.nextDueAt && Date.parse(state.nextDueAt) > now) {
-    return { skipped: true, reason: "not-due", state };
-  }
-  const lastGood = (await readJson(env.MEDIA, CAPABILITIES_LAST_GOOD_KEY)) as CapabilityManifest | null;
-  const latest = (await readJson(env.MEDIA, CAPABILITIES_KEY)) as CapabilityManifest | null;
-  const previous = (latest ?? lastGood ?? capabilityManifest()) as CapabilityManifest;
+function buildObservation(
+  latest: CapabilityManifest | null,
+  lastGood: CapabilityManifest | null,
+  rawSources: CapabilitySource[],
+  modelsDev: ModelsDevCheck | undefined,
+  now: number,
+): CapabilityObservation {
+  const previous = latest ?? lastGood ?? capabilityManifest();
   const previousAlerts: CapabilityAlert[] = Array.isArray(previous.alerts) ? previous.alerts : [];
   const priorSources = new Map(modelSources(lastGood).map((source) => [sourceKey(source), source]));
   for (const source of modelSources(previous)) {
@@ -534,14 +549,6 @@ export async function refreshCapabilities(
     }
   }
   const checkedAt = iso(now);
-  const workersAi = Object.values(models).filter((model) => CLOUDFLARE_ENDPOINT.test(model.endpoint));
-  const fal = Object.values(models).filter((model) => model.provider === "fal");
-  const results = await Promise.all([
-    ...workersAi.map((model) => checkCloudflare(fetchImpl, model, checkedAt)),
-    ...fal.map((model) => checkFal(fetchImpl, model, checkedAt)),
-    checkModelsDev(fetchImpl, checkedAt),
-  ]);
-  const rawSources = results.filter((result) => result.model) as CapabilitySource[];
   const sources = rawSources.map((source) => {
     if (source.status !== "unavailable") return source;
     const prior = priorSources.get(sourceKey(source));
@@ -556,7 +563,6 @@ export async function refreshCapabilities(
       factsCheckedAt: prior.factsCheckedAt ?? (prior.status === "ok" ? prior.checkedAt : null),
     };
   });
-  const modelsDev = results.find((result) => !result.model) as ModelsDevCheck | undefined;
   const alerts = buildAlerts(sources, [...priorSources.values()], previousAlerts);
   const complete = sources.every((source) => source.status === "ok") && modelsDev?.status === "ok";
   const manifest = capabilityManifest({
@@ -565,8 +571,6 @@ export async function refreshCapabilities(
     alerts,
     sources: [...sources, modelsDev].filter(Boolean) as ManifestSource[],
   });
-  await writeJson(env.MEDIA, CAPABILITIES_KEY, manifest);
-  if (complete) await writeJson(env.MEDIA, CAPABILITIES_LAST_GOOD_KEY, manifest);
   const next: CapabilityRefreshState = {
     checkedAt,
     outcome: complete ? "complete" : "partial",
@@ -577,8 +581,56 @@ export async function refreshCapabilities(
     modelCalls: 0,
     issuesWritten: 0,
   };
-  await writeJson(env.MEDIA, CAPABILITIES_STATE_KEY, next);
-  return { skipped: false, manifest, state: next };
+  return { version: 1, manifest, state: next, lastGood: complete ? null : lastGood };
+}
+
+/** Fetch once, then compare-and-set a coherent observation in the shared bucket. */
+export async function refreshCapabilities(
+  env: CapabilityEnv,
+  { now = Date.now(), fetchImpl = fetch, force = false }: CapabilityRefreshOptions = {},
+): Promise<CapabilityRefreshResult> {
+  let observation = await readObservation(env.MEDIA);
+  const startingState = observation.value?.state ??
+    await readJson(env.MEDIA, CAPABILITIES_STATE_KEY) as CapabilityRefreshState | null;
+  if (!force && startingState?.nextDueAt && Date.parse(startingState.nextDueAt) > now) {
+    return { skipped: true, reason: "not-due", state: startingState };
+  }
+  const checkedAt = iso(now);
+  const workersAi = Object.values(models).filter((model) => CLOUDFLARE_ENDPOINT.test(model.endpoint));
+  const fal = Object.values(models).filter((model) => model.provider === "fal");
+  const results = await Promise.all([
+    ...workersAi.map((model) => checkCloudflare(fetchImpl, model, checkedAt)),
+    ...fal.map((model) => checkFal(fetchImpl, model, checkedAt)),
+    checkModelsDev(fetchImpl, checkedAt),
+  ]);
+  const rawSources = results.filter((result) => result.model) as CapabilitySource[];
+  const modelsDev = results.find((result) => !result.model) as ModelsDevCheck | undefined;
+
+  // Failed publication attempts rebase the already fetched facts on the newest
+  // accepted observation. This keeps retained alerts and last-good evidence.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = observation.value;
+    const state = current?.state ?? startingState;
+    if (state && Date.parse(state.checkedAt) >= now) {
+      return { skipped: true, reason: "superseded", state };
+    }
+    const [latest, lastGood] = current
+      ? [current.manifest, current.state.outcome === "complete" ? current.manifest : current.lastGood]
+      : await Promise.all([CAPABILITIES_KEY, CAPABILITIES_LAST_GOOD_KEY].map(async key =>
+          await readJson(env.MEDIA, key) as CapabilityManifest | null));
+    const next = buildObservation(latest, lastGood, rawSources, modelsDev, now);
+    const written = await env.MEDIA.put(CAPABILITIES_OBSERVATION_KEY,
+      new TextEncoder().encode(JSON.stringify(next)), {
+        httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl: "no-store" },
+        onlyIf: observation.etag ? { etagMatches: observation.etag } : { etagDoesNotMatch: "*" },
+      });
+    if (written !== null) return { skipped: false, manifest: next.manifest, state: next.state };
+    observation = await readObservation(env.MEDIA);
+  }
+  if (observation.value) {
+    return { skipped: true, reason: "contended", state: observation.value.state };
+  }
+  throw new Error("Could not publish the capability observation. Existing evidence is unchanged.");
 }
 
 /** The every-minute cron calls this; it does real work at most once a day. */
