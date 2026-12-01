@@ -76,6 +76,7 @@ test("a revoked member loses private reads, media bytes and ranges", async () =>
   const grant = grants(["read", "generate"]);
   try {
     assert.equal((await call(env, `/api/projects/${project.id}`, { cookie })).status, 200);
+    assert.equal((await call(env, `/compare?project=${project.id}`, { cookie })).status, 200);
     assert.equal((await call(env, `/api/assets/${asset.id}/file`, { cookie })).status, 200);
     assert.equal((await call(env, `/api/assets/${asset.id}/file`, { cookie, method: "HEAD" })).status, 200);
     assert.equal(
@@ -101,6 +102,10 @@ test("a revoked member loses private reads, media bytes and ranges", async () =>
         403,
       );
       assert.equal((await call(env, `/api/state`, { cookie })).status, 403);
+      const comparison = await call(env, `/compare?project=${project.id}`, { cookie });
+      assert.equal(comparison.status, 403);
+      assert.equal(comparison.headers.get("cache-control"), "no-store");
+      assert.doesNotMatch(await comparison.text(), /Test studio/);
       const session = await call(env, `/api/session`, { cookie });
       const payload = await session.json();
       assert.equal(payload.signedIn, false);
@@ -119,6 +124,7 @@ test("a session grant that never included read cannot read at all", async () => 
   await addAsset(env, project, { id: "asset_read2", kind: "image" });
   const cookie = await bridge(env, { actions: ["edit"] });
   assert.equal((await call(env, `/api/projects/${project.id}`, { cookie })).status, 403);
+  assert.equal((await call(env, `/compare?project=${project.id}`, { cookie })).status, 403);
 });
 
 test("a project belongs to the workspace that created it", async () => {

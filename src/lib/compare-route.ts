@@ -7,7 +7,7 @@
 //
 import {
   projectAccessible,
-  readSession,
+  requireSession,
   type StudioSession,
   type StudioSessionProject,
 } from "./auth.ts";
@@ -25,9 +25,10 @@ import {
   type SavedGenerationRow,
 } from "./comparisons.ts";
 import { loginPage } from "./studio-shell.ts";
+import { HttpError } from "./util.mjs";
 
 /** The D1 statement members this branch calls. `run` keeps the seam
- *  assignable to auth's readSession environment without being invoked here. */
+ *  assignable to the shared auth environment without being invoked here. */
 interface CompareStatement {
   bind(...values: unknown[]): CompareStatement;
   first<Row = unknown>(): Promise<Row | null>;
@@ -92,8 +93,11 @@ export async function compareRouteResponse(
   url: URL,
   deps: CompareRouteDeps,
 ): Promise<Response> {
-  const session = await readSession(env, request);
-  if (!session) {
+  let session: StudioSession;
+  try {
+    session = await requireSession(env, request, "read");
+  } catch (error) {
+    if (!(error instanceof HttpError && error.status === 401)) throw error;
     return new Response(
       loginPage({
         next: "/compare",
