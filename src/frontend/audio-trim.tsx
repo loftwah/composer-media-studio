@@ -30,7 +30,7 @@ function AudioTrim() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingExample, setLoadingExample] = useState(false);
-  const showExample = location.hash === afterHours.hash;
+  const [showExample, setShowExample] = useState(() => location.hash === afterHours.hash);
   // Settings recorded only when a render succeeds: proof of what the finished
   // WAV actually contains, not what the controls currently show.
   const [applied, setApplied] = useState<string | null>(null);
@@ -40,6 +40,11 @@ function AudioTrim() {
   const exampleRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
+  useEffect(() => {
+    const navigate = () => setShowExample(location.hash === afterHours.hash);
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
   useEffect(() => () => {
     revision.current++;
     exampleRequest.current?.abort();
