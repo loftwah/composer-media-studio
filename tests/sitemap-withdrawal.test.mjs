@@ -144,3 +144,32 @@ test("withdrawing a publication removes it from the gallery and sitemap within t
   assert.equal((await get(env, "/feed.xml")).status, 404);
   assert.doesNotMatch(await (await get(env, "/sitemap.xml")).text(), /feed/);
 });
+
+test("public agent search discovers affordances and excludes publication records", async () => {
+  const { env, project } = await setup();
+  await publishedAsset(env, project, { id: "asset_search", slug: "catalogue-canary" });
+  const home = await (await get(env, "/")).text();
+  assert.match(home, /name="agent:endpoint" content="https:\/\/studio\.test\/\.well-known\/search\?q=\{query\}"/);
+  assert.match(home, /name="agent:documentation" content="https:\/\/studio\.test\/llms\.txt"/);
+  const route = base + "/.well-known/search";
+  const audio = await get(env, "/.well-known/search?q=audio+trim");
+  assert.match(audio.headers.get("content-type"), /^text\/markdown/);
+  assert.equal(audio.headers.get("content-signal"), "search=yes, ai-input=yes, ai-train=no");
+  assert.match(await audio.text(), /Source: https:\/\/studio\.test\/tools\/audio-trim/);
+  const video = await worker.fetch(new Request(route, {
+    method: "QUERY", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: "video captions" }),
+  }), {});
+  assert.equal(video.status, 200);
+  assert.equal(video.headers.get("cache-control"), "no-store");
+  assert.match(await video.text(), /Source: https:\/\/studio\.test\/tools\/video-clip/);
+  const unknown = await (await get(env, "/.well-known/search?q=catalogue-canary")).text();
+  assert.match(unknown, /No matching public tool or guide/);
+  assert.doesNotMatch(unknown, /catalogue-canary|PRIVATE/);
+  const tooLarge = await worker.fetch(new Request(route, {
+    method: "QUERY", headers: { "content-type": "text/plain" }, body: "x".repeat(1025),
+  }), {});
+  assert.equal(tooLarge.status, 413);
+  const post = await worker.fetch(new Request(route, { method: "POST" }), {});
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("allow"), "GET, HEAD, QUERY");
+});

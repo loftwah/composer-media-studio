@@ -83,6 +83,7 @@ import { verifyRenderLink } from "./lib/render-links.mjs";
 import { claimUploadLink, createUploadLink, loadUploadLink, readBoundedBody, verifyUploadLink } from "./lib/upload-links.mjs";
 import { inventory, policyFor, publishCandidate, setPolicy, boundedBackfill } from "./lib/publication-policy.mjs";
 import { bulkPublicationChange, publicationAudit } from "./lib/publication-bulk.mjs";
+import { agentSearchPath, publicAgentSearch } from "./lib/public-agent-search.ts";
 import { publicOrigin, publicDiscoveryResponse } from "./lib/sitemap.ts";
 import { checkPublicImage } from "./lib/public-image-privacy.ts";
 import { securityHeaders, studioResponseHeaders } from "./lib/response-headers.ts";
@@ -1813,6 +1814,7 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
 
 async function handlePublic(request, env, url) {
   const path = url.pathname;
+  if (path === agentSearchPath) return publicAgentSearch(request, url, publicOrigin(env, request.url));
 
   // Signed, single-use upload for one original. It carries no session cookie:
   // the signature, the staging row and the live agent connection are the

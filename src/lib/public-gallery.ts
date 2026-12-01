@@ -6,6 +6,7 @@
 // response headers; gallery-query.ts and gallery-cards.ts stay the shared
 // contracts, and page-head.ts owns the document chrome every page reuses.
 
+import { publicAgentSearchMeta } from "./public-agent-search.ts";
 import { escapeHtml } from "./util.mjs";
 import { composerShare, composerShowcase } from "./composer-share.ts";
 import { galleryPageHref, galleryHasFilters, galleryResultCount, galleryAudioEmpty, galleryActiveFilters, galleryCapabilityLabel, galleryKindLabel, type GalleryQueryState } from "./gallery-query.ts";
@@ -157,7 +158,8 @@ export function publicGallery({
   const focusScript = !home && items.length ? '<script src="/gallery-focus.js" defer></script>' : "";
   const canonicalPath = home ? "/" : page === 1 && !hasFilters && order === "newest" ? "/gallery" : null;
   const canonicalUrl = origin && canonicalPath ? new URL(canonicalPath, origin).href : null;
-  return `${head({ title: home ? "Media Studio — edit images, video and audio" : "Public gallery — Media Studio", description: home ? "Edit images, clip video or trim audio in your browser. Explore published work or open your Studio." : "Explore images, films and sound deliberately published from Media Studio.", ...publicGalleryOgImage(origin), url: canonicalUrl, extra: focusScript })}
+  const agentMeta = home && canonicalUrl ? publicAgentSearchMeta(new URL(canonicalUrl).origin) : "";
+  return `${head({ title: home ? "Media Studio — edit images, video and audio" : "Public gallery — Media Studio", description: home ? "Edit images, clip video or trim audio in your browser. Explore published work or open your Studio." : "Explore images, films and sound deliberately published from Media Studio.", ...publicGalleryOgImage(origin), url: canonicalUrl, extra: agentMeta + focusScript })}
 <body><a class="skip" href="#main">Skip to content</a>${publicStudioHeader({ sourceArtwork: woodhouseShare, active: home ? undefined : "gallery" })}
 <main id="main" class="public-gallery${home ? " public-gallery--home" : " public-gallery--catalogue"}">
 <section class="gallery-intro${home ? " gallery-intro--tools" : heroArtwork ? " gallery-intro--art" : ""}">

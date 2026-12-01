@@ -1,0 +1,99 @@
+// MIT. Discovery covers the same permanent public resources as llms.txt.
+import { escapeHtml } from "./util.mjs";
+
+export const agentSearchPath = "/.well-known/search";
+const maxBodyBytes = 1024;
+const maxQueryLength = 240;
+const instructions = "Search Media Studio’s public tools and guides with a few topic keywords. Results include Markdown excerpts and source links.";
+
+const resources = [
+  ["Browser tools", [
+    ["Image tools", "/tools/images", "Crop, resize and export image formats and social kits.", "photo pictures png jpeg webp dimensions"],
+    ["Video clip", "/tools/video-clip", "Trim footage, add captions or save a frame.", "video cut subtitles screenshot still clip browser"],
+    ["Audio trim", "/tools/audio-trim", "Keep part of a track and export the result.", "audio cut music song mp3 wav browser"],
+  ]],
+  ["Guides and published work", [
+    ["Help", "/help", "Find supported workflows and their limits.", "getting started workflow documentation how to local browser studio guide"],
+    ["Capabilities", "/capabilities.json", "Read the current machine-readable model and adapter manifest.", "ai cloudflare workers inference pricing limits models provider machine json"],
+    ["Public gallery", "/gallery", "Browse deliberately published, listed work.", "art film music audio images videos gallery showcase browse discover"],
+    ["Public sitemap", "/sitemap.xml", "Find currently eligible published URLs.", "sitemap crawl index public listed pages"],
+  ]],
+] as const;
+
+export function publicAgentResourceSections(origin: string): string {
+  return resources.map(([heading, pages]) =>
+    [`## ${heading}`, "", ...pages.map(([title, path, description]) =>
+      `- [${title}](${origin}${path}): ${description}`)].join("\n")
+  ).join("\n\n");
+}
+
+export function publicAgentSearchMeta(origin: string): string {
+  return Object.entries({
+    instructions,
+    endpoint: `${origin}${agentSearchPath}?q={query}`,
+    method: "GET",
+    documentation: `${origin}/llms.txt`,
+  }).map(([key, value]) => `<meta name="agent:${key}" content="${escapeHtml(value)}">`).join("\n");
+}
+
+const stopWords = new Set("a an and are can do for from how i in is me my of on or please the to use what where with you your".split(" "));
+const terms = (text: string): Set<string> => new Set(
+  (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(word => !stopWords.has(word)),
+);
+const index = resources.flatMap(([, pages]) => pages.map(([title, path, description, keywords]) => ({
+  title, path, description, titleWords: terms(title), words: terms(`${title} ${description} ${keywords}`),
+})));
+
+function markdown(request: Request, body: string, status = 200, extra?: HeadersInit): Response {
+  const headers = new Headers(extra);
+  headers.set("Content-Type", "text/markdown; charset=utf-8");
+  headers.set("Cache-Control", status === 200 && request.method !== "QUERY" ? "public, max-age=60" : "no-store");
+  headers.set("Content-Signal", "search=yes, ai-input=yes, ai-train=no");
+  return new Response(request.method === "HEAD" ? null : body, { status, headers });
+}
+
+async function queryBody(request: Request): Promise<{ query?: unknown; status?: number }> {
+  const type = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (type !== "text/plain" && type !== "application/json") return { status: 415 };
+  const reader = request.body?.getReader();
+  if (!reader) return { status: 400 };
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let body = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBodyBytes) return { status: 413 };
+      body += decoder.decode(value, { stream: true });
+    }
+    body += decoder.decode();
+    return { query: type === "application/json" ? JSON.parse(body)?.q : body };
+  } catch {
+    return { status: 400 };
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+export async function publicAgentSearch(request: Request, url: URL, origin: string): Promise<Response> {
+  if (!["GET", "HEAD", "QUERY"].includes(request.method)) {
+    return markdown(request, "", 405, { Allow: "GET, HEAD, QUERY" });
+  }
+  const { query, status } = request.method === "QUERY" ? await queryBody(request) : { query: url.searchParams.get("q"), status: undefined };
+  if (status === 413) return markdown(request, "Search body exceeds 1024 bytes.\n", status);
+  if (status === 415) return markdown(request, "Use text/plain or application/json for QUERY.\n", status);
+  if (typeof query !== "string" || !query.trim() || query.length > maxQueryLength) {
+    return markdown(request, "Supply a search query of 1 to 240 characters.\n", 400);
+  }
+
+  const keywords = [...terms(query)];
+  const results = index.filter(page => keywords.length && keywords.every(word => page.words.has(word)))
+    .map(page => ({ ...page, rank: keywords.filter(word => page.titleWords.has(word)).length }))
+    .sort((first, second) => second.rank - first.rank)
+    .slice(0, 3)
+    .map(({ title, path, description }) => `## ${title}\n\n${description}\n\nSource: ${origin}${path}\n`);
+  const body = results.join("\n") || "No matching public tool or guide. Try fewer keywords or browse the public guide at /llms.txt.\n";
+  return markdown(request, "# Media Studio public search\n\n" + body);
+}

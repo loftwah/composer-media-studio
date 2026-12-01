@@ -21,6 +21,7 @@
 // (/sitemap-1.xml, ...), each within the same URL cap. Everything is derived
 // from the same eligibility query on each read: no sitemap rows are stored.
 
+import { agentSearchPath, publicAgentResourceSections } from "./public-agent-search.ts";
 import { escapeHtml } from "./util.mjs";
 import { notFoundPage } from "./public-tool-pages.ts";
 
@@ -152,18 +153,11 @@ function publicAgentGuide(origin: string): string {
     "",
     "The three browser tools below can be used without an account. The capabilities manifest describes this installation's generation models, limits and pricing estimates. It does not grant workspace access or permission to run inference.",
     "",
-    "## Browser tools",
+    publicAgentResourceSections(origin),
     "",
-    `- [Image tools](${origin}/tools/images): Crop, resize and export image formats and social kits.`,
-    `- [Video clip](${origin}/tools/video-clip): Trim footage, add captions or save a frame.`,
-    `- [Audio trim](${origin}/tools/audio-trim): Keep part of a track and export the result.`,
+    "## Search these tools and guides",
     "",
-    "## Guides and published work",
-    "",
-    `- [Help](${origin}/help): Find supported workflows and their limits.`,
-    `- [Capabilities](${origin}/capabilities.json): Read the current machine-readable model and adapter manifest.`,
-    `- [Public gallery](${origin}/gallery): Browse deliberately published, listed work.`,
-    `- [Public sitemap](${origin}/sitemap.xml): Find currently eligible published URLs.`,
+    `Use GET \`${origin}${agentSearchPath}?q=keywords\` or send a text/plain or JSON { "q": "keywords" } body with the HTTP QUERY method. Use a few words such as \`audio trim\` or \`video captions\`. Results are sourced Markdown.`,
     "",
   ].join("\n");
 }
