@@ -89,11 +89,14 @@ test("the gallery leads with a curated film and keeps its full browse path", () 
   assert.match(html, /id="gallery-results"/);
 });
 
-test("discovery pages share the versioned editing card from this installation", () => {
+test("discovery pages declare their canonical URL and versioned editing card", () => {
   const origin = "https://independent.example";
   const image = `${origin}/media-studio-next-cut-20261128.png`;
   for (const options of [{ home: true }, {}]) {
     const html = publicGallery({ ...options, origin });
+    const canonical = `${origin}${options.home ? "/" : "/gallery"}`;
+    assert.ok(html.includes(`<link rel="canonical" href="${canonical}">`));
+    assert.ok(html.includes(`<meta property="og:url" content="${canonical}">`));
     assert.ok(html.includes(`<meta property="og:image" content="${image}">`), "absolute and explicit version");
     assert.match(html, /<meta property="og:image:type" content="image\/png">/);
     assert.match(html, /<meta property="og:image:width" content="1200">/);
@@ -106,5 +109,7 @@ test("discovery pages share the versioned editing card from this installation", 
   }
   const bare = publicGallery({ home: true });
   assert.match(bare, /<meta name="twitter:card" content="summary">/);
-  assert.doesNotMatch(bare, /og:image|twitter:image/);
+  assert.doesNotMatch(bare, /og:image|twitter:image|og:url|rel="canonical"/);
+  const filtered = publicGallery({ origin, query: "clip", page: 2 });
+  assert.doesNotMatch(filtered, /og:url|rel="canonical"/);
 });
