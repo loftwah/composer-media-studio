@@ -8,6 +8,13 @@ import { encodeWav } from "../../public/wav.js";
 import "./audio-trim.css";
 
 const MAX_BYTES = 16 * 1024 * 1024;
+const afterHours = {
+  hash: "#example=after-hours",
+  url: "/samples/after-hours-lesson-v1.mp3",
+  name: "After Hours — lesson excerpt.mp3",
+  original: "https://fm.loftwah.com/media/refined/After%20Hours.mp3",
+  bytes: 1_442_025,
+};
 
 function AudioTrim() {
   const [file, setFile] = useState<File | null>(null);
@@ -22,15 +29,21 @@ function AudioTrim() {
   const [fadeOut, setFadeOut] = useState(0);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loadingExample, setLoadingExample] = useState(false);
+  const showExample = location.hash === afterHours.hash;
   // Settings recorded only when a render succeeds: proof of what the finished
   // WAV actually contains, not what the controls currently show.
   const [applied, setApplied] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
+  const exampleRequest = useRef<AbortController | null>(null);
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
-  useEffect(() => () => { revision.current++; }, []);
+  useEffect(() => () => {
+    revision.current++;
+    exampleRequest.current?.abort();
+  }, []);
   // A finished WAV outlives draft edits: only a successful replacement, or a
   // valid new source, clears it. The draft key is compared with the recorded
   // one on every render, so returning to the same settings drops the note.
@@ -91,6 +104,34 @@ function AudioTrim() {
     }
     finally { if (current === revision.current) setBusy(false); }
   }
+  async function loadExample() {
+    if (busy || importing || exampleRequest.current) return;
+    const controller = new AbortController();
+    exampleRequest.current = controller;
+    setLoadingExample(true);
+    try {
+      const response = await fetch(afterHours.url, {
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
+      });
+      if (!response.ok || response.headers.get("Content-Type") !== "audio/mpeg" ||
+          Number(response.headers.get("Content-Length")) !== afterHours.bytes) {
+        await response.body?.cancel();
+        throw new Error("The example could not be downloaded.");
+      }
+      const audio = await response.blob();
+      if (audio.size !== afterHours.bytes) throw new Error("The example download was incomplete.");
+      await choose(new File([audio], afterHours.name, { type: audio.type }));
+    } catch {
+      if (!controller.signal.aborted) setMessage(
+        file ? "The example could not be loaded. Your current track is still ready." : "The example could not be loaded. Try again or choose your own audio.",
+      );
+    } finally {
+      exampleRequest.current = null;
+      if (!controller.signal.aborted) setLoadingExample(false);
+    }
+  }
   function makeClip() {
     if (!buffer || busy) return;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > buffer.duration || start >= end) { setMessage("Choose an end after the start and within the track."); return; }
@@ -123,27 +164,31 @@ function AudioTrim() {
   return <main className="trim-page" id="main">
     <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p></header>
     <section className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
+      {showExample && <div className="trim-example">
+        <button type="button" disabled={busy || importing || loadingExample} onClick={() => void loadExample()}>Load After Hours excerpt</button>
+        <p className="trim-note">36-second excerpt from <a href={afterHours.original}>After Hours by LoftwahFM</a>, made with Suno. Choose a 15-second section and add fades.</p>
+      </div>}
       <label className="trim-file">
         Choose audio
         <input
           ref={chooser}
           type="file"
           accept="audio/*,.mp3,.wav,.m4a"
-          disabled={importing}
+          disabled={importing || loadingExample}
           aria-disabled={busy}
           onClick={event => { if (busy) event.preventDefault(); }}
-          onChange={event => { if (!busy && !importing) void choose(event.currentTarget.files?.[0]); }}
+          onChange={event => { if (!busy && !importing && !exampleRequest.current) void choose(event.currentTarget.files?.[0]); }}
         />
       </label>
       <p className="trim-note">Sources up to 16 MB and 5 minutes, mono or stereo. Make a WAV of up to 3 minutes and 64 MiB; high-rate audio may need a shorter selection. Longer sources start with a 60-second selection. Decoded audio must fit within 128 MiB on this device; browser support varies.</p>
       {file && buffer && <><p><strong>{file.name}</strong> · {buffer.duration.toFixed(2)} seconds</p><canvas ref={canvas} width="800" height="110" className="trim-wave" aria-label="Waveform of the original audio" role="img"/><audio controls src={sourceUrl} aria-label="Original audio" />
         <div className="trim-fields">
-          <label>Start (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy} value={Number.isNaN(start) ? "" : start} onChange={e => change(setStart,e.target.value)} /></label>
-          <label>End (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy} value={Number.isNaN(end) ? "" : end} onChange={e => change(setEnd,e.target.value)} /></label>
-          <label>Fade in (seconds)<input type="number" min="0" step="0.01" disabled={importing || busy} value={Number.isNaN(fadeIn) ? "" : fadeIn} onChange={e => change(setFadeIn,e.target.value)} /></label>
-          <label>Fade out (seconds)<input type="number" min="0" step="0.01" disabled={importing || busy} value={Number.isNaN(fadeOut) ? "" : fadeOut} onChange={e => change(setFadeOut,e.target.value)} /></label>
-        </div><button type="button" disabled={importing || busy} onClick={makeClip}>Make WAV</button></>}
-      <p role="status" aria-live="polite">{busy ? "Reading audio on this device…" : message}</p>
+          <label>Start (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(start) ? "" : start} onChange={e => change(setStart,e.target.value)} /></label>
+          <label>End (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(end) ? "" : end} onChange={e => change(setEnd,e.target.value)} /></label>
+          <label>Fade in (seconds)<input type="number" min="0" step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(fadeIn) ? "" : fadeIn} onChange={e => change(setFadeIn,e.target.value)} /></label>
+          <label>Fade out (seconds)<input type="number" min="0" step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(fadeOut) ? "" : fadeOut} onChange={e => change(setFadeOut,e.target.value)} /></label>
+        </div><button type="button" disabled={importing || busy || loadingExample} onClick={makeClip}>Make WAV</button></>}
+      <p role="status" aria-live="polite">{busy ? "Reading audio on this device…" : loadingExample ? "Downloading the example…" : message}</p>
       {outputUrl && <div className="trim-result" aria-busy={busy}><h2>{previous ? "Previous export" : "Your clip"}</h2>{previous && <p className="trim-note">Your settings changed after this WAV was made. Make WAV updates it; until then this is your last successful export.</p>}<audio controls src={outputUrl} aria-label="Trimmed audio"/><a className="button" href={outputUrl} download={`${file?.name.replace(/\.[^.]+$/, "") || "audio"}-trimmed.wav`}>Save WAV</a><p className="trim-note">The original is unchanged.</p>{outputBlob && <div inert={busy || undefined}><LocalImport key={outputUrl} blob={outputBlob} filename={`${file?.name.replace(/\.[^.]+$/, "") || "audio"}-trimmed.wav`} operation="trim audio" format="wav" onBusyChange={setImporting}/></div>}</div>}
     </section>
   </main>;
