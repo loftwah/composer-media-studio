@@ -17,7 +17,7 @@ interface PublicWorksStatement {
   all<Row>(): Promise<{ results: Row[] }>;
 }
 
-interface PublicCatalogueEnv {
+export interface PublicCatalogueEnv {
   DB: { prepare(query: string): PublicWorksStatement };
 }
 
@@ -95,6 +95,28 @@ const capabilitySql = `CASE
 // single page happens to contain.
 const CAPABILITY_ORDER = ["original", "variation", "refinement", "assembled"];
 
+// The gallery, sitemap and agent lookup share the same listing authority.
+export const listedPublicationJoin = "FROM publications p JOIN assets a ON a.id=p.asset_id AND a.project_id=p.project_id";
+export const listedPublicationPredicate = "p.listed=1 AND p.hidden=0 AND p.revoked_at IS NULL AND a.deleted_at IS NULL";
+export const listedPublicationOrder = "ORDER BY p.created_at DESC,p.id DESC";
+
+export interface ListedPublicationSearchRow {
+  slug: string;
+  title: string;
+  description: string | null;
+  kind: string;
+}
+
+export async function searchListedPublications(env: PublicCatalogueEnv, phrase: string): Promise<ListedPublicationSearchRow[]> {
+  const { results } = await env.DB.prepare(`
+    SELECT p.slug,substr(p.title,1,160) AS title,substr(p.description,1,320) AS description,a.kind
+    ${listedPublicationJoin}
+    WHERE ${listedPublicationPredicate}
+      AND (instr(lower(p.title),lower(?1)) > 0 OR instr(lower(p.description),lower(?1)) > 0)
+    ${listedPublicationOrder} LIMIT 3`).bind(phrase).all<ListedPublicationSearchRow>();
+  return results;
+}
+
 // One CTE keeps the card query, its total and its facet options on exactly the
 // same public boundary. `listed=1` is the deliberate listing decision: hidden,
 // unlisted, withdrawn and privately published rows never enter `works`.
@@ -105,14 +127,13 @@ const publicWorksSql = `WITH works AS (
     t.publication_id AS thumb_id,t.width AS thumb_width,t.height AS thumb_height,
     pd.publication_id AS poster_preview_id,pd.width AS poster_preview_width,pd.height AS poster_preview_height,
     ${capabilitySql} AS capability
-  FROM publications p
-  JOIN assets a ON a.id=p.asset_id AND a.project_id=p.project_id
+  ${listedPublicationJoin}
   JOIN projects pr ON pr.id=p.project_id
   LEFT JOIN generations g ON g.id=a.generation_id AND g.project_id=p.project_id AND g.deleted_at IS NULL
   LEFT JOIN assets poster ON poster.id=p.poster_asset_id AND poster.project_id=p.project_id AND poster.kind='image' AND poster.deleted_at IS NULL
   LEFT JOIN publication_derivatives t ON t.publication_id=p.id AND t.kind='thumb'
   LEFT JOIN publication_derivatives pd ON pd.publication_id=p.id AND pd.kind='poster' AND pd.source_sha256=poster.sha256
-  WHERE p.listed=1 AND p.hidden=0 AND p.revoked_at IS NULL AND a.deleted_at IS NULL
+  WHERE ${listedPublicationPredicate}
 )`;
 const publicWorksFilter = `WHERE (?1 = '' OR instr(lower(title), lower(?1)) > 0 OR instr(lower(description), lower(?1)) > 0)
   AND (?2 = '' OR kind = ?2)

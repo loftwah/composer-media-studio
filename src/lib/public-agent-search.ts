@@ -1,10 +1,12 @@
-// MIT. Discovery covers the same permanent public resources as llms.txt.
+// MIT. Discover permanent public guides or search the current public gallery.
+import { galleryDescription } from "./gallery-cards.ts";
+import { searchListedPublications, type PublicCatalogueEnv } from "./public-catalogue.ts";
 import { escapeHtml } from "./util.mjs";
 
 export const agentSearchPath = "/.well-known/search";
 const maxBodyBytes = 1024;
 const maxQueryLength = 240;
-const instructions = "Search Media Studio’s public tools and guides with a few topic keywords. Results include Markdown excerpts and source links.";
+const instructions = "Search Media Studio’s public tools and guides with a few topic keywords. Results include Markdown excerpts and source links. Use scope=works for listed gallery titles and descriptions.";
 
 const resources = [
   ["Browser tools", [
@@ -47,7 +49,7 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
 function markdown(request: Request, body: string, status = 200, extra?: HeadersInit): Response {
   const headers = new Headers(extra);
   headers.set("Content-Type", "text/markdown; charset=utf-8");
-  headers.set("Cache-Control", status === 200 && request.method !== "QUERY" ? "public, max-age=60" : "no-store");
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", status === 200 && request.method !== "QUERY" ? "public, max-age=60" : "no-store");
   headers.set("Content-Signal", "search=yes, ai-input=yes, ai-train=no");
   return new Response(request.method === "HEAD" ? null : body, { status, headers });
 }
@@ -77,16 +79,46 @@ async function queryBody(request: Request): Promise<{ query?: unknown; status?: 
   }
 }
 
-export async function publicAgentSearch(request: Request, url: URL, origin: string): Promise<Response> {
+const workSearchHeaders = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, noarchive" };
+
+function quotedWorkText(value: string): string {
+  return galleryDescription(value)
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+    .trim()
+    .replace(/[&<>*_`!#|\[\]()~:]/g, symbol => `&#${symbol.charCodeAt(0)};`)
+    .replaceAll("\\", "&#92;");
+}
+
+async function publicWorksResponse(request: Request, env: PublicCatalogueEnv, query: string, origin: string): Promise<Response> {
+  const rows = await searchListedPublications(env, query.trim());
+  const results = rows.map(({ title, description, kind, slug }) => [
+    `## ${quotedWorkText(title)}`,
+    "",
+    `${kind}: ${quotedWorkText(description ?? "").trim()}`.trimEnd(),
+    "",
+    `Source: ${origin}/p/${encodeURIComponent(slug)}`,
+  ].join("\n"));
+  const content = results.join("\n\n") || "No matching listed work.";
+  return markdown(request, "# Media Studio gallery search\n\n" + content + "\n", 200, workSearchHeaders);
+}
+
+export async function publicAgentSearch(request: Request, url: URL, origin: string, env: PublicCatalogueEnv): Promise<Response> {
   if (!["GET", "HEAD", "QUERY"].includes(request.method)) {
     return markdown(request, "", 405, { Allow: "GET, HEAD, QUERY" });
   }
+  const scopes = url.searchParams.getAll("scope");
+  if (scopes.length && (scopes.length !== 1 || scopes[0] !== "works"))
+    return markdown(request, "Use scope=works to search the public gallery.\n", 400, workSearchHeaders);
+  const works = scopes.length === 1;
+  const headers = works ? workSearchHeaders : undefined;
   const { query, status } = request.method === "QUERY" ? await queryBody(request) : { query: url.searchParams.get("q"), status: undefined };
-  if (status === 413) return markdown(request, "Search body exceeds 1024 bytes.\n", status);
-  if (status === 415) return markdown(request, "Use text/plain or application/json for QUERY.\n", status);
+  if (status === 413) return markdown(request, "Search body exceeds 1024 bytes.\n", status, headers);
+  if (status === 415) return markdown(request, "Use text/plain or application/json for QUERY.\n", status, headers);
   if (typeof query !== "string" || !query.trim() || query.length > maxQueryLength) {
-    return markdown(request, "Supply a search query of 1 to 240 characters.\n", 400);
+    return markdown(request, "Supply a search query of 1 to 240 characters.\n", 400, headers);
   }
+
+  if (works) return publicWorksResponse(request, env, query, origin);
 
   const keywords = [...terms(query)];
   const results = index.filter(page => keywords.length && keywords.every(word => page.words.has(word)))

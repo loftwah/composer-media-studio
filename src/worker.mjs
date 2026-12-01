@@ -1814,7 +1814,7 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
 
 async function handlePublic(request, env, url) {
   const path = url.pathname;
-  if (path === agentSearchPath) return publicAgentSearch(request, url, publicOrigin(env, request.url));
+  if (path === agentSearchPath) return publicAgentSearch(request, url, publicOrigin(env, request.url), env);
 
   // Signed, single-use upload for one original. It carries no session cookie:
   // the signature, the staging row and the live agent connection are the

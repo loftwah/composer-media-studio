@@ -39,7 +39,7 @@ export interface GalleryCardsOptions {
 
 // The gallery uses listed publications; the home fallback uses only configured public films.
 // Keep the published description unchanged; cards point readers to its full version.
-function galleryDescription(description: string): string {
+export function galleryDescription(description: string): string {
   return description.replace(/https?:\/\/[^\s<>"']+/gi, url => {
     const punctuation = url.match(/[.,;!?]+$/)?.[0] || "";
     return `see the work page${punctuation}`;

@@ -22,6 +22,7 @@
 // from the same eligibility query on each read: no sitemap rows are stored.
 
 import { agentSearchPath, publicAgentResourceSections } from "./public-agent-search.ts";
+import { listedPublicationJoin, listedPublicationOrder, listedPublicationPredicate } from "./public-catalogue.ts";
 import { escapeHtml } from "./util.mjs";
 import { notFoundPage } from "./public-tool-pages.ts";
 
@@ -46,13 +47,7 @@ interface SitemapEnv {
   DB: { prepare(query: string): SitemapStatement };
 }
 
-// The one predicate that decides whether a publication may be enumerated.
-// Reused verbatim by the count and the paginated reads so an overflow page can
-// never disagree with the file that indexes it.
-const ELIGIBLE_PUBLICATIONS =
-  `FROM publications p JOIN assets a ON a.id=p.asset_id AND a.project_id=p.project_id
-   WHERE p.listed=1 AND p.hidden=0 AND p.revoked_at IS NULL AND a.deleted_at IS NULL`;
-const PUBLICATION_ORDER = ` ORDER BY p.created_at DESC,p.id DESC`;
+const ELIGIBLE_PUBLICATIONS = `${listedPublicationJoin} WHERE ${listedPublicationPredicate}`;
 const STATIC_PATHS = ["/", "/gallery"];
 
 /** The configured public origin, falling back to the request's own origin. */
@@ -78,7 +73,7 @@ function urlset(urls: string[]): string {
 /** One page of eligible publication URLs, in the same order as the flat file. */
 async function publicationUrls(env: SitemapEnv, origin: string, limit: number, offset: number): Promise<string[]> {
   const { results } = await env.DB.prepare(
-    `SELECT p.slug ${ELIGIBLE_PUBLICATIONS}${PUBLICATION_ORDER} LIMIT ?1 OFFSET ?2`,
+    `SELECT p.slug ${ELIGIBLE_PUBLICATIONS} ${listedPublicationOrder} LIMIT ?1 OFFSET ?2`,
   )
     .bind(limit, offset)
     .all();
@@ -158,6 +153,8 @@ function publicAgentGuide(origin: string): string {
     "## Search these tools and guides",
     "",
     `Use GET \`${origin}${agentSearchPath}?q=keywords\` or send a text/plain or JSON { "q": "keywords" } body with the HTTP QUERY method. Use a few words such as \`audio trim\` or \`video captions\`. Results are sourced Markdown.`,
+    "",
+    `Add \`scope=works\` to search only current listed works by a phrase from the title or description. Example: \`${origin}${agentSearchPath}?scope=works&q=Pick+the+Original\`.`,
     "",
   ].join("\n");
 }

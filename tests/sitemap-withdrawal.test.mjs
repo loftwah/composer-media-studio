@@ -83,6 +83,12 @@ test("sitemap.xml lists exactly the public publications and robots points at it"
   assert.match(robots, /^Disallow: \/api\/$/m);
   assert.match(robots, /^Sitemap: https:\/\/studio\.test\/sitemap\.xml$/m);
 
+  const listed = await get(env, "/.well-known/search?scope=works&q=Public+title");
+  assert.equal(listed.headers.get("cache-control"), "no-store");
+  assert.match(listed.headers.get("x-robots-tag"), /noindex/);
+  const listedText = await listed.text();
+  assert.match(listedText, /Source: https:\/\/studio\.test\/p\/page-public/);
+  assert.doesNotMatch(listedText, /PRIVATE|PROMPT|page-unlisted|page-hidden|page-withdrawn|page-deleted/);
   const gallery = await (await get(env, "/gallery")).text();
   assert.match(gallery, /href="\/p\/page-public"/);
   assert.doesNotMatch(gallery, /page-unlisted|page-hidden|page-withdrawn|page-deleted/);
@@ -114,6 +120,9 @@ test("withdrawing a publication removes it from the gallery and sitemap within t
   assert.match(await (await get(env, "/gallery")).text(), /href="\/p\/page-live"/);
   assert.ok(locs(await (await get(env, "/sitemap.xml")).text()).includes("https://studio.test/p/page-live"));
 
+  const searchPath = "/.well-known/search?scope=works&q=Public+title";
+  assert.match(await (await get(env, searchPath)).text(), /page-live/);
+
   const withdrawResponse = await worker.fetch(
     new Request(`${base}/api/projects/${project.id}/publications/bulk`, {
       method: "POST",
@@ -124,6 +133,9 @@ test("withdrawing a publication removes it from the gallery and sitemap within t
   );
   assert.equal(withdrawResponse.status, 200);
   assert.equal((await withdrawResponse.json()).changed, 1);
+  const repeatedSearch = await get(env, searchPath);
+  assert.equal(repeatedSearch.headers.get("cache-control"), "no-store");
+  assert.match(await repeatedSearch.text(), /No matching listed work/);
 
   assert.doesNotMatch(await (await get(env, "/gallery")).text(), /page-live/);
   assert.ok(!locs(await (await get(env, "/sitemap.xml")).text()).includes("https://studio.test/p/page-live"));
@@ -172,4 +184,23 @@ test("public agent search discovers affordances and excludes publication records
   const post = await worker.fetch(new Request(route, { method: "POST" }), {});
   assert.equal(post.status, 405);
   assert.equal(post.headers.get("allow"), "GET, HEAD, QUERY");
+});
+
+test("listed work search reads a bounded literal phrase and quotes public metadata", async () => {
+  const { env, project } = await setup();
+  await publishedAsset(env, project, { id: "asset_phrase", slug: "page-phrase" });
+  await env.DB.prepare("UPDATE publications SET title=?1,description=?2 WHERE slug='page-phrase'")
+    .bind("Study 100%_ [detail]", "Visible <em>title</em>\n![nested](https://example.org/external)").run();
+  const search = await worker.fetch(new Request(base + "/.well-known/search?scope=works", {
+    method: "QUERY", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: "100%_" }),
+  }), env);
+  assert.equal(search.status, 200);
+  assert.equal(search.headers.get("cache-control"), "no-store");
+  const markdown = await search.text();
+  assert.match(markdown, /Study 100%&#95; &#91;detail&#93;/);
+  assert.match(markdown, /&#60;em&#62;title&#60;\/em&#62;/);
+  assert.match(markdown, /Source: https:\/\/studio\.test\/p\/page-phrase/);
+  assert.doesNotMatch(markdown, /example\.org|PRIVATE|PROMPT/);
+  const literalMiss = await get(env, "/.well-known/search?scope=works&q=100__");
+  assert.match(await literalMiss.text(), /No matching listed work/);
 });
