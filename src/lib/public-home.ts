@@ -28,7 +28,11 @@ export async function publicHomeResponse(env: PublicHomeEnv, origin: string): Pr
   const catalogue = await publicCatalogue(env, 1, 6, { withFacets: false });
   const featured = catalogue.items.length ? [] : await homeShowcase(env);
   return new Response(publicGallery({ ...catalogue, ...sharingDestinations(env), featured, page: 1, home: true, woodhouseShare: env.WOODHOUSE_SHARE === "true", origin }), {
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}` },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}`,
+      "Link": '</llms.txt>; rel="describedby"',
+    },
   });
 }
 

@@ -64,6 +64,16 @@ test("sitemap.xml lists exactly the public publications and robots points at it"
   assert.deepEqual(locs(editedSitemap).sort(), locs(sitemap).sort());
   assert.doesNotMatch(editedSitemap, /<lastmod>/);
 
+  const guide = await get(env, "/llms.txt");
+  assert.equal(guide.status, 200);
+  assert.match(guide.headers.get("content-type"), /^text\/plain/);
+  const guideText = await guide.text();
+  assert.match(guideText, /^# Media Studio\n/);
+  assert.match(guideText, /https:\/\/studio\.test\/tools\/audio-trim/);
+  assert.match(guideText, /https:\/\/studio\.test\/capabilities\.json/);
+  assert.doesNotMatch(guideText, /PRIVATE|PROMPT|\/p\/|\/api\//);
+  assert.equal((await get(env, "/")).headers.get("Link"), '</llms.txt>; rel="describedby"');
+
   const robotsResponse = await get(env, "/robots.txt");
   assert.equal(robotsResponse.status, 200);
   assert.match(robotsResponse.headers.get("content-type"), /^text\/plain/);

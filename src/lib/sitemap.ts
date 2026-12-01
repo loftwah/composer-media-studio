@@ -144,17 +144,38 @@ export function robotsTxt(origin: string): string {
   ].join("\n");
 }
 
-/**
- * The /robots.txt, /sitemap.xml and numbered /sitemap-N.xml response block,
- * lifted verbatim from the Worker router. Recognises only those exact routes;
- * returns null for anything else so the caller keeps its normal routing.
- */
+function publicAgentGuide(origin: string): string {
+  return [
+    "# Media Studio",
+    "",
+    "> Edit images, trim video and cut audio in the browser. Explore published work or sign in to open your own Studio.",
+    "",
+    "The three browser tools below can be used without an account. The capabilities manifest describes this installation's generation models, limits and pricing estimates. It does not grant workspace access or permission to run inference.",
+    "",
+    "## Browser tools",
+    "",
+    `- [Image tools](${origin}/tools/images): Crop, resize and export image formats and social kits.`,
+    `- [Video clip](${origin}/tools/video-clip): Trim footage, add captions or save a frame.`,
+    `- [Audio trim](${origin}/tools/audio-trim): Keep part of a track and export the result.`,
+    "",
+    "## Guides and published work",
+    "",
+    `- [Help](${origin}/help): Find supported workflows and their limits.`,
+    `- [Capabilities](${origin}/capabilities.json): Read the current machine-readable model and adapter manifest.`,
+    `- [Public gallery](${origin}/gallery): Browse deliberately published, listed work.`,
+    `- [Public sitemap](${origin}/sitemap.xml): Find currently eligible published URLs.`,
+    "",
+  ].join("\n");
+}
+
+/** Serve the stable public discovery routes before the application routes. */
 export async function publicDiscoveryResponse(env: SitemapEnv, requestUrl: string, path: string): Promise<Response | null> {
   const sitemapChild = path.match(/^\/sitemap-([1-9][0-9]*)\.xml$/);
-  if (path !== "/sitemap.xml" && !sitemapChild && path !== "/robots.txt") return null;
+  if (path !== "/sitemap.xml" && !sitemapChild && path !== "/robots.txt" && path !== "/llms.txt") return null;
   const origin = publicOrigin(env, requestUrl);
-  if (path === "/robots.txt") {
-    return new Response(robotsTxt(origin), {
+  if (path === "/robots.txt" || path === "/llms.txt") {
+    const text = path === "/robots.txt" ? robotsTxt(origin) : publicAgentGuide(origin);
+    return new Response(text, {
       headers: {
         "content-type": "text/plain; charset=utf-8",
         "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}`,
