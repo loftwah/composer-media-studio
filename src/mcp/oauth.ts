@@ -282,11 +282,58 @@ export async function oauthRoute(request: Request, env: McpOAuthEnv, url: URL) {
         try { const url = new URL(String(env.COMPOSER_ORIGIN)); if (url.protocol === 'https:' && !url.username && !url.password) reentry = `<p><a href="${escapeHtml(url.origin + '/media-studio/studio')}">Reopen Studio from App Composer</a></p>`; } catch {}
         return content(`<h1>Reopen Media Studio</h1><p>Open Studio from App Composer, then restart this connection to choose a project.</p>${reentry}`, 403);
       }
-      const options = projects.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
-      const permissionCopy: Record<string, string> = { 'studio.read': 'Read project records, prompts, captions, assets and exports', 'studio.edit': 'Edit project settings and save compositions or imports', 'studio.generate': 'Make paid generation requests within the spending limit you set below', 'studio.publish': 'Publish and withdraw project media without further Studio approval' };
-      const permissions = valid.scopes.map(scope => permissionCopy[scope]);
-      const capField = valid.scopes.includes('studio.generate') ? '<label>Maximum estimated spend for this connection (US dollars) <input name="spend_cap_usd" type="number" min="0.01" max="100" step="0.01" required></label><p>The agent may make multiple requests up to this limit without another Studio approval. Provider charges may differ from estimates; the project allowance also applies. This connection expires after 30 minutes.</p>' : '';
-      return content(`<h1>Connect an agent</h1><p><strong>${escapeHtml(valid.client.name)}</strong> requests access to one Studio project. The client supplies its own name; check that you recognise the request in your agent.</p><ul>${permissions.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul><form method="post" action="/mcp/authorize">${consentFields(params)}<label>Project <select name="project" required><option value="">Choose a project</option>${options}</select></label>${capField}<div class="row"><button type="submit" name="decision" value="allow">Allow requested access</button><button type="submit" class="secondary" name="decision" value="deny" formnovalidate>Cancel</button></div></form><p><a href="/mcp/connections">Manage existing connections</a></p>`, 200, new URL(valid.redirect).origin);
+      const choices = projects.map(({ id, name }) => `
+        <label class="mcp-project" data-project-choice>
+          <input type="radio" name="project" value="${escapeHtml(id)}" required>
+          <span>${escapeHtml(name)}</span>
+        </label>`).join('');
+      const permissionCopy: Record<string, string> = {
+        'studio.read': 'Read project records, prompts, captions, assets and exports.',
+        'studio.edit': 'Edit project settings and save compositions or imports.',
+        'studio.generate': 'Spend up to the generation limit you set for this connection.',
+        'studio.publish': 'Publish and withdraw project media without further Studio approval.',
+      };
+      const permissions = valid.scopes.map(scope => `<li>${permissionCopy[scope]}</li>`).join('');
+      const capField = valid.scopes.includes('studio.generate') ? `
+        <label>Maximum estimated spend (US dollars)
+          <input name="spend_cap_usd" type="number" min="0.01" max="100" step="0.01" required>
+        </label>
+        <p class="mcp-hint">The agent may make multiple paid requests up to this limit without another Studio approval. Provider charges may differ from estimates. The project allowance also applies.</p>` : '';
+      return content(`
+        <div class="mcp-consent">
+          <h1>Connect an agent</h1>
+          <p><strong>${escapeHtml(valid.client.name)}</strong> requests access to one Media Studio project. The client supplies this name. Check it against the request in your agent.</p>
+          <form method="post" action="/mcp/authorize">
+            ${consentFields(params)}
+            <div class="mcp-consent-layout">
+              <fieldset>
+                <legend>Choose a project</legend>
+                ${choices ? `
+                  <div data-project-search hidden>
+                    <label for="mcp-project-search">Search projects</label>
+                    <input id="mcp-project-search" type="search" autocomplete="off" aria-controls="mcp-project-list">
+                    <p class="mcp-hint" data-project-no-results role="status" hidden>No matching projects.</p>
+                  </div>
+                  <div class="mcp-project-list" id="mcp-project-list">${choices}</div>
+                  <p class="mcp-hint" data-project-selection role="status" hidden></p>
+                ` : '<p class="mcp-hint">There are no projects available to this session.</p>'}
+              </fieldset>
+              <section class="mcp-consent-access" aria-labelledby="mcp-access-title">
+                <h2 id="mcp-access-title">Requested access</h2>
+                <ul>${permissions}</ul>
+                ${capField}
+                <p class="mcp-hint">This connection expires after 30 minutes.</p>
+              </section>
+            </div>
+            <div class="mcp-consent-actions">
+              <button type="submit" name="decision" value="allow" data-project-allow${choices ? '' : ' disabled'}>Allow requested access</button>
+              <button type="submit" class="secondary" name="decision" value="deny" formnovalidate>Cancel</button>
+            </div>
+          </form>
+          <a href="/mcp/connections">Manage existing connections</a>
+        </div>
+        ${projects.length > 0 ? '<script src="/mcp-project-picker.js" defer></script>' : ''}
+      `, 200, new URL(valid.redirect).origin);
     }
     const redirect = new URL(valid.redirect);
     if (valid.state) redirect.searchParams.set('state', valid.state);
