@@ -255,9 +255,9 @@ SOFTWARE.`)}</pre><p><a href="https://github.com/tabler/tabler-icons/blob/main/L
         ${isVideo && captionSrc ? `<a href="${escapeHtml(captionSrc)}" download="${escapeHtml(slug)}-en.vtt">Download English captions (VTT)</a>` : ""}
         ${embedUrl ? `<a href="${escapeHtml(embedUrl)}">Embed this film</a>` : ""}
       </span>
+      ${isVideo ? '<span class="small public-moment-status" role="status" data-moment-status hidden></span>' : ""}
     </figcaption>
   </figure>
-  ${isVideo ? '<p class="small" role="status" data-moment-status hidden></p>' : ""}
   ${transcript}
   <span class="small" role="status" data-copy-status></span>
   <input class="copy-link-field" type="text" readonly aria-label="Link to this page" value="${escapeHtml(url)}" data-copy-field hidden>
