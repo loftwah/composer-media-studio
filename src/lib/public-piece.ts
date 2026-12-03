@@ -243,12 +243,13 @@ SOFTWARE.`)}</pre><p><a href="https://github.com/tabler/tabler-icons/blob/main/L
       <span>${escapeHtml(facts)}</span>
       <span class="row">
         <button type="button" class="button secondary" data-copy-link data-copy-url="${escapeHtml(url)}" hidden>Copy link</button>
+        ${isVideo ? '<button type="button" class="button secondary" data-copy-moment hidden>Copy moment link</button>' : ""}
         <button type="button" class="button secondary" data-copy-post hidden>Copy post text</button>
         <a href="${escapeHtml(postTextDownload)}" download="${escapeHtml(slug)}-post-text.txt">Download post text (TXT)</a>
         ${posterDownload ? `<a href="${escapeHtml(posterDownload)}" download>Download poster</a>` : ""}
         ${posterHandoff ? `<a href="${escapeHtml(posterHandoff)}">Make social sizes</a>` : ""}
         ${stillHandoff ? `<a href="${escapeHtml(stillHandoff)}">Edit in Image Tools</a>` : ""}
-        ${videoHandoff ? `<a href="${escapeHtml(videoHandoff)}">Clip this video</a>` : ""}
+        ${videoHandoff ? `<a href="${escapeHtml(videoHandoff)}" data-clip-video>Clip this video</a>` : ""}
         ${addMusicHandoff ? `<a href="${escapeHtml(addMusicHandoff)}">Mix this video locally</a>` : ""}
         <a href="${escapeHtml(download)}" download>Download ${isVideo ? "video" : isAudio ? "audio" : "image"}</a>
         ${isVideo && captionSrc ? `<a href="${escapeHtml(captionSrc)}" download="${escapeHtml(slug)}-en.vtt">Download English captions (VTT)</a>` : ""}
@@ -256,6 +257,7 @@ SOFTWARE.`)}</pre><p><a href="https://github.com/tabler/tabler-icons/blob/main/L
       </span>
     </figcaption>
   </figure>
+  ${isVideo ? '<p class="small" role="status" data-moment-status hidden></p>' : ""}
   ${transcript}
   <span class="small" role="status" data-copy-status></span>
   <input class="copy-link-field" type="text" readonly aria-label="Link to this page" value="${escapeHtml(url)}" data-copy-field hidden>

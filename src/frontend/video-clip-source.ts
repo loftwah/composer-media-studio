@@ -47,6 +47,16 @@ export function publicVideoFromHash(hash: string): PublicVideoSource | null {
   return { page, media: `${page}/media` };
 }
 
+/** Clip alone can apply a start time. Resolving the source remains identical. */
+export function publicVideoClipFromHash(hash: string): { source: PublicVideoSource; start: number | null } | null {
+  const whole = publicVideoFromHash(hash);
+  if (whole) return { source: whole, start: null };
+  const match = /^(#public-video=[A-Za-z0-9_-]{1,128})&t=(\d{1,6}(?:\.\d{1,2})?)$/.exec(hash);
+  if (!match || match[0] !== hash) return null;
+  const source = publicVideoFromHash(match[1]);
+  return source ? { source, start: Number(match[2]) } : null;
+}
+
 // Both local tools read the exact same whole-fragment publication ID. Only the
 // route differs, so each tool reuses the one hash parser and the one bounded
 // read without a second, looser handoff format.

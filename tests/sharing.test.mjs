@@ -83,6 +83,14 @@ test("public video reserves its known frame without applying it to audio or unkn
   assert.doesNotMatch(audio, /media-video|aspect-ratio:auto/);
 });
 
+test("only a published video exposes a local moment-copy control", () => {
+  const html = published({ kind: "video", mime: "video/mp4" });
+  assert.match(html, /<button [^>]+ data-copy-moment hidden>Copy moment link<\/button>/);
+  assert.match(html, /role="status" data-moment-status hidden/);
+  assert.doesNotMatch(published(), /data-copy-moment|data-moment-status/);
+  assert.doesNotMatch(published({ kind: "audio", mime: "audio/mpeg" }), /data-copy-moment|data-moment-status/);
+});
+
 test("public work detail starts with the shared skip link and focuses the existing main", () => {
   const html = published();
   assert.match(html, /<body>\s*<a class="skip" href="#main">Skip to content<\/a>\s*<header class="site-header public-piece-header">/);
