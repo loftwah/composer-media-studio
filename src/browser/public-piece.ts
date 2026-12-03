@@ -8,6 +8,7 @@
   async function copyText(value: string, field: HTMLInputElement | HTMLTextAreaElement, copiedMessage: string, manualMessage: string) {
     if (!status) return;
     const attempt = ++latestCopy;
+    if (field instanceof HTMLInputElement) field.value = value;
     if (linkField) linkField.hidden = true;
     if (postField) postField.hidden = true;
     try {
@@ -29,6 +30,76 @@
     linkButton.hidden = false;
     linkButton.addEventListener("click", () =>
       copyText(copyUrl, linkField, "Link copied.", "Copy the selected link."));
+  }
+
+  const video = piece?.querySelector<HTMLVideoElement>("figure video");
+  const momentButton = piece?.querySelector<HTMLButtonElement>("[data-copy-moment]");
+  const momentStatus = piece?.querySelector<HTMLElement>("[data-moment-status]");
+  const clipLink = piece?.querySelector<HTMLAnchorElement>("[data-clip-video]");
+  const clipHref = clipLink?.getAttribute("href");
+
+  if (video && momentButton && momentStatus && linkField && copyUrl) {
+    const timeLabel = (time: number) => {
+      const hundredths = Math.round(time * 100);
+      const minutes = Math.floor(hundredths / 6_000);
+      const seconds = ((hundredths % 6_000) / 100).toFixed(2).padStart(5, "0");
+      return `${minutes}:${seconds}`;
+    };
+    const timeInFilm = (time: number) => Number.isFinite(time) && time >= 0 &&
+      Number.isFinite(video.duration) && time < video.duration;
+    let pendingMoment: number | null = null;
+    const showMomentStatus = (message: string) => {
+      momentStatus.hidden = !message;
+      momentStatus.textContent = message;
+    };
+    const seekToLink = () => {
+      const hash = location.hash;
+      const match = /^#t=(\d{1,6}(?:\.\d{1,2})?)$/.exec(hash);
+      const requested = match?.[0] === hash ? Number(match[1]) : null;
+      pendingMoment = null;
+      if (clipLink && clipHref) {
+        clipLink.href = clipHref;
+        clipLink.textContent = "Clip this video";
+      }
+      showMomentStatus("");
+      if (requested === null || video.readyState < video.HAVE_METADATA) return;
+      if (!timeInFilm(requested)) {
+        showMomentStatus("The linked moment is outside this film.");
+        return;
+      }
+      video.pause();
+      if (Math.abs(video.currentTime - requested) >= 0.005) {
+        pendingMoment = requested;
+        video.currentTime = requested;
+      }
+      showMomentStatus(`Linked moment at ${timeLabel(requested)}.`);
+      if (clipLink && clipHref && requested > 0) {
+        clipLink.href = `${clipHref}&t=${requested}`;
+        clipLink.textContent = "Clip from linked moment";
+      }
+    };
+    // With the poster attribute in place some players show the cover even
+    // after a paused seek. Reveal the decoded frame once that seek completes.
+    video.addEventListener("seeked", () => {
+      if (pendingMoment === null || Math.abs(video.currentTime - pendingMoment) >= 0.025) return;
+      pendingMoment = null;
+      video.removeAttribute("poster");
+    });
+    const updateMomentButton = () => { momentButton.disabled = !timeInFilm(0); };
+    momentButton.hidden = false;
+    updateMomentButton();
+    video.addEventListener("durationchange", updateMomentButton);
+    video.addEventListener("loadedmetadata", seekToLink);
+    video.addEventListener("error", () => { momentButton.disabled = true; });
+    window.addEventListener("hashchange", seekToLink);
+    seekToLink();
+    momentButton.addEventListener("click", () => {
+      const time = Math.min(Math.round(video.currentTime * 100), Math.ceil(video.duration * 100) - 1) / 100;
+      if (!timeInFilm(time) || time > 999_999.99) return;
+      const url = new URL(copyUrl);
+      url.hash = `t=${time}`;
+      void copyText(url.href, linkField, `Link to ${timeLabel(time)} copied.`, "Copy the selected moment link.");
+    });
   }
 
   const postButton = piece?.querySelector<HTMLButtonElement>("[data-copy-post]");

@@ -8,6 +8,7 @@ import {
   MAX_PUBLIC_VIDEO_BYTES,
   publicVideoAddMusicUrl,
   publicVideoClipUrl,
+  publicVideoClipFromHash,
   publicVideoFromHash,
   publicVideoRefusal,
   publishedVideoToolUrl,
@@ -36,7 +37,7 @@ test("the Watch page hands one exact publication ID to the clip tool", () => {
     page: "/p/Film_1",
     media: "/p/Film_1/media",
   });
-  assert.ok(publicPage(film).includes(`href="${tool}">Clip this video</a>`));
+  assert.ok(publicPage(film).includes(`href="${tool}" data-clip-video>Clip this video</a>`));
 });
 
 test("only public MP4s inside known input limits advertise the handoff", () => {
@@ -84,6 +85,21 @@ test("only the whole single-ID fragment resolves, to the fixed media path", () =
   assert.equal(publishedVideoToolUrl("Film_1/media"), null);
   assert.equal(publishedVideoToolUrl("https://elsewhere.example"), null);
   assert.equal(publishedVideoToolUrl(""), null);
+});
+
+test("the local clip tool can bring the moment, but only from the same fixed public video", () => {
+  const source = { page: "/p/Film_1", media: "/p/Film_1/media" };
+  assert.deepEqual(publicVideoClipFromHash("#public-video=Film_1"), { source, start: null });
+  assert.deepEqual(publicVideoClipFromHash("#public-video=Film_1&t=12.34"), { source, start: 12.34 });
+  for (const hash of [
+    "#public-video=Film_1&t=-1",
+    "#public-video=Film_1&t=1.234",
+    "#public-video=Film_1&t=12&t=4",
+    "#public-video=Film_1&t=12.34&asset=private",
+    "#public-video=Film_1&t=12.34\n",
+    "#public-video=//example.net&t=12.34",
+  ]) assert.equal(publicVideoClipFromHash(hash), null, hash);
+  assert.equal(publicVideoFromHash("#public-video=Film_1&t=12.34"), null, "Add Music keeps its original handoff format");
 });
 
 test("a short published MP4 is offered to Add Music through the one bounded source", () => {

@@ -23,7 +23,7 @@ import {
   PUBLIC_VIDEO_TIMEOUT_MS,
   fetchPublicVideo,
   fetchSavedStudioVideo,
-  publicVideoFromHash,
+  publicVideoClipFromHash,
   savedStudioVideoFromHash,
 } from "./video-clip-source";
 import {
@@ -235,8 +235,8 @@ function VideoClip() {
     const hash = window.location.hash;
     const saved = savedStudioVideoFromHash(hash);
     if (saved) return { kind: "studio" as const, source: saved };
-    const published = publicVideoFromHash(hash);
-    return published ? { kind: "published" as const, source: published } : null;
+    const published = publicVideoClipFromHash(hash);
+    return published ? { kind: "published" as const, ...published } : null;
   });
   const publicVideo = sourceHandoff?.kind === "published" ? sourceHandoff.source : null;
   const [localMixToken] = useState(() => localMixTokenFromHash(window.location.hash));
@@ -589,7 +589,7 @@ function VideoClip() {
     const activeElement = document.activeElement;
     if (element && (!activeElement || activeElement === document.body || activeElement === element)) element.focus();
   }
-  async function choose(next: File | undefined, fromHandoff: "published" | "studio" | null = null) {
+  async function choose(next: File | undefined, fromHandoff: "published" | "studio" | null = null, requestedStart: number | null = null) {
     if (busy || importing || receiptLoading) return;
     if (!next) return;
     // A source change supersedes any caption read still in flight, even if this
@@ -623,7 +623,8 @@ function VideoClip() {
       // the source, settings or any finished MP4 when the decoder finds none.
       if (!await hasVideoFrame(next)) throw new Error("No video frame could be read. Choose another MP4 or WebM.");
       if (revision !== current.current) { URL.revokeObjectURL(url); return; }
-      setSource(url); setFile(next); setDuration(length); setStart(0); setEnd(Math.min(length, MAX_CLIP_SECONDS));
+      const initialStart = requestedStart !== null && requestedStart < length ? requestedStart : 0;
+      setSource(url); setFile(next); setDuration(length); setStart(initialStart); setEnd(Math.min(length, initialStart + MAX_CLIP_SECONDS));
       setLoadedHandoff(fromHandoff);
       captionRequest.current++; receiptRequest.current++;
       setCaptionDraft(null); setCaptionHistory(EMPTY_CUE_HISTORY); setCaptionOffsetRaw("0"); setCaptionText(""); setCaptionMessage(""); setCaptionLoading(false);
@@ -635,7 +636,9 @@ function VideoClip() {
       setCropAnchor("center");
       setReceiptMessage(""); setReceiptLoading(false);
       setResult(""); setCompletedClip(null); setCaptionTrack(null); setApplied(null); setChecking(false);
-      setMessage("Choose your clip and frame, then make an MP4.");
+      setMessage(requestedStart !== null && requestedStart >= length
+        ? "The linked moment is outside the source video. Choose a new start and end."
+        : "Choose your clip and frame, then make an MP4.");
     } catch (error) {
       URL.revokeObjectURL(url);
       if (revision === current.current) refuse(error instanceof Error ? error.message : "Could not open the video.", retained);
@@ -658,7 +661,7 @@ function VideoClip() {
       if (controller.signal.aborted) return;
       if (timeout.aborted) throw timeout.reason;
       if ("reason" in read) { setMessage(read.reason); return; }
-      await choose(read.file, sourceHandoff.kind);
+      await choose(read.file, sourceHandoff.kind, sourceHandoff.kind === "published" ? sourceHandoff.start : null);
     } catch {
       if (!controller.signal.aborted) {
         setMessage(timeout.aborted
@@ -1457,7 +1460,7 @@ function VideoClip() {
           </button>
         )}
       </div>
-      {publicVideo && <p className="trim-note"><a href={publicVideo.page}>Published page</a> · The video is downloaded from this Media Studio only when you choose Load published video. It stays on this device.</p>}
+      {publicVideo && <p className="trim-note"><a href={publicVideo.page + (sourceHandoff?.kind === "published" && sourceHandoff.start !== null ? `#t=${sourceHandoff.start}` : "")}>Published page</a> · The video is downloaded from this Media Studio only when you choose Load published video. It stays on this device.</p>}
       {sourceHandoff?.kind === "studio" && <p className="trim-note">Load the saved video using your Studio project access. The edit stays on this device. <a href="/studio">Open Studio</a></p>}
       <p className="trim-note">MP4 or WebM up to 128 MB and 3 minutes; browser support varies. Export up to 60 seconds.</p>
       <ClipPosterVerifyPanel />
@@ -1473,6 +1476,12 @@ function VideoClip() {
       <p role="status" className="trim-note">{receiptMessage}</p>
       <label className="video-tool-check"><input type="checkbox" checked={previewFraming} onChange={e => setPreviewFraming(e.target.checked)}/> Preview output framing</label>
       <video ref={sourceVideo} className="video-tool-player" data-caption-contrast={sourceCaptionContrast} src={source} controls playsInline style={previewFraming ? previewStyle : undefined} aria-label={previewFraming ? "Original video, framing preview" : "Original video"}
+        onLoadedMetadata={event => {
+          if (loadedHandoff === "published" && sourceHandoff?.kind === "published" &&
+              sourceHandoff.start === start && start > 0 && start < event.currentTarget.duration) {
+            event.currentTarget.currentTime = start;
+          }
+        }}
         onPause={event => pauseSourceVideo(event.currentTarget)} onSeeking={event => checkSourceSeek(event.currentTarget)}
         onEnded={event => endSourceVideo(event.currentTarget)} onError={event => failSourceVideo(event.currentTarget)}>
         {sourceCaptionUrl && <track ref={sourceCaptions} kind="captions" label="Draft captions · original video" src={sourceCaptionUrl}/>}
