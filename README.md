@@ -8,6 +8,22 @@ Built for [App Composer](https://github.com/loftwah/app-composer) issue [#457](h
 
 Projects, uploads, thumbnails, the viewer, search and filters, renaming, downloads, deletion, creative references, project export and public pages. Uploads accept JPEG, PNG and WebP up to 32 MB and MP4/WebM up to 64 MB. Reference images for generation are capped at 8 MB.
 
+## Prepare a local WAV comparison
+
+With FFmpeg and ffprobe installed, run this from the repository:
+
+```sh
+node scripts/prepare-wav-comparison.mjs --source input.wav --output listening-pair --start 0 --duration 30
+```
+
+Omit the start and duration to use the whole file, or select an excerpt from 0.4 to 180 seconds. Use a mono or stereo PCM WAV and a new output folder. The files stay on your device.
+
+- `source-native.wav` keeps the source sample rate, PCM format, channels and gain.
+- `A.wav` is the control at fixed gain. `B.wav` uses a 42 Hz two-pole high-pass and fixed gain. Both are 48 kHz, 24-bit PCM with the same channels and sample count. Load them in [Compare two WAVs](https://media.loftwah.com/tools/audio-compare).
+- `receipt.json` records the excerpt, file hashes, the installed FFmpeg version, treatment and measured loudness and true peak. The common target is at most −19 LUFS and drops if either take needs peak headroom. The command only delivers pairs within 0.2 LU of each other and at or below −1 dBTP.
+
+Run `node --test scripts/prepare-wav-comparison.test.mjs` to verify the helper with generated audio.
+
 ## Browser-local image workbench
 
 [`/tools/images`](/tools/images) is a signed-out, browser-local image workbench. It needs no account, provider, payment or upload, and it never fetches a user image from another origin. The page narrows the work to JPEG, PNG and WebP inputs up to 32 MiB and 40 megapixels per image, with at most 20 images in one batch.
