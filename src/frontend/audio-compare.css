@@ -56,3 +56,67 @@
 .audio-compare-status {
   min-height: 1.5em;
 }
+
+.audio-compare-waveforms {
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.audio-compare-waveforms summary {
+  min-height: 44px;
+  padding: .65rem 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.audio-compare-waveforms > p,
+.audio-compare-plots {
+  margin: 0 0 1rem;
+}
+
+.audio-compare-plots {
+  display: grid;
+  gap: .4rem;
+  --plot-label-width: 1.5rem;
+}
+
+.audio-compare-plot-row {
+  display: grid;
+  grid-template-columns: var(--plot-label-width) minmax(0, 1fr);
+  align-items: center;
+}
+
+.audio-compare-plot-row svg {
+  display: block;
+  width: 100%;
+  height: clamp(52px, 8vw, 80px);
+  border-radius: .35rem;
+  background: var(--paper-deep);
+}
+
+.audio-compare-baseline {
+  stroke: var(--line);
+  vector-effect: non-scaling-stroke;
+}
+
+.audio-compare-peaks {
+  stroke: var(--teal);
+  stroke-width: .72;
+}
+
+.audio-compare-marker {
+  stroke: var(--accent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.audio-compare .audio-compare-axis {
+  display: flex;
+  justify-content: space-between;
+  padding-left: var(--plot-label-width);
+  color: var(--muted);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}

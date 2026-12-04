@@ -1,13 +1,14 @@
 // MIT. Both audio files stay in this tab as local object URLs.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AudioCompareWaveforms } from "./audio-compare-waveforms";
 import { MAX_LOCAL_AUDIO_SECONDS } from "./local-audio-limits";
 import "./audio-trim.css";
 import "./audio-compare.css";
 
 const versions = ["A", "B"] as const;
 type Version = typeof versions[number];
-type Take = { name: string; url: string; duration: number };
+type Take = { file: File; url: string; duration: number };
 const MAX_WAV_BYTES = 64 * 1024 * 1024;
 
 function formatTime(seconds: number): string {
@@ -23,6 +24,7 @@ function AudioCompare() {
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState("");
+  const [showWaveforms, setShowWaveforms] = useState(false);
   const audio = useRef<Record<Version, HTMLAudioElement | null>>({ A: null, B: null });
   const inputs = useRef<Record<Version, HTMLInputElement | null>>({ A: null, B: null });
   const urls = useRef<Partial<Record<Version, string>>>({});
@@ -70,7 +72,7 @@ function AudioCompare() {
     const url = URL.createObjectURL(file);
     urls.current[version] = url;
     if (previous) URL.revokeObjectURL(previous);
-    setTakes((old) => ({ ...old, [version]: { name: file.name, url, duration: 0 } }));
+    setTakes((old) => ({ ...old, [version]: { file, url, duration: 0 } }));
     setPlaying(false);
     setPosition(0);
     setMessage("");
@@ -193,7 +195,7 @@ function AudioCompare() {
               aria-label={`${take ? "Replace" : "Choose"} WAV ${version}`}
               onClick={() => inputs.current[version]?.click()}
             >{take ? "Replace WAV" : "Choose WAV"}</button>
-            {take && <p className="trim-note">{take.name} · {take.duration ? formatTime(take.duration) : "Reading…"}</p>}
+            {take && <p className="trim-note">{take.file.name} · {take.duration ? formatTime(take.duration) : "Reading…"}</p>}
             {take && <audio
               key={take.url}
               ref={attachAudio[version]}
@@ -251,6 +253,17 @@ function AudioCompare() {
           />
         </label>
       </div>
+      <details className="audio-compare-waveforms" onToggle={(event) => setShowWaveforms(event.currentTarget.open)}>
+        <summary>Waveforms</summary>
+        {showWaveforms && (duration > 0 && takes.A && takes.B ? <AudioCompareWaveforms
+          key={`${takes.A.url} ${takes.B.url}`}
+          first={takes.A.file}
+          second={takes.B.file}
+          duration={duration}
+          durationLabel={formatTime(duration)}
+          position={position}
+        /> : <p className="trim-note">Choose two WAVs to see their waveforms.</p>)}
+      </details>
       <p className="audio-compare-status" role="status">{message}</p>
     </section>
   </main>;

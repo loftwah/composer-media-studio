@@ -1,8 +1,9 @@
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, type AudioSample, type InputAudioTrack } from "mediabunny";
+import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, WAVE, type AudioSample, type InputAudioTrack } from "mediabunny";
+import { MAX_LOCAL_AUDIO_SECONDS, MAX_LOCAL_PCM_BYTES } from "./local-audio-limits.ts";
 
-// The waveform is deliberately small and bounded: one analysis covers only the
-// already selected clip window, at most a minute of source time. Peaks are
-// accumulated per decoded sample, so no whole-file AudioBuffer is ever built.
+// One analysis covers only its selected window. Video clips are capped at a
+// minute; WAV comparisons can use their full common playback window. Each
+// decoded sample is handled separately, without a whole-file AudioBuffer.
 export const CLIP_WAVEFORM_BUCKETS = 120;
 export const MAX_CLIP_WAVEFORM_SECONDS = 60;
 // Anything quieter than this is drawn as the flat silence line. 0.005 is about
@@ -59,6 +60,13 @@ export function createClipWaveformAccumulator(
 ): ClipWaveformAccumulator | null {
   const window = clipWaveformWindow(startSeconds, endSeconds);
   if (!window) return null;
+  return createPeakAccumulator(window, bucketCount);
+}
+
+function createPeakAccumulator(
+  window: { startSeconds: number; endSeconds: number },
+  bucketCount = CLIP_WAVEFORM_BUCKETS,
+): ClipWaveformAccumulator | null {
   if (!Number.isInteger(bucketCount) || bucketCount < 1 || bucketCount > 600) return null;
   return {
     startSeconds: window.startSeconds,
@@ -153,13 +161,19 @@ export async function analyseClipWaveform(
     signal: AbortSignal;
     bucketCount?: number;
     onProgress?: (fraction: number) => void;
+    wavComparison?: boolean;
   }>,
 ): Promise<ClipWaveformOutcome> {
-  const accumulator = createClipWaveformAccumulator(startSeconds, endSeconds, options.bucketCount);
+  const { signal, wavComparison } = options;
+  // The comparator's window starts at zero and already has a five-minute input limit.
+  const accumulator = wavComparison
+    ? startSeconds === 0 && endSeconds > 0 && endSeconds <= MAX_LOCAL_AUDIO_SECONDS
+      ? createPeakAccumulator({ startSeconds, endSeconds }, options.bucketCount)
+      : null
+    : createClipWaveformAccumulator(startSeconds, endSeconds, options.bucketCount);
   if (!accumulator) return { kind: "invalid-window" };
-  const { signal } = options;
   throwIfAborted(signal);
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
+  const input = new Input({ formats: wavComparison ? [WAVE] : ALL_FORMATS, source: new BlobSource(file) });
   let reportedProgress = -1;
   const report = (fraction: number) => {
     const bounded = Math.min(1, Math.max(0, fraction));
@@ -185,6 +199,9 @@ export async function analyseClipWaveform(
     if (!Number.isInteger(numberOfChannels) || numberOfChannels < 1 || numberOfChannels > 8 ||
       !Number.isFinite(sampleRate) || sampleRate <= 0 || sampleRate > 192_000) {
       return { kind: "no-decoder" };
+    }
+    if (wavComparison && endSeconds * sampleRate * numberOfChannels * 4 > MAX_LOCAL_PCM_BYTES) {
+      return { kind: "decode-failed" };
     }
 
     const sink = new AudioSampleSink(track);
