@@ -80,8 +80,8 @@ function timecode(ms: number | null | undefined): string {
   const total = Math.max(0, Number(ms) || 0);
   const minutes = Math.floor(total / 60000);
   const seconds = Math.floor((total % 60000) / 1000);
-  const tenths = Math.floor((total % 1000) / 100);
-  return `${minutes}:${String(seconds).padStart(2, "0")}.${tenths}`;
+  const milliseconds = String(total % 1000).padStart(3, "0");
+  return `${minutes}:${String(seconds).padStart(2, "0")}.${milliseconds}`;
 }
 
 function rememberName(value: string): void {
@@ -232,9 +232,9 @@ function syncFeedbackAnchorInputs(): void {
   const useCurrent = document.querySelector("[data-use-current-time]");
   if (video && useCurrent) {
     useCurrent.addEventListener("click", () => {
-      const seconds = Math.max(0, video.currentTime);
-      feedbackForm.elements.atSeconds!.value = seconds.toFixed(1);
-      setStatus(`Timecode set to ${timecode(seconds * 1000)}.`);
+      const atMs = Math.round(Math.max(0, video.currentTime) * 1000);
+      feedbackForm.elements.atSeconds!.value = (atMs / 1000).toFixed(3);
+      setStatus(`Timecode set to ${timecode(atMs)}.`);
     });
   }
   const frame = document.querySelector<HTMLElement>("[data-review-image]");

@@ -171,21 +171,27 @@ test("timecoded film feedback and image regions persist against the pinned hash"
 
   const posted = await call(env, `/api/review/${videoRoom.token}/feedback`, {
     method: "POST",
-    body: { reviewerName: "Sam Reviewer", body: "Hold the cut through the turn.", atMs: 1500, endMs: 2400 },
+    body: { reviewerName: "Sam Reviewer", body: "Hold the cut through the turn.", atMs: 1537, endMs: 2401 },
   });
   assert.equal(posted.status, 201);
   const postedBody = await posted.json();
-  assert.equal(postedBody.feedback.atMs, 1500);
-  assert.equal(postedBody.feedback.endMs, 2400);
+  assert.equal(postedBody.feedback.atMs, 1537);
+  assert.equal(postedBody.feedback.endMs, 2401);
 
   const read = await call(env, `/api/review/${videoRoom.token}`);
   const readBody = await read.json();
   assert.equal(readBody.room.feedback.length, 1);
   assert.equal(readBody.room.feedback[0].body, "Hold the cut through the turn.");
-  assert.equal(readBody.room.feedback[0].atMs, 1500);
+  assert.equal(readBody.room.feedback[0].atMs, 1537);
   const stored = await env.DB.prepare("SELECT * FROM review_feedback WHERE room_id=?1").bind(videoRoom.room.id).first();
   assert.equal(stored.version_sha256, video.sha256);
-  assert.equal(stored.at_ms, 1500);
+  assert.equal(stored.at_ms, 1537);
+
+  const page = await call(env, `/r/${videoRoom.token}`);
+  assert.equal(page.status, 200);
+  const markup = await page.text();
+  assert.match(markup, /data-review-seek="1537" aria-label="Play from 0:01\.537">0:01\.537–0:02\.401/);
+  assert.match(markup, /name="atSeconds" type="number" min="0" step="0.001"/);
 
   const tooLate = await call(env, `/api/review/${videoRoom.token}/feedback`, {
     method: "POST",

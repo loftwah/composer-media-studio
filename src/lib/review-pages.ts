@@ -45,8 +45,8 @@ function reviewTime(ms: number | null) {
   const total = Math.max(0, Number(ms));
   const minutes = Math.floor(total / 60000);
   const seconds = Math.floor((total % 60000) / 1000);
-  const tenths = Math.floor((total % 1000) / 100);
-  return `${minutes}:${String(seconds).padStart(2, "0")}.${tenths}`;
+  const milliseconds = String(total % 1000).padStart(3, "0");
+  return `${minutes}:${String(seconds).padStart(2, "0")}.${milliseconds}`;
 }
 
 function reviewFeedbackList(feedback: readonly ReviewFeedbackRow[]) {
@@ -157,7 +157,7 @@ export function reviewRoomPage({ room, feedback = [], mediaPath, reviewPath = ""
           <label>Your name <input name="reviewerName" maxlength="60" autocomplete="name" required></label>
           <label>Comment <textarea name="body" maxlength="2000" rows="5" required></textarea></label>
           ${isVideo
-            ? `<div class="review-anchor"><label>Start timecode in seconds <input name="atSeconds" type="number" min="0" step="0.1" inputmode="decimal"></label><label>End timecode (optional) <input name="endSeconds" type="number" min="0" step="0.1" inputmode="decimal"></label><button type="button" class="secondary" data-use-current-time>Use current time</button></div>`
+            ? `<div class="review-anchor"><label>Start timecode in seconds <input name="atSeconds" type="number" min="0" step="0.001" inputmode="decimal"></label><label>End timecode (optional) <input name="endSeconds" type="number" min="0" step="0.001" inputmode="decimal"></label><button type="button" class="secondary" data-use-current-time>Use current time</button></div>`
             : `<fieldset class="review-anchor"><legend>Pin this note to a point (optional)</legend><label>Across (%) <input name="regionX" type="number" min="0" max="100" step="1" inputmode="numeric"></label><label>Down (%) <input name="regionY" type="number" min="0" max="100" step="1" inputmode="numeric"></label></fieldset>`}
           <button type="submit" class="button">Post feedback</button>
           <p class="small">Feedback is saved against this exact version. It never edits, generates, publishes or charges anything.</p>
