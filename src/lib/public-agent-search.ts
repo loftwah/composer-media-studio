@@ -13,6 +13,7 @@ const resources = [
     ["Image tools", "/tools/images", "Crop, resize and export image formats and social kits.", "photo pictures png jpeg webp dimensions"],
     ["Video clip", "/tools/video-clip", "Trim footage, add captions or save a frame.", "video cut subtitles screenshot still clip browser"],
     ["Audio trim", "/tools/audio-trim", "Keep part of a track and export the result.", "audio cut music song mp3 wav browser"],
+    ["Compare two WAVs", "/tools/audio-compare", "Switch between two local WAVs at the same playhead.", "audio wav a/b listen audition comparison original processed browser"],
   ]],
   ["Guides and published work", [
     ["Help", "/help", "Find supported workflows and their limits.", "getting started workflow documentation how to local browser studio guide"],
