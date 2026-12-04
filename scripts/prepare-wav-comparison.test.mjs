@@ -1,0 +1,102 @@
+// Opt-in local verification. Requires installed FFmpeg and ffprobe.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { encodeWav } from "../public/wav.js";
+
+const cli = fileURLToPath(new URL("./prepare-wav-comparison.mjs", import.meta.url));
+const rate = 44100;
+
+function invoke(source, output, ...args) {
+  return spawnSync(process.execPath, [cli, "--source", source, "--output", output, ...args], { encoding: "utf8" });
+}
+
+async function writeFixture(path, quiet = false) {
+  const length = 3 * rate;
+  const waves = [90, 180].map(frequency => Float32Array.from({ length }, (_, i) => {
+    if (quiet) return 0;
+    const time = i / rate;
+    // Give one short part a high crest so the lower-safe-target branch is exercised.
+    const amplitude = time > 0.98 && time < 0.988 ? 0.93 : 0.05;
+    return amplitude * Math.sin(2 * Math.PI * frequency * time);
+  }));
+  const blob = encodeWav({ length, sampleRate: rate, numberOfChannels: 2, getChannelData: index => waves[index] });
+  await writeFile(path, Buffer.from(await blob.arrayBuffer()));
+}
+
+function pcmData(wav) {
+  for (let offset = 12; offset + 8 <= wav.length;) {
+    const size = wav.readUInt32LE(offset + 4);
+    if (wav.toString("ascii", offset, offset + 4) === "data") return wav.subarray(offset + 8, offset + 8 + size);
+    offset += 8 + size + (size % 2);
+  }
+  throw new Error("Fixture WAV is missing PCM data.");
+}
+
+test("keeps the exact native excerpt and verifies a matched stereo listening pair", async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-wav-fixture-"));
+  try {
+    const input = join(root, "stereo source.wav");
+    const output = join(root, "comparison");
+    await writeFixture(input);
+    const sourceBytes = await readFile(input);
+    const args = ["--start", "0.25", "--duration", "1.75"];
+    const result = invoke(input, output, ...args);
+    assert.equal(result.status, 0, result.stderr);
+    const reportPath = join(output, "receipt.json");
+    const reportBytes = await readFile(reportPath);
+    const report = JSON.parse(reportBytes);
+    const [native, a, b] = await Promise.all([
+      readFile(join(output, "source-native.wav")),
+      readFile(join(output, "A.wav")),
+      readFile(join(output, "B.wav")),
+    ]);
+    assert.equal(report.schema, "studio-wav-comparison/v1");
+    assert.equal(report.source.sha256, createHash("sha256").update(sourceBytes).digest("hex"));
+    assert.equal(report.excerpt.sampleRate, rate);
+    assert.equal(report.excerpt.startSample, rate * 0.25);
+    const fromByte = report.excerpt.startSample * 2 * 2;
+    const before = pcmData(sourceBytes);
+    assert.deepEqual(pcmData(native), before.subarray(fromByte, fromByte + rate * 1.75 * 2 * 2));
+    assert.equal(pcmData(a).length, 48000 * 1.75 * 2 * 3);
+    assert.equal(pcmData(b).length, pcmData(a).length);
+    assert.notDeepEqual(pcmData(a), pcmData(b));
+    for (const [take, bytes] of [[report.takes[0], a], [report.takes[1], b]]) {
+      assert.equal(take.sha256, createHash("sha256").update(bytes).digest("hex"));
+      assert.equal(take.sampleRate, 48000);
+      assert.equal(take.codec, "pcm_s24le");
+      assert.equal(take.channels, 2);
+      assert(take.truePeakDbtp <= -1);
+    }
+    assert(report.comparison.matchedTargetLufs < report.comparison.requestedLufsCeiling);
+    assert(report.comparison.differenceLu <= 0.2);
+    assert(!reportBytes.toString().includes("stereo source.wav"));
+
+    const rerun = invoke(input, output, ...args);
+    assert.notEqual(rerun.status, 0);
+    assert.deepEqual(await readFile(reportPath), reportBytes);
+    assert.deepEqual(await readFile(input), sourceBytes);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects silent or out-of-bounds excerpts without creating a result folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-wav-fixture-"));
+  try {
+    const input = join(root, "silent.wav");
+    const output = join(root, "comparison");
+    await writeFixture(input, true);
+    assert.match(invoke(input, output).stderr, /Choose an audible excerpt/);
+    await assert.rejects(access(output), { code: "ENOENT" });
+    assert.match(invoke(input, output, "--start", "4").stderr, /within the WAV/);
+    await assert.rejects(access(output), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
