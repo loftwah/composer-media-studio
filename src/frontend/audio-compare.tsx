@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AudioCompareWaveforms } from "./audio-compare-waveforms";
+import { createComparisonExample } from "./audio-compare-example";
 import { MAX_LOCAL_AUDIO_SECONDS } from "./local-audio-limits";
 import "./audio-trim.css";
 import "./audio-compare.css";
@@ -55,6 +56,8 @@ function AudioCompare() {
   const inputs = useRef<Record<Version, HTMLInputElement | null>>({ A: null, B: null });
   const urls = useRef<Partial<Record<Version, string>>>({});
   const pending = useRef<Partial<Record<Version, AbortController>>>({});
+  const exampleButton = useRef<HTMLButtonElement>(null);
+  const playButton = useRef<HTMLButtonElement>(null);
   const active = useRef<Version>("A");
   const playAttempt = useRef(0);
   const boundaryTimer = useRef<number | undefined>(undefined);
@@ -84,6 +87,19 @@ function AudioCompare() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (duration > 0 && document.activeElement === exampleButton.current) {
+      playButton.current?.focus();
+    }
+  }, [duration]);
+
+  function tryExample() {
+    if (versions.some((version) => urls.current[version] || pending.current[version])) return;
+    const [dry, echo] = createComparisonExample();
+    void choose("A", dry);
+    void choose("B", echo);
+  }
 
   function refuseReplacement(version: Version, detail: string) {
     setMessage(urls.current[version] ? `${detail} Your current WAV ${version} is still ready.` : detail);
@@ -214,6 +230,11 @@ function AudioCompare() {
       <p>Switch between versions at the same point. Both files stay on this device.</p>
     </header>
     <section className="trim-work" aria-label="Local audio comparison">
+      <div className="trim-example">
+        <button type="button" className="secondary" ref={exampleButton} aria-disabled={Boolean(takes.A || takes.B)} onClick={tryExample}>
+          Try an example
+        </button>
+      </div>
       <div className="audio-compare-sources">
         {versions.map((version) => {
           const take = takes[version];
@@ -261,7 +282,7 @@ function AudioCompare() {
       <p className="trim-note">Up to 5 minutes and 64 MiB each. Playback stops at the end of the shorter file.</p>
       <div className="audio-compare-transport">
         <div className="audio-compare-controls">
-          <button type="button" disabled={!duration} onClick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
+          <button type="button" ref={playButton} disabled={!duration} onClick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
           <div className="audio-compare-switch" role="group" aria-label="Listening version">
             {versions.map((version) => <button
               className="secondary"
