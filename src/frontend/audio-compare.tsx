@@ -11,14 +11,14 @@ type Version = typeof versions[number];
 type Take = { file: File; url: string; duration: number };
 const MAX_WAV_BYTES = 64 * 1024 * 1024;
 
-function readWavDuration(url: string, signal: AbortSignal): Promise<number | null> {
+function readPlayableWavDuration(url: string, signal: AbortSignal): Promise<number | null> {
   return new Promise((resolve) => {
     const probe = document.createElement("audio");
-    probe.preload = "metadata";
+    probe.preload = "auto";
     const finish = (seconds: number | null) => {
       window.clearTimeout(timeout);
       signal.removeEventListener("abort", cancel);
-      probe.onloadedmetadata = probe.onerror = null;
+      probe.onloadedmetadata = probe.onloadeddata = probe.onerror = null;
       probe.removeAttribute("src");
       probe.load();
       resolve(seconds);
@@ -26,7 +26,12 @@ function readWavDuration(url: string, signal: AbortSignal): Promise<number | nul
     const cancel = () => finish(null);
     const timeout = window.setTimeout(cancel, 15_000);
     signal.addEventListener("abort", cancel, { once: true });
-    probe.onloadedmetadata = () => finish(probe.duration);
+    probe.onloadedmetadata = () => {
+      const seconds = probe.duration;
+      if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_LOCAL_AUDIO_SECONDS) finish(seconds);
+    };
+    // A truncated WAV can advertise a valid duration and still fail to decode.
+    probe.onloadeddata = () => finish(probe.duration);
     probe.onerror = cancel;
     probe.src = url;
   });
@@ -97,7 +102,7 @@ function AudioCompare() {
     const url = URL.createObjectURL(file);
     const reading = `Reading WAV ${version} on this device…`;
     setMessage(reading);
-    const seconds = await readWavDuration(url, controller.signal);
+    const seconds = await readPlayableWavDuration(url, controller.signal);
     if (controller.signal.aborted) {
       URL.revokeObjectURL(url);
       return;
