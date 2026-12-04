@@ -70,6 +70,7 @@ test("sitemap.xml lists exactly the public publications and robots points at it"
   const guideText = await guide.text();
   assert.match(guideText, /^# Media Studio\n/);
   assert.match(guideText, /https:\/\/studio\.test\/tools\/audio-trim/);
+  assert.match(guideText, /https:\/\/studio\.test\/tools\/audio-compare/);
   assert.match(guideText, /https:\/\/studio\.test\/capabilities\.json/);
   assert.doesNotMatch(guideText, /PRIVATE|PROMPT|\/p\/|\/api\//);
   assert.equal((await get(env, "/")).headers.get("Link"), '</llms.txt>; rel="describedby"');
@@ -168,6 +169,11 @@ test("public agent search discovers affordances and excludes publication records
   assert.match(audio.headers.get("content-type"), /^text\/markdown/);
   assert.equal(audio.headers.get("content-signal"), "search=yes, ai-input=yes, ai-train=no");
   assert.match(await audio.text(), /Source: https:\/\/studio\.test\/tools\/audio-trim/);
+  for (const intent of ["compare two WAVs", "WAV A/B"]) {
+    const query = new URLSearchParams({ q: intent });
+    const comparison = await get(env, `/.well-known/search?${query}`);
+    assert.match(await comparison.text(), /Source: https:\/\/studio\.test\/tools\/audio-compare/);
+  }
   const video = await worker.fetch(new Request(route, {
     method: "QUERY", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: "video captions" }),
   }), {});
