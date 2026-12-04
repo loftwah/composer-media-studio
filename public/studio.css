@@ -185,6 +185,19 @@ legend { padding: 0 0.4rem; font-weight: 600; font-size: 0.85rem; }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 .tabs button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
+.project-section-help { max-inline-size: 67ch; margin-block: 0 0.65rem; }
+.project-section-help summary {
+  display: list-item;
+  min-block-size: 44px;
+  padding-block: 0.65rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+.project-section-help summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.project-section-help-body { border-inline-start: 1px solid var(--line); padding-inline: 0.8rem; }
+.project-section-help-body p { margin-block: 0 0.3rem; }
+
+
 .asset-grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); }
 .asset { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: grid; }
 .asset .thumb { aspect-ratio: 4 / 3; background: var(--paper-deep); display: grid; place-items: center; overflow: hidden; position: relative; }

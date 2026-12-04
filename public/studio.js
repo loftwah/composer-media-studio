@@ -893,6 +893,51 @@ async function refreshUncertainHistory(projectId) {
   }
 }
 
+const projectSectionHelp = {
+  library: {
+    summary: "Find, upload or reuse the pictures, clips and sounds saved in this studio. Open a file to preview or download it.",
+    context: "Use storage health to check the saved files and Used in to trace where a file appears. An upload goes into this studio’s library.",
+  },
+  create: {
+    summary: "Start with a written idea or a saved reference. Choose the kind of media, describe what you want, then review the estimate before you submit.",
+    context: "Opening a recipe fills in a starting point. Submitting sends a generation request. Look in History for its status and in Library for the saved result.",
+  },
+  assemble: {
+    summary: "Put saved clips in order and add sound to make a cut. Start with a storyboard to decide what the viewer sees and hears.",
+    context: "Saving a storyboard keeps the plan. Rendering makes a new video file from that plan. Read the selected render option for its device limits and any provider costs.",
+  },
+  history: {
+    summary: "Check whether a generation is still running, ready to use or needs attention. Come here first if you’re unsure whether a request went through.",
+    context: "An uncertain job can hold part of the studio’s allowance while its outcome is checked. Refresh History before trying the same request again.",
+  },
+  publish: {
+    summary: "Put one finished piece on a public page. Pick the exact file and check its caption before confirming.",
+    context: "Publishing is a separate action from making a file or approving it in Review. Check the destination and sharing details for the selected file.",
+  },
+  review: {
+    summary: "Ask someone for feedback on a specific picture or cut. They can mark a spot in an image or leave a note at a moment in a video.",
+    context: "A review link opens one saved version. Anyone with the link can open it until it expires or is revoked. Approval records feedback for that version.",
+  },
+  settings: {
+    summary: "Change the studio’s name, creative direction and monthly allowance. Use the creative direction to describe what belongs in this project.",
+    context: "The allowance is used to admit jobs in this studio. The amount allocated is an estimate. Check provider invoices for actual charges.",
+  },
+};
+
+function explainProjectSection(tab) {
+  const help = projectSectionHelp[tab];
+  return `<details class="project-section-help">
+    <summary>Explain this</summary>
+    <div class="project-section-help-body">
+      <p>${esc(help.summary)}</p>
+      <details>
+        <summary>Full context</summary>
+        <p>${esc(help.context)}</p>
+      </details>
+    </div>
+  </details>`;
+}
+
 function projectView() {
   const project = state.project;
   if (!project || project.id !== state.projectId) return `<p class="notice">Loading…</p>`;
@@ -915,6 +960,7 @@ function projectView() {
         .join("")}
     </nav>
     <section class="project-panel" id="project-panel" role="tabpanel" aria-labelledby="project-tab-${state.tab}" tabindex="0">
+      ${explainProjectSection(state.tab)}
       ${state.tab === "library" ? (creativeHome ? '<div id="creative-media"></div>' : libraryView()) : ""}
       ${state.tab === "create" ? `${createDraftRecovery()}<div data-create-project="${esc(project.id)}">${creativeHome ? '<div id="creative-media"></div>' : createView()}</div>` : ""}
       ${state.tab === "assemble" ? (creativeHome ? '<div id="creative-media"></div>' : composeView()) : ""}
