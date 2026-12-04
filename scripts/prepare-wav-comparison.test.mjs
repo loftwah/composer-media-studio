@@ -81,6 +81,21 @@ test("keeps the exact native excerpt and verifies a matched stereo listening pai
     assert.notEqual(rerun.status, 0);
     assert.deepEqual(await readFile(reportPath), reportBytes);
     assert.deepEqual(await readFile(input), sourceBytes);
+
+    const cleanup = join(root, "speech cleanup");
+    const cleanupResult = invoke(input, cleanup, ...args, "--treatment", "speech-cleanup");
+    assert.equal(cleanupResult.status, 0, cleanupResult.stderr);
+    const cleanupReport = JSON.parse(await readFile(join(cleanup, "receipt.json")));
+    assert.equal(cleanupReport.excerpt.sha256, report.excerpt.sha256);
+    assert.deepEqual(cleanupReport.takes[0].filters, report.takes[0].filters);
+    assert.deepEqual(cleanupReport.takes[1].filters, [
+      ...report.takes[1].filters,
+      "equalizer=f=220:t=q:w=0.75:g=-1.4",
+      "acompressor=threshold=0.22:ratio=1.8:attack=12:release=140:makeup=1",
+    ]);
+    assert.notEqual(cleanupReport.takes[1].sha256, report.takes[1].sha256);
+    assert(cleanupReport.comparison.differenceLu <= 0.2);
+    assert(cleanupReport.takes.every(take => take.truePeakDbtp <= -1));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -92,6 +107,8 @@ test("rejects silent or out-of-bounds excerpts without creating a result folder"
     const input = join(root, "silent.wav");
     const output = join(root, "comparison");
     await writeFixture(input, true);
+    assert.match(invoke(input, output, "--treatment", "constructor").stderr, /Choose --treatment/);
+    await assert.rejects(access(output), { code: "ENOENT" });
     assert.match(invoke(input, output).stderr, /Choose an audible excerpt/);
     await assert.rejects(access(output), { code: "ENOENT" });
     assert.match(invoke(input, output, "--start", "4").stderr, /within the WAV/);

@@ -20,6 +20,7 @@ Omit the start and duration to use the whole file, or select an excerpt from 0.4
 
 - `source-native.wav` keeps the source sample rate, PCM format, channels and gain.
 - `A.wav` is the control at fixed gain. `B.wav` uses a 42 Hz two-pole high-pass and fixed gain. Both are 48 kHz, 24-bit PCM with the same channels and sample count. Load them in [Compare two WAVs](https://media.loftwah.com/tools/audio-compare).
+- `--treatment speech-cleanup` adds a 220 Hz EQ cut and light compression to the high-pass on `B.wav`.
 - `receipt.json` records the excerpt, file hashes, the installed FFmpeg version, treatment and measured loudness and true peak. The common target is at most −19 LUFS and drops if either take needs peak headroom. The command only delivers pairs within 0.2 LU of each other and at or below −1 dBTP.
 
 Run `node --test scripts/prepare-wav-comparison.test.mjs` to verify the helper with generated audio.
