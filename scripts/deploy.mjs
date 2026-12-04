@@ -136,6 +136,12 @@ console.log(`live: ${originUrl}/healthz`);
 console.log(
   `release ${receipt.status}: ${(receipt.totalMs / 1000).toFixed(1)}s (target ${(receipt.targetMs / 1000).toFixed(0)}s, limit ${(receipt.limitMs / 1000).toFixed(0)}s)`,
 );
+if (receipt.notes.firstEditToLiveIdentityMs !== undefined) {
+  const { firstEditToGuardMs, firstEditToLiveIdentityMs, firstEditToLiveIdentityStatus } = receipt.notes;
+  console.log(
+    `First edit to exact live identity ${firstEditToLiveIdentityStatus}: ${(firstEditToLiveIdentityMs / 1000).toFixed(1)}s (${(firstEditToGuardMs / 1000).toFixed(1)}s before the guard).`,
+  );
+}
 } catch (error) {
   await release.fail(error);
   throw error;

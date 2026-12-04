@@ -42,11 +42,16 @@ guard makes up to 12 read attempts five seconds apart, with a three-second
 timeout per request. It returns on the first exact match from both endpoints
 and exits nonzero if the window expires.
 
-Each release carries one monotonic run ID from before `pnpm check` to exact live
-revision identity. It writes a redacted `release-timing/v1` receipt under ignored
-`.release/timing/` and prints total, target and limit. **Exactly 300,000 ms is a
-breach**; only strictly under five minutes passes. A breach finishes the safe
-upload and live check, then creates or updates one open GitHub issue labelled
+The routine budget is **120 seconds from the first relevant edit through the
+affected live workflow and its cleanup**. Carry that first-edit time across retries and handoffs.
+While implementing, run the focused checks needed for the change. Review the
+diff while those checks run when possible. The guard already runs `pnpm check`
+and builds the approved source once, so leave those steps to it.
+
+The guard measures from before `pnpm check` to exact live revision identity. It
+writes a redacted `release-timing/v1` receipt under ignored `.release/timing/`.
+**Exactly 120,000 ms is a timing breach.** Keep the safe upload and live
+check running. The timer creates or updates one open GitHub issue labelled
 `delivery-sla`, fingerprinted by repository, release path and slowest stage.
 Matching breaches comment on the same issue; a different bottleneck opens a
 separate one. A failed GitHub write leaves a redacted event in
@@ -65,7 +70,7 @@ failing with exit 2 and the number of queued events; it is never reported as a
 clean retry. An alert that arrived through the queue keeps its breach identity, so
 a later compliant release adds recovery evidence to the same issue.
 
-### Optional first-edit timestamp
+### Record the first edit and the affected live workflow
 
 Record the UTC instant of the first relevant edit. The guard accepts whole
 seconds or three fractional digits and stores JavaScript `toISOString()` format.
@@ -74,18 +79,20 @@ seconds or three fractional digits and stores JavaScript `toISOString()` format.
 STUDIO_FIRST_EDIT_AT=2026-11-17T01:23:45.000Z pnpm deploy
 ```
 
-Once the exact live source matches, the private receipt records that timestamp
-and `firstEditToLiveIdentityMs`, the UTC gap before the guard plus the monotonic
-guard interval; it never changes the guard total or status. The watchdog still
-classifies the guard interval against the strict 300,000 ms limit. Invalid,
-future or unverified values are ignored.
+Once the exact live source matches, the private receipt keeps the timestamp,
+`firstEditToGuardMs`, and `firstEditToLiveIdentityMs`. The latter combines the
+UTC gap before the guard with the monotonic guard interval. The CLI reports
+the two measurements separately. Missing, invalid or future timestamps leave
+the first-edit timing unmeasured. GitHub receives the derived durations, while
+the raw first-edit timestamp stays in the private receipt.
 
-When that first-edit → exact-live span reaches **300,000 ms** with a fast guard,
-the same deduplicated GitHub adapter and pending path file a separate
-`delivery-sla` issue for the pre-guard lead time. A run that already breached the
-guard alert is not reported twice, and only a later measured compliant span
-counts as recovery for that issue. Only the derived duration reaches GitHub; the
-raw timestamp stays in the private receipt.
+If the first-edit to exact-live span reaches 120 seconds with a fast guard,
+the existing deduplicated alert records it. Only a measured span under 120
+seconds can produce automated timing recovery for that alert. Then run the
+affected live workflow, finish its cleanup, and record those times and the
+actual source in the existing PR or incident. At an overrun, record the
+slow stage and next action there while continuing the safe release. Timing
+alerts never abort uploads or substitute for the affected live check.
 
 ## Darkroom
 

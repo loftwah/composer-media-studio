@@ -88,20 +88,21 @@ function firstEditRun(dir, clock, github, { firstEditToLiveMs, guardAdvanceMs = 
   };
 }
 
-test("the limit is strict: 299,999 passes and 300,000 is already a breach", () => {
-  assert.equal(isWithinLimit(299_999), true);
-  assert.equal(isWithinLimit(300_000), false);
-  assert.equal(isWithinLimit(300_001), false);
-  assert.equal(classifyDuration(299_999), "passed");
-  assert.equal(classifyDuration(300_000), "over-budget");
-  assert.equal(classifyDuration(300_001), "over-budget");
+test("the limit is strict: 119,999 passes and 120,000 is already a breach", () => {
+  assert.equal(isWithinLimit(119_999), true);
+  assert.equal(isWithinLimit(120_000), false);
+  assert.equal(isWithinLimit(120_001), false);
+  assert.equal(classifyDuration(119_999), "passed");
+  assert.equal(classifyDuration(120_000), "over-budget");
+  assert.equal(classifyDuration(120_001), "over-budget");
   assert.equal(classifyDuration(10, { failed: true }), "failed");
+  assert.equal(classifyDuration(120_000, { limitMs: 180_000 }), "passed");
 });
 
 for (const [label, duration, expected, alerts] of [
-  ["pass at 299,999ms", 299_999, "passed", 0],
-  ["breach at exactly 300,000ms", 300_000, "over-budget", 1],
-  ["breach at 300,001ms", 300_001, "over-budget", 1],
+  ["pass at 119,999ms", 119_999, "passed", 0],
+  ["breach at exactly 120,000ms", 120_000, "over-budget", 1],
+  ["breach at 120,001ms", 120_001, "over-budget", 1],
 ]) {
   test(label, async (t) => {
     const dir = ownedDir(t);
@@ -129,7 +130,7 @@ test("a breach alerts while the run is still running", async (t) => {
   });
   assert.equal(github.issues.length, 1);
   assert.equal(run.alertState, "created");
-  assert.equal(github.issues[0].title, "[DELIVERY SLA] loftwah/example · Routine release exceeded 300s — upload");
+  assert.equal(github.issues[0].title, "[DELIVERY SLA] loftwah/example · Routine release reached the 120s limit — upload");
   await run.stage("live verification", async () => clock.advance(10));
   await run.finish({ liveRevision: SHA });
   assert.equal(github.issues.length, 1, "one issue per bottleneck");
@@ -329,8 +330,12 @@ test("a stale running receipt is found and reported, never treated as a pass", a
   assert.equal(run.receipt, null, "an unfinished run has no final receipt");
   const stuck = findStuckRuns({
     receiptDir: join(dir, "timing"),
-    now: new Date("2026-11-16T00:06:00.000Z"),
+    now: new Date("2026-11-16T00:02:00.000Z"),
   });
+  assert.deepEqual(findStuckRuns({
+    receiptDir: join(dir, "timing"),
+    now: new Date("2026-11-16T00:01:59.999Z"),
+  }), []);
   assert.equal(stuck.length, 1);
   assert.equal(stuck[0].sha, SHA);
   const github = fakeGitHub();
@@ -338,6 +343,18 @@ test("a stale running receipt is found and reported, never treated as a pass", a
   assert.equal(github.issues[0].title, "[DELIVERY SLA] loftwah/example · Release run did not finish — scripts/deploy.mjs");
   assert.equal(github.issues.length, 1);
   assert.match(github.issues[0].title, /did not finish/);
+  assert.match(github.issues[0].body, /did not finish within 120s/);
+});
+
+test("the watchdog honours the recorded budget of an older in-flight release", async (t) => {
+  const dir = ownedDir(t);
+  const github = fakeGitHub();
+  runFor(dir, fakeClock(), github, { limitMs: 300_000, targetMs: 180_000 });
+  const receiptDir = join(dir, "timing");
+  assert.deepEqual(findStuckRuns({ receiptDir, now: new Date("2026-11-16T00:02:00.000Z") }), []);
+  const [legacy] = findStuckRuns({ receiptDir, now: new Date("2026-11-16T00:05:00.000Z") });
+  assert.equal(await reportStuckRun({ stuck: legacy, github }), "created");
+  assert.match(github.issues[0].body, /did not finish within 300s/);
 });
 
 test("a forged or tampered receipt is refused", () => {
@@ -432,7 +449,9 @@ test("first-edit note adds the UTC start→guard gap to the monotonic guard inte
   assert.equal(receipt.status, "passed");
   assert.equal(receipt.totalMs, 40_000, "the monotonic guard interval is unchanged");
   assert.equal(receipt.notes.firstEditAt, "2026-11-15T23:59:30.000Z");
+  assert.equal(receipt.notes.firstEditToGuardMs, 150_000);
   assert.equal(receipt.notes.firstEditToLiveIdentityMs, 150_000 + 40_000);
+  assert.equal(receipt.notes.firstEditToLiveIdentityStatus, "over-budget");
   assert.equal(redact(receipt).notes.firstEditAt, receipt.notes.firstEditAt, "the note is redaction-stable");
 });
 
@@ -487,9 +506,9 @@ test("invalid, future and unverified first-edit values leave the note absent", a
 // ---- first-edit-only breach alert (issue #624, distinct from the guard SLO) ----
 
 for (const [label, firstEditToLiveMs, expectedAlerts] of [
-  ["first-edit 299,999ms passes", 299_999, 0],
-  ["first-edit exactly 300,000ms breaches", 300_000, 1],
-  ["first-edit 300,001ms breaches", 300_001, 1],
+  ["first-edit 119,999ms passes", 119_999, 0],
+  ["first-edit exactly 120,000ms breaches", 120_000, 1],
+  ["first-edit 120,001ms breaches", 120_001, 1],
 ]) {
   test(label, async (t) => {
     const dir = ownedDir(t);
@@ -500,11 +519,14 @@ for (const [label, firstEditToLiveMs, expectedAlerts] of [
     const receipt = await run.finish({ liveRevision: SHA });
     assert.equal(receipt.status, "passed", "the guard classification is unchanged");
     assert.equal(receipt.totalMs, 1_000, "the guard total is unchanged");
+    assert.equal(receipt.notes.firstEditToGuardMs, firstEditToLiveMs - 1_000);
     assert.equal(receipt.notes.firstEditToLiveIdentityMs, firstEditToLiveMs);
+    assert.equal(receipt.notes.firstEditToLiveIdentityStatus, expectedAlerts ? "over-budget" : "passed");
     assert.equal(github.issues.length, expectedAlerts);
     assert.equal(receipt.alert.state, expectedAlerts ? "created" : "none");
     if (expectedAlerts) {
-      assert.equal(github.issues[0].title, "[DELIVERY SLA] loftwah/example · First edit → exact live identity reached the 300s limit");
+      assert.equal(github.issues[0].title, "[DELIVERY SLA] loftwah/example · First edit → exact live identity reached the 120s limit");
+      assert.ok(github.issues[0].body.includes(`| First edit → guard start | ${firstEditToLiveMs - 1_000} ms |`));
       assert.ok(github.issues[0].body.includes(`| First edit → live | ${firstEditToLiveMs} ms |`));
       assert.ok(!github.issues[0].body.includes(firstEditAt), "no raw input time in GitHub");
     }
@@ -544,7 +566,7 @@ test("a guard breach does not also raise a second first-edit alert", async (t) =
   assert.equal(receipt.status, "over-budget");
   assert.equal(github.issues.length, 1, "only the guard alert is filed");
   assert.equal(receipt.notes.firstEditToLiveIdentityMs, 400_000 + LIMIT_MS);
-  assert.match(github.issues[0].title, /Routine release exceeded 300s/);
+  assert.match(github.issues[0].title, /Routine release reached the 120s limit/);
 });
 
 test("a first-edit breach gets no false recovery from missing or still-slow timing", async (t) => {
@@ -560,11 +582,12 @@ test("a first-edit breach gets no false recovery from missing or still-slow timi
 
   // Another slow release of the same kind deduplicates to a comment, not recovery.
   const slowClock = fakeClock();
-  const slow = firstEditRun(dir, slowClock, github, { firstEditToLiveMs: 310_000 }).run;
+  const slow = firstEditRun(dir, slowClock, github, { firstEditToLiveMs: 164_861 }).run;
   await slow.stage("live verification", async () => slowClock.advance(1_000));
   await slow.finish({ liveRevision: SHA });
   assert.equal(github.issues.length, 1);
   assert.equal(issue.comments.length, 1);
+  assert.match(issue.comments[0], /164861 ms/);
   assert.doesNotMatch(issue.comments[0], /Measured recovery/);
 
   // A guard-passing release with no first-edit timing is not recovery either.
@@ -575,11 +598,11 @@ test("a first-edit breach gets no false recovery from missing or still-slow timi
 
   // A genuinely compliant first-edit span attaches recovery evidence once.
   const okClock = fakeClock();
-  const ok = firstEditRun(dir, okClock, github, { firstEditToLiveMs: 120_000 }).run;
+  const ok = firstEditRun(dir, okClock, github, { firstEditToLiveMs: 119_999 }).run;
   await ok.stage("live verification", async () => okClock.advance(1_000));
   await ok.finish({ liveRevision: SHA });
   assert.match(issue.comments.at(-1), /Measured recovery/);
-  assert.match(issue.comments.at(-1), /120000 ms/);
+  assert.match(issue.comments.at(-1), /119999 ms/);
 });
 
 test("a queued first-edit breach is filed by the pending path without raw input time", async (t) => {
@@ -670,7 +693,7 @@ test("a renewed breach on the same issue permits one new measured recovery", asy
 
   // A measured compliant release attaches recovery evidence exactly once.
   const recoveryClock = fakeClock();
-  const recovery = firstEditRun(dir, recoveryClock, github, { firstEditToLiveMs: 120_000 }).run;
+  const recovery = firstEditRun(dir, recoveryClock, github, { firstEditToLiveMs: 119_999 }).run;
   await recovery.stage("live verification", advance(recoveryClock));
   const recoveryReceipt = await recovery.finish({ liveRevision: SHA });
   assert.equal(recoveryReceipt.status, "passed", "the guard outcome is unchanged");
