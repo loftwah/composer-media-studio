@@ -173,6 +173,9 @@ settings:
 
 overrides:
   cross-spawn@>=7.0.0 <7.1.1: 7.1.1
+  hono@4.13.5: 4.13.16
+  smol-toml@1.8.0: 1.9.0
+  zod@4.4.3: 4.6.7
 
 importers:
 
@@ -1317,8 +1320,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.5:
-    resolution: {integrity: sha512-O6+/eCYRkzzzy0rPWwKLiGBR1nFuUPZynnwjxN1MBA62NNqbT0wQEzQyK2gSO5yDIDB336sXQleAhOHrzlYyKw==}
+  hono@4.13.16:
+    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
     engines: {node: '>=16.9.0'}
 
   ieee754@1.2.1:
@@ -1684,8 +1687,8 @@ packages:
     resolution: {integrity: sha512-VZBmZP8WU3sMOZm1bdgTadsQbcscK0UM8oKxKVBs4XAhUo2Xxzm/OFMGBkPusxw9xL3Uy8LrzEqGqJhclsr0yA==}
     deprecated: Unsupported
 
-  smol-toml@1.8.0:
-    resolution: {integrity: sha512-kCZr2V3ch9i00x8zXRhjUNVcjG9ijES5dDudkXvUVCT5QlJNQWElSJdZqyPemffHoLNUYwOcou0Fy+ojN0uHSQ==}
+  smol-toml@1.9.0:
+    resolution: {integrity: sha512-hpd+HLON7HdZXqYchMM/+LaTTbdK0AU3NngIJ4KVyWbY9bfQqdL9cD+4yf6dUoU2Ap4VsU0JkQi6FxAI1B2mXQ==}
     engines: {node: '>= 18'}
 
   source-map-js@1.2.2:
@@ -1889,9 +1892,6 @@ packages:
   youch@4.1.0-beta.10:
     resolution: {integrity: sha512-rLfVLB4FgQneDr0dv1oddCVZmKjcJ6yX6mS4pU82Mq/Dt9a3cLZQ62pDBL4AUO+uVrCvtWz3ZFUL2HFAFJ/BXQ==}
 
-  zod@4.4.3:
-    resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
-
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
@@ -2043,7 +2043,7 @@ snapshots:
       effect: 4.0.2
       eventsource: 5.1.1
       isomorphic-git: 1.42.2
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -2071,7 +2071,7 @@ snapshots:
     dependencies:
       nanoid: 5.1.16
       uuid: 11.1.1
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@fungi.computer/capnweb@0.12.0-fungi.0': {}
 
@@ -2084,7 +2084,7 @@ snapshots:
       fflate: 0.8.3
       resolve.exports: 2.0.3
       semver: 7.8.5
-      smol-toml: 1.8.0
+      smol-toml: 1.9.0
       sucrase: 3.35.1
       typescript: 6.0.3
     transitivePeerDependencies:
@@ -2099,13 +2099,13 @@ snapshots:
       '@xmldom/xmldom': 0.9.12
       effect: 4.0.2
       exifreader: 4.46.0
-      hono: 4.13.5
+      hono: 4.13.16
       music-metadata: 12.3.3(supports-color@10.2.2)
       node-webpmux: 3.2.1
       png-chunks-encode: 1.0.0
       png-chunks-extract: 1.0.0
       xmlbuilder2: 4.0.3
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - '@opentui/react'
       - '@opentui/solid'
@@ -2129,7 +2129,7 @@ snapshots:
       '@fungi.computer/gills': 0.3.0
       '@fungi.computer/watchdog': 0.1.3
       effect: 4.0.2
-      zod: 4.4.3
+      zod: 4.6.7
     transitivePeerDependencies:
       - pg-native
       - supports-color
@@ -2138,7 +2138,7 @@ snapshots:
     dependencies:
       '@fungi.computer/cairn': 0.1.0
       effect: 4.0.2
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       react: 19.3.1
 
@@ -2146,7 +2146,7 @@ snapshots:
     dependencies:
       daisyui: 5.7.19
       tailwindcss: 4.2.1
-      zod: 4.4.3
+      zod: 4.6.7
 
   '@fungi.computer/ts-webp@0.1.6': {}
 
@@ -2163,7 +2163,7 @@ snapshots:
 
   '@fungi.computer/whistle@0.3.0(@opentui/keymap@0.5.10(react@19.3.1)(typescript@6.0.3)(web-tree-sitter@0.25.10))':
     dependencies:
-      zod: 4.4.3
+      zod: 4.6.7
     optionalDependencies:
       '@opentui/keymap': 0.5.10(react@19.3.1)(typescript@6.0.3)(web-tree-sitter@0.25.10)
 
@@ -2830,7 +2830,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.5: {}
+  hono@4.13.16: {}
 
   ieee754@1.2.1: {}
 
@@ -3187,7 +3187,7 @@ snapshots:
 
   sliced@1.0.1: {}
 
-  smol-toml@1.8.0: {}
+  smol-toml@1.9.0: {}
 
   source-map-js@1.2.2: {}
 
@@ -3362,7 +3362,5 @@ snapshots:
       '@speed-highlight/core': 1.2.24
       cookie: 1.1.1
       youch-core: 0.3.3
-
-  zod@4.4.3: {}
 
   zod@4.6.7: {}
