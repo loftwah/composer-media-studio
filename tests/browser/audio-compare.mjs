@@ -90,7 +90,8 @@ try {
       };
       longTake.addEventListener("playing", measure, { once: true });
     });
-    await play.click();
+    if (width === 390) await play.tap();
+    else await play.press("Enter");
     await page.waitForFunction(() => document.querySelector("audio").paused && document.querySelector("audio").currentTime >= 1.49);
     const { maxAudible, maxLongTakePosition } = await page.evaluate(() => ({
       maxAudible: window.maxAudible, maxLongTakePosition: window.maxLongTakePosition,
