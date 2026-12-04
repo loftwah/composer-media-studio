@@ -295,7 +295,7 @@ if (feedbackForm) {
       reviewerName: String(data.get("reviewerName") ?? ""),
       body: String(data.get("body") ?? ""),
     };
-    if (room?.version?.kind === "video") {
+    if (feedbackForm.elements.atSeconds) {
       const seconds = data.get("atSeconds");
       const end = data.get("endSeconds");
       if (seconds !== "" && seconds !== null) payload.atMs = Math.round(Number(seconds) * 1000);
