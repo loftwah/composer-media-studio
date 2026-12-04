@@ -4,6 +4,8 @@ An independent, original image, video and sound studio: upload and organise medi
 
 Built for [App Composer](https://github.com/loftwah/app-composer) issue [#457](https://github.com/loftwah/app-composer/issues/457). This repository owns its source, D1 metadata, R2 media, provider keys and release.
 
+[Open Media Studio](https://media.loftwah.com/)
+
 ## What works without a model account
 
 Projects, uploads, thumbnails, the viewer, search and filters, renaming, downloads, deletion, creative references, project export and public pages. Uploads accept JPEG, PNG and WebP up to 32 MB and MP4/WebM up to 64 MB. Reference images for generation are capped at 8 MB.
@@ -27,7 +29,7 @@ Run `node --test scripts/prepare-wav-comparison.test.mjs` to verify the helper w
 
 ## Browser-local image workbench
 
-[`/tools/images`](/tools/images) is a signed-out, browser-local image workbench. It needs no account, provider, payment or upload, and it never fetches a user image from another origin. The page narrows the work to JPEG, PNG and WebP inputs up to 32 MiB and 40 megapixels per image, with at most 20 images in one batch.
+The [image workbench](https://media.loftwah.com/tools/images) runs in your browser without signing in. It needs no account, provider, payment or upload, and it never fetches a user image from another origin. The page narrows the work to JPEG, PNG and WebP inputs up to 32 MiB and 40 megapixels per image, with at most 20 images in one batch.
 
 - **One workspace:** drag, drop, paste or choose files, or try the generated sample. JPEG EXIF orientation is applied before editing. It shows source dimensions, MIME, bytes, declared alpha and SHA-256, then resizes by long edge or exact width and height with smooth or nearest-neighbour resampling, crops to an aspect from a chosen position (centre, edge or corner), rotates, flips and straightens by up to 45° each way. Straightening keeps the largest fully-covered area, so no empty rotated corner is exported, and **Reset controls** restores the original settings without removing images. A **kept-area overlay** outlines the exact region the export will use on the source, dimming what will be discarded. Transparent padding can be trimmed from exact alpha bounds. Exports include dimensions, byte count, SHA-256, a before/after preview and a download with verified PNG, JPEG or WebP bytes. On browsers that cannot encode WebP, the workbench disables WebP output and uses lossless PNG for Web-ready and social sizes.
 - **Light and colour:** exposure (two stops each way), an independent shadows slider that lifts or deepens only dark tones and fades to zero by mid grey, contrast, saturation, temperature and a green↔magenta tint slider, plus Mono, Warm, Cool, Punch and Fade presets that are only named values for those controls. Adjustments are applied to the exported pixels after resize and crop, the alpha channel is never written, and the result states the real numbers and how many pixels changed.
