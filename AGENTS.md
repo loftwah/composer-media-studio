@@ -21,6 +21,10 @@ Meaningful UI/design work MUST use the actual current Impeccable skill without w
 Installation/setup diagnostics and the portfolio coverage owner: https://github.com/loftwah/woodhouse-new/issues/160 . Current upstream: https://github.com/pbakaus/impeccable and https://impeccable.style/docs/ . Check published skill, CLI and engine versions separately; pin a supported combination, not whichever number looks highest.
 <!-- woodhouse-impeccable-required:end -->
 
+## UI SDK controls
+
+For changes to an existing UI SDK control, start with the installed package’s `node_modules/@ui-sdk/react/docs/llms.txt` and component page. For custom behaviour, consult `core.md` and `rendering.md` beside it. Assemble’s shot trim is the first pilot. Keep the native time fields and Studio’s existing draft, validation and save handler. Measure the user benefit and bundle cost before adding the pinned beta to another surface. Runtime agent actions require their own reviewed Studio capability. [App Composer #617](https://github.com/loftwah/app-composer/issues/617)
+
 ## Task hygiene and quiet verification — reviewed 14 November 2026
 
 - Make cleanup part of the task, including failure and cancellation. Track the exact resources this run creates and release them before finishing: browser tabs, contexts, automation sessions and test servers; scratch directories, test downloads, temporary logs and disposable build output. Close only resources owned by the run, not MP's or another agent's live work. Report any failed teardown with its exact path or session and next action.
