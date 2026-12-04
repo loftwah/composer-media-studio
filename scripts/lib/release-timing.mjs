@@ -20,8 +20,8 @@ import {
 import { join } from "node:path";
 
 export const RECEIPT_SCHEMA = "release-timing/v1";
-export const TARGET_MS = 180_000;
-export const LIMIT_MS = 300_000;
+export const LIMIT_MS = 120_000;
+export const TARGET_MS = LIMIT_MS;
 export const ALERT_LABEL = "delivery-sla";
 export const MARKER_PREFIX = "delivery-sla:";
 const FIRST_EDIT_BOTTLENECK = "first-edit to exact live identity";
@@ -38,16 +38,16 @@ const SECRET_VALUE = [
   [/([?&](?:token|secret|signature|sig|key|password)=)[^&\s]+/gi, "$1[redacted]"],
 ];
 
-/** True only when the duration is strictly under five minutes. */
-export function isWithinLimit(durationMs) {
-  return Number.isFinite(durationMs) && durationMs < LIMIT_MS;
+/** True only when the duration is strictly within the release budget. */
+export function isWithinLimit(durationMs, limitMs = LIMIT_MS) {
+  return Number.isFinite(durationMs) && durationMs < limitMs;
 }
 
-/** Classify a completed routine release. 300,000 ms is a breach. */
-export function classifyDuration(durationMs, { failed = false } = {}) {
+/** Classify a completed routine release. The exact limit is a breach. */
+export function classifyDuration(durationMs, { failed = false, limitMs = LIMIT_MS } = {}) {
   if (failed) return "failed";
   if (!Number.isFinite(durationMs) || durationMs < 0) return "measurement-unavailable";
-  return durationMs < LIMIT_MS ? "passed" : "over-budget";
+  return isWithinLimit(durationMs, limitMs) ? "passed" : "over-budget";
 }
 
 function parseFirstEditAt(value) {
@@ -170,7 +170,7 @@ export function createGitHubAdapter({ repo, exec = execFileSync, timeout = 20_00
             "create",
             ALERT_LABEL,
             "--description",
-            "Routine release exceeded the 300s delivery limit",
+            "Routine delivery timing breach",
             "--color",
             "D93F0B",
           ]);
@@ -192,6 +192,13 @@ export function createGitHubAdapter({ repo, exec = execFileSync, timeout = 20_00
   };
 }
 
+function firstEditRows(receipt, firstEditMs) {
+  if (firstEditMs === null) return "";
+  return `| First edit → guard start | ${receipt.notes.firstEditToGuardMs} ms |
+| First edit → live | ${firstEditMs} ms |
+`;
+}
+
 function issueBody({ receipt, fingerprint, bottleneck, now, firstEditMs = null }) {
   const slowest = receipt.stages
     .slice()
@@ -199,20 +206,19 @@ function issueBody({ receipt, fingerprint, bottleneck, now, firstEditMs = null }
     .slice(0, 5)
     .map((stage) => `| ${stage.name.replaceAll("|", "/")} | ${(stage.durationMs / 1000).toFixed(1)}s |`)
     .join("\n");
+  const seconds = receipt.limitMs / 1000;
   const timing = firstEditMs === null
-    ? "Routine release exceeded the 300s delivery limit"
-    : "First edit → exact live identity reached the 300s delivery limit";
-  const firstEditRow = firstEditMs === null ? "" : `| First edit → live | ${firstEditMs} ms |
-`;
+    ? `Routine release reached the ${seconds}s delivery limit`
+    : `First edit → exact live identity reached the ${seconds}s delivery limit`;
   const focus = firstEditMs === null
     ? "Remove repeated full gates, duplicate builds, serial waits or avoidable propagation retries only where the same risk stays covered."
     : "Inspect the time between the first relevant edit and the start of the guard.";
   return `<!-- ${MARKER_PREFIX}${fingerprint} -->
 ## ${timing}
 
-A real release path crossed the strict five-minute limit. This is a **timing SLO
-breach**, not a claim that the deployed code is wrong. The safe release was allowed
-to finish; do not kill an upload or migration mid-flight to satisfy the clock.
+The measured release interval reached the ${seconds}-second limit. Record the
+timing breach separately from the release result. Let any active upload or
+migration finish safely and verify its result.
 
 | Field | Value |
 |---|---|
@@ -222,8 +228,8 @@ to finish; do not kill an upload or migration mid-flight to satisfy the clock.
 | Source | \`${receipt.sha}\` |
 | Run | \`${receipt.runId}\` |
 | Status | **${receipt.status}** |
-| Guard total | ${(receipt.totalMs / 1000).toFixed(1)}s (limit 300.0s, target 180.0s) |
-${firstEditRow}| Timing category | ${bottleneck} |
+| Guard total | ${(receipt.totalMs / 1000).toFixed(1)}s (limit ${seconds}s, target ${receipt.targetMs / 1000}s) |
+${firstEditRows(receipt, firstEditMs)}| Timing category | ${bottleneck} |
 | Observed | ${iso(now)} |
 
 ### Slowest stages
@@ -246,18 +252,17 @@ _Receipts contain no credentials, signed URLs or private media._
 }
 
 function recoveryBody({ receipt, now, firstEditMs = null }) {
-  const firstEditRow = firstEditMs === null ? "" : `| First edit → live | ${firstEditMs} ms |
-`;
   return `## Measured recovery
 
-A later routine release completed within the limit.
+A later routine release reached the measured timing boundary within the
+${receipt.limitMs / 1000}-second limit. Record the affected live flow separately.
 
 | Field | Value |
 |---|---|
 | Source | \`${receipt.sha}\` |
 | Run | \`${receipt.runId}\` |
 | Guard total | ${(receipt.totalMs / 1000).toFixed(1)}s |
-${firstEditRow}| Status | **${receipt.status}** |
+${firstEditRows(receipt, firstEditMs)}| Status | **${receipt.status}** |
 | Observed | ${iso(now)} |
 
 This is recovery evidence only. Keep this issue open until the owner or the owning
@@ -417,7 +422,7 @@ export function createReleaseRun({
     const payload = {
       title: firstEditMs === null
         ? alertTitle(bottleneck)
-        : `[DELIVERY SLA] ${repo} · First edit → exact live identity reached the 300s limit`,
+        : `[DELIVERY SLA] ${repo} · First edit → exact live identity reached the ${limitMs / 1000}s limit`,
       body: issueBody({
         receipt: completedReceipt ?? snapshot("over-budget"), fingerprint, bottleneck,
         now: wallClock(), firstEditMs,
@@ -457,7 +462,7 @@ export function createReleaseRun({
   };
 
   const alertTitle = (bottleneck = bottleneckStage()) =>
-    `[DELIVERY SLA] ${repo} · Routine release exceeded 300s — ${bottleneck}`;
+    `[DELIVERY SLA] ${repo} · Routine release reached the ${limitMs / 1000}s limit — ${bottleneck}`;
 
   const snapshot = (status = "running") => {
     const measured = stages.reduce((value, stage) => value + (Number(stage.durationMs) || 0), 0);
@@ -540,14 +545,17 @@ export function createReleaseRun({
         failed = true;
         failure = failure ?? "release finished with an explicit failed status";
       }
-      const finalStatus = failed ? "failed" : status === "incomplete" ? "incomplete" : classifyDuration(elapsed);
+      const finalStatus = failed ? "failed" : status === "incomplete" ? "incomplete" : classifyDuration(elapsed, { limitMs });
       notes.coverage = notes.coverage ?? "measured from before the first required final qualification to exact live identity";
       let firstEditToLiveMs = null;
       if (firstEditMs !== null && firstEditMs <= startedWallMs && liveRevision === sha &&
           !failed && finalStatus !== "incomplete") {
-        firstEditToLiveMs = round(startedWallMs - firstEditMs + elapsed);
+        const preGuardMs = startedWallMs - firstEditMs;
+        firstEditToLiveMs = round(preGuardMs + elapsed);
         notes.firstEditAt = new Date(firstEditMs).toISOString();
+        notes.firstEditToGuardMs = preGuardMs;
         notes.firstEditToLiveIdentityMs = firstEditToLiveMs;
+        notes.firstEditToLiveIdentityStatus = classifyDuration(firstEditToLiveMs, { limitMs });
       }
       receipt = snapshot(finalStatus);
       writeJson(join(dir, `receipt-${runId}.json`), assertReceipt(receipt));
@@ -600,14 +608,16 @@ export function createReleaseRun({
 }
 
 /** Find receipts that started but never finished (an externally scheduled check). */
-export function findStuckRuns({ receiptDir = ".release/timing", now = new Date(), limitMs = LIMIT_MS } = {}) {
+export function findStuckRuns({ receiptDir = ".release/timing", now = new Date(), limitMs } = {}) {
   if (!existsSync(receiptDir)) return [];
   const stuck = [];
   for (const name of readdirSync(receiptDir).filter((file) => /^receipt-.*\.json$/.test(file))) {
     const receipt = readJson(join(receiptDir, name));
     if (!receipt || receipt.status !== "running" || !receipt.startedAt) continue;
     const ageMs = now.getTime() - new Date(receipt.startedAt).getTime();
-    if (Number.isFinite(ageMs) && ageMs >= limitMs) stuck.push({ ...receipt, ageMs });
+    const recordedLimit = Number.isFinite(receipt.limitMs) && receipt.limitMs > 0 ? receipt.limitMs : LIMIT_MS;
+    const watchdogLimitMs = limitMs ?? recordedLimit;
+    if (Number.isFinite(ageMs) && ageMs >= watchdogLimitMs) stuck.push({ ...receipt, ageMs, watchdogLimitMs });
   }
   return stuck;
 }
@@ -623,7 +633,7 @@ export async function reportStuckRun({ stuck, github, logger = console }) {
   const payload = {
     title: `[DELIVERY SLA] ${stuck.repo} · Release run did not finish — ${stuck.releasePath}`,
     body: `<!-- ${MARKER_PREFIX}${fingerprint} -->
-## Release run did not finish within 300s
+## Release run did not finish within ${(stuck.watchdogLimitMs ?? LIMIT_MS) / 1000}s
 
 | Field | Value |
 |---|---|
