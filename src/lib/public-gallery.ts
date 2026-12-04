@@ -156,10 +156,11 @@ export function publicGallery({
   // Returning keyboard readers get the exact card they opened. Only the
   // catalogue results opt in, and an empty gallery needs no focus handler.
   const focusScript = !home && items.length ? '<script src="/gallery-focus.js" defer></script>' : "";
+  const studioEntryScript = home ? '<script type="module" src="/studio-entry.js"></script>' : "";
   const canonicalPath = home ? "/" : page === 1 && !hasFilters && order === "newest" ? "/gallery" : null;
   const canonicalUrl = origin && canonicalPath ? new URL(canonicalPath, origin).href : null;
   const agentMeta = home && canonicalUrl ? publicAgentSearchMeta(new URL(canonicalUrl).origin) : "";
-  return `${head({ title: home ? "Media Studio — edit images, video and audio" : "Public gallery — Media Studio", description: home ? "Edit images, clip video or trim audio in your browser. Explore published work or open your Studio." : "Explore images, films and sound deliberately published from Media Studio.", ...publicGalleryOgImage(origin), url: canonicalUrl, extra: agentMeta + focusScript })}
+  return `${head({ title: home ? "Media Studio — edit images, video and audio" : "Public gallery — Media Studio", description: home ? "Edit images, clip video or trim audio in your browser. Explore published work or open your Studio." : "Explore images, films and sound deliberately published from Media Studio.", ...publicGalleryOgImage(origin), url: canonicalUrl, extra: agentMeta + focusScript + studioEntryScript })}
 <body><a class="skip" href="#main">Skip to content</a>${publicStudioHeader({ sourceArtwork: woodhouseShare, active: home ? undefined : "gallery" })}
 <main id="main" class="public-gallery${home ? " public-gallery--home" : " public-gallery--catalogue"}">
 <section class="gallery-intro${home ? " gallery-intro--tools" : heroArtwork ? " gallery-intro--art" : ""}">
