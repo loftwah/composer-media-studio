@@ -35,7 +35,7 @@ function AudioTrim() {
   const [showExample, setShowExample] = useState(() => location.hash === afterHours.hash);
   // Settings recorded only when a render succeeds: proof of what the finished
   // WAV actually contains, not what the controls currently show.
-  const [applied, setApplied] = useState<string | null>(null);
+  const [applied, setApplied] = useState<{ settings: string; filename: string } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
@@ -55,7 +55,7 @@ function AudioTrim() {
   // valid new source, clears it. The draft key is compared with the recorded
   // one on every render, so returning to the same settings drops the note.
   const draft = [start, end, fadeIn, fadeOut, lowCut].join("|");
-  const previous = applied !== null && applied !== draft;
+  const previous = applied !== null && applied.settings !== draft;
   useEffect(() => {
     if (!buffer || !canvas.current) return;
     const ctx = canvas.current.getContext("2d");
@@ -177,7 +177,13 @@ function AudioTrim() {
         to[i] = (filter ? filter(sample) : sample) * Math.max(0, gain);
       }
     }
-    const wav = encodeWav(result); setOutputBlob(wav); setOutputUrl(URL.createObjectURL(wav)); setApplied(draft); setMessage("Your WAV is ready to play or save.");
+    const wav = encodeWav(result);
+    const sourceName = file?.name.replace(/\.[^.]+$/, "") || "audio";
+    const treatment = lowCut ? `-low-cut-${LOW_CUT_HZ}hz` : "";
+    setOutputBlob(wav);
+    setOutputUrl(URL.createObjectURL(wav));
+    setApplied({ settings: draft, filename: `${sourceName}-trimmed${treatment}.wav` });
+    setMessage("Your WAV is ready to play or save.");
   }
   const change = (setter: (n: number) => void, value: string) => { setter(value === "" ? NaN : Number(value)); };
   return <main className="trim-page" id="main">
@@ -219,7 +225,16 @@ function AudioTrim() {
         </div>
         <button type="button" disabled={importing || busy || loadingExample} onClick={makeClip}>Make WAV</button></>}
       <p role="status" aria-live="polite">{busy ? "Reading audio on this device…" : loadingExample ? "Downloading the example…" : message}</p>
-      {outputUrl && <div className="trim-result" aria-busy={busy}><h2>{previous ? "Previous export" : "Your clip"}</h2>{previous && <p className="trim-note">Your settings changed after this WAV was made. Make WAV updates it; until then this is your last successful export.</p>}<audio controls src={outputUrl} aria-label="Trimmed audio"/><a className="button" href={outputUrl} download={`${file?.name.replace(/\.[^.]+$/, "") || "audio"}-trimmed.wav`}>Save WAV</a><p className="trim-note">The original is unchanged.</p>{outputBlob && <div inert={busy || undefined}><LocalImport key={outputUrl} blob={outputBlob} filename={`${file?.name.replace(/\.[^.]+$/, "") || "audio"}-trimmed.wav`} operation="trim audio" format="wav" onBusyChange={setImporting}/></div>}</div>}
+      {outputUrl && applied && <div className="trim-result" aria-busy={busy}>
+        <h2>{previous ? "Previous export" : "Your clip"}</h2>
+        {previous && <p className="trim-note">Your settings changed after this WAV was made. Make WAV updates it; until then this is your last successful export.</p>}
+        <audio controls src={outputUrl} aria-label="Trimmed audio" />
+        <a className="button" href={outputUrl} download={applied.filename}>Save WAV</a>
+        <p className="trim-note">The original is unchanged.</p>
+        {outputBlob && <div inert={busy || undefined}>
+          <LocalImport key={outputUrl} blob={outputBlob} filename={applied.filename} operation="trim audio" format="wav" onBusyChange={setImporting} />
+        </div>}
+      </div>}
     </section>
   </main>;
 }
