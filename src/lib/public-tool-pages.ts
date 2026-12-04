@@ -1,13 +1,13 @@
-// MIT. Signed-out public utility pages: the four browser-local media tool
+// MIT. Signed-out public utility pages: the browser-local media tool
 // shells, the help page and the 404 shell. Moved verbatim out of ui.mjs for
 // #198; the rendered bytes are unchanged. page-head.ts owns the shared document
-// chrome, and util.mjs supplies escapeHtml. The four tool routes' response
+// chrome, and util.mjs supplies escapeHtml. The tool routes' response
 // assembly is also owned here so the Worker only supplies the current revision.
 
 import { escapeHtml } from "./util.mjs";
 import { head, brandMark as mark, brandByline } from "./page-head.ts";
 
-/** The four tool shells only read the current build revision. */
+/** The tool shells only read the current build revision. */
 export interface RevisionOptions {
   revision?: string;
 }
@@ -21,6 +21,11 @@ export interface HelpPageOptions {
 export function audioTrimPage({ revision = "dev" }: RevisionOptions = {}) {
   return `${head({ title: "Trim a song — Media Studio", description: "Trim audio privately on your device and save a WAV.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
 <body><div id="audio-trim"><main id="main"><h1>Trim a song</h1><p>JavaScript is required to trim audio on your device.</p></main></div><script type="module" src="/audio-trim.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
+}
+
+export function audioComparePage({ revision = "dev" }: RevisionOptions = {}) {
+  return `${head({ title: "Compare two WAVs — Media Studio", description: "Listen to two WAVs at the same playhead. Both stay on this device.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
+<body><div id="audio-compare"><main id="main"><h1>Compare two WAVs</h1><p>JavaScript is required to compare both files on this device.</p><a href="/tools/audio-trim">Audio Trim</a></main></div><script type="module" src="/audio-compare.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
 }
 
 export function imagesPage({ revision = "dev" }: RevisionOptions = {}) {
@@ -62,7 +67,7 @@ export function helpPage({ composerOrigin = null, storyUrl = null }: HelpPageOpt
   <p>Uploads, project collections, search and filters, the viewer, renaming, downloads, deletion, creative references, storyboards, export and public pages all work without any model provider. Nothing on those paths calls a model or spends money.</p>
   <p>Uploads accept JPEG, PNG and WebP images and WAV, MP3 or M4A audio up to 32&nbsp;MB, and MP4 or WebM video up to 64&nbsp;MB. The studio checks the file bytes and records dimensions, duration and audio format. A reference image for generation is capped at 8&nbsp;MB. A saved storyboard can also render to MP4 on a compatible device without a provider or generation charge. Keep the page open while it renders; browser and device support, input size and duration limits apply.</p>
   <p>The signed-out <a href="/tools/images">browser-local image workbench</a> resizes, crops, rotates, converts and batch-exports JPEG, PNG and WebP files without an upload, and can inspect or losslessly strip metadata. Its limits and the honest remaining gaps are listed there and in the repository's image-tools coverage matrix.</p>
-  <p>In your browser, you can also <a href="/tools/audio-trim">trim a song</a>, <a href="/tools/video-clip">clip and frame a video with captions</a> and <a href="/tools/add-music">add music to a video</a>.</p>
+  <p>In your browser, you can also <a href="/tools/audio-trim">trim a song</a>, <a href="/tools/audio-compare">compare two WAVs</a>, <a href="/tools/video-clip">clip and frame a video with captions</a> and <a href="/tools/add-music">add music to a video</a>.</p>
 
   <h2>Generation and editing</h2>
   <p>Generation uses this studio’s configured providers, rather than a separate personal account:</p>
@@ -118,7 +123,7 @@ export function helpPage({ composerOrigin = null, storyUrl = null }: HelpPageOpt
 </html>`;
 }
 
-/** The four tool shells share one public cache window and content type. */
+/** The tool shells share one public cache window and content type. */
 const TOOL_PAGE_HEADERS = {
   "content-type": "text/html; charset=utf-8",
   "cache-control": "public, max-age=60",
@@ -135,6 +140,8 @@ export function publicToolPageResponse(path: string, revision: string): Response
       return new Response(addMusicPage({ revision }), { headers: TOOL_PAGE_HEADERS });
     case "/tools/video-clip":
       return new Response(videoClipPage({ revision }), { headers: TOOL_PAGE_HEADERS });
+    case "/tools/audio-compare":
+      return new Response(audioComparePage({ revision }), { headers: TOOL_PAGE_HEADERS });
     case "/tools/audio-trim":
       return new Response(audioTrimPage({ revision }), { headers: TOOL_PAGE_HEADERS });
     case "/tools/images":

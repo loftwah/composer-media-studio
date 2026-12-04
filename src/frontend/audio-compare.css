@@ -1,0 +1,58 @@
+.audio-compare-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+
+.audio-compare-source,
+.audio-compare-transport {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.audio-compare-controls,
+.audio-compare-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.audio-compare-source button,
+.audio-compare-controls button {
+  min-height: 44px;
+}
+
+.audio-compare-switch button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.audio-compare-position {
+  display: grid;
+  gap: .25rem;
+  font-weight: 600;
+}
+
+.audio-compare-position > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-compare-position input {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--accent);
+}
+
+.audio-compare-status {
+  min-height: 1.5em;
+}
