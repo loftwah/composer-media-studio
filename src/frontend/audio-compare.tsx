@@ -24,6 +24,7 @@ function AudioCompare() {
   const [playing, setPlaying] = useState(false);
   const [message, setMessage] = useState("");
   const audio = useRef<Record<Version, HTMLAudioElement | null>>({ A: null, B: null });
+  const inputs = useRef<Record<Version, HTMLInputElement | null>>({ A: null, B: null });
   const urls = useRef<Partial<Record<Version, string>>>({});
   const active = useRef<Version>("A");
   const playAttempt = useRef(0);
@@ -175,17 +176,23 @@ function AudioCompare() {
         {versions.map((version) => {
           const take = takes[version];
           return <div className="audio-compare-source" key={version}>
-            <label className="trim-file">
-              WAV {version}
-              <input
-                type="file"
-                accept=".wav,audio/wav,audio/x-wav"
-                onChange={(event) => {
-                  choose(version, event.currentTarget.files?.[0]);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
+            <p><strong>WAV {version}</strong></p>
+            <input
+              hidden
+              type="file"
+              accept=".wav,audio/wav,audio/x-wav"
+              ref={(element) => { inputs.current[version] = element; }}
+              onChange={(event) => {
+                choose(version, event.currentTarget.files?.[0]);
+                event.currentTarget.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="secondary"
+              aria-label={`${take ? "Replace" : "Choose"} WAV ${version}`}
+              onClick={() => inputs.current[version]?.click()}
+            >{take ? "Replace WAV" : "Choose WAV"}</button>
             {take && <p className="trim-note">{take.name} · {take.duration ? formatTime(take.duration) : "Reading…"}</p>}
             {take && <audio
               key={take.url}

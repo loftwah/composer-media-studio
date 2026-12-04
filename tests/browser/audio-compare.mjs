@@ -17,7 +17,7 @@ async function tone(name, frequency, duration) {
 
 try {
   for (const width of [390, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+    const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: width === 390, isMobile: width === 390 });
     await context.addInitScript(() => {
       const revoke = URL.revokeObjectURL;
       window.revokedWavs = [];
@@ -37,19 +37,28 @@ try {
       if (request.resourceType() === "media" && /^https?:/.test(request.url())) httpMedia.push(request.url());
     });
     await page.goto(origin + "/tools/audio-trim");
-    await page.getByRole("link", { name: "Compare two WAVs" }).click();
+    const compareLink = page.getByRole("link", { name: "Compare two WAVs" });
+    if (width === 390) await compareLink.tap();
+    else await compareLink.press("Enter");
     const play = page.getByRole("button", { name: "Play", exact: true });
     const switchA = page.getByRole("button", { name: "Listen to A" });
     const switchB = page.getByRole("button", { name: "Listen to B" });
     const slider = page.getByRole("slider", { name: "Playhead" });
-    const a = page.getByLabel("WAV A"), b = page.getByLabel("WAV B");
+    async function pickFile(action, file) {
+      const button = page.getByRole("button", { name: action, exact: true });
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        width === 390 ? button.tap() : button.press("Enter"),
+      ]);
+      await chooser.setFiles(file);
+    }
     const media = () => page.evaluate(() => [...document.querySelectorAll("audio")].map((element) => ({
       time: element.currentTime, paused: element.paused, url: element.currentSrc,
     })));
     await play.waitFor();
     assert(await play.isDisabled());
-    await a.setInputFiles(await tone("Original.wav", 330, 8));
-    await b.setInputFiles(await tone("Treated.wav", 550, 6));
+    await pickFile("Choose WAV A", await tone("Original.wav", 330, 8));
+    await pickFile("Choose WAV B", await tone("Treated.wav", 550, 6));
     await page.waitForFunction(() => !document.querySelector("input[type=range]").disabled);
     await slider.press("ArrowRight");
     assert(Number(await slider.inputValue()) > 0);
@@ -68,7 +77,7 @@ try {
     await switchA.press("Enter");
     const [returned] = await media();
     assert(returned.paused && Math.abs(stopped.time - returned.time) < 0.04);
-    await b.setInputFiles(await tone("Short.wav", 660, 1.5));
+    await pickFile("Replace WAV B", await tone("Short.wav", 660, 1.5));
     await page.waitForFunction(() => Number(document.querySelector("input[type=range]").max) === 1.5);
     assert(await page.evaluate((url) => window.revokedWavs.includes(url), second.url));
     assert((await media()).every((element) => element.paused && element.time === 0));
