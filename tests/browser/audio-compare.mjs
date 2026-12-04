@@ -105,6 +105,20 @@ try {
     assert.deepEqual(await marker(), [120, 120]);
     await slider.press("Home");
     assert.deepEqual(await marker(), [0, 0]);
+    await slider.press("ArrowRight");
+    const keptPosition = await slider.inputValue();
+    const keptPlot = await plots.nth(1).locator(".audio-compare-peaks").getAttribute("d");
+    await pickFile("Replace WAV B", {
+      name: "Unreadable.wav",
+      mimeType: "audio/wav",
+      buffer: Buffer.from("Unreadable test fixture"),
+    });
+    await page.getByText("This browser couldn’t play WAV B. Choose another WAV. Your current WAV B is still ready.", { exact: true }).waitFor();
+    assert.equal((await media())[1].url, second.url);
+    assert.equal(await slider.inputValue(), keptPosition);
+    assert.equal(await plots.nth(1).locator(".audio-compare-peaks").getAttribute("d"), keptPlot);
+    assert.equal(await play.isEnabled(), true);
+    assert.equal(await page.evaluate((url) => window.revokedWavs.includes(url), second.url), false);
     await pickFile("Replace WAV B", await tone("Short.wav", 660, 1.5, () => 0.8));
     await page.waitForFunction(() => Number(document.querySelector("input[type=range]").max) === 1.5);
     await page.getByRole("img", { name: "WAV B waveform. Peak 80.0% of full scale." }).waitFor();

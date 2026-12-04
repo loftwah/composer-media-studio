@@ -11,6 +11,27 @@ type Version = typeof versions[number];
 type Take = { file: File; url: string; duration: number };
 const MAX_WAV_BYTES = 64 * 1024 * 1024;
 
+function readWavDuration(url: string, signal: AbortSignal): Promise<number | null> {
+  return new Promise((resolve) => {
+    const probe = document.createElement("audio");
+    probe.preload = "metadata";
+    const finish = (seconds: number | null) => {
+      window.clearTimeout(timeout);
+      signal.removeEventListener("abort", cancel);
+      probe.onloadedmetadata = probe.onerror = null;
+      probe.removeAttribute("src");
+      probe.load();
+      resolve(seconds);
+    };
+    const cancel = () => finish(null);
+    const timeout = window.setTimeout(cancel, 15_000);
+    signal.addEventListener("abort", cancel, { once: true });
+    probe.onloadedmetadata = () => finish(probe.duration);
+    probe.onerror = cancel;
+    probe.src = url;
+  });
+}
+
 function formatTime(seconds: number): string {
   const hundredths = Math.round(seconds * 100);
   const minutes = Math.floor(hundredths / 6000);
@@ -28,6 +49,7 @@ function AudioCompare() {
   const audio = useRef<Record<Version, HTMLAudioElement | null>>({ A: null, B: null });
   const inputs = useRef<Record<Version, HTMLInputElement | null>>({ A: null, B: null });
   const urls = useRef<Partial<Record<Version, string>>>({});
+  const pending = useRef<Partial<Record<Version, AbortController>>>({});
   const active = useRef<Version>("A");
   const playAttempt = useRef(0);
   const boundaryTimer = useRef<number | undefined>(undefined);
@@ -46,20 +68,46 @@ function AudioCompare() {
 
   useEffect(() => {
     const objectUrls = urls.current;
+    const requests = pending.current;
     return () => {
       playAttempt.current++;
       window.clearTimeout(boundaryTimer.current);
       for (const version of versions) {
+        requests[version]?.abort();
         const url = objectUrls[version];
         if (url) URL.revokeObjectURL(url);
       }
     };
   }, []);
 
-  function choose(version: Version, file?: File) {
+  function refuseReplacement(version: Version, detail: string) {
+    setMessage(urls.current[version] ? `${detail} Your current WAV ${version} is still ready.` : detail);
+  }
+
+  async function choose(version: Version, file?: File) {
     if (!file) return;
+    pending.current[version]?.abort();
+    delete pending.current[version];
     if (!/\.wav$/i.test(file.name) || file.size === 0 || file.size > MAX_WAV_BYTES) {
-      setMessage(`Choose a WAV for ${version} up to 64 MiB.`);
+      refuseReplacement(version, `Choose a WAV for ${version} up to 64 MiB.`);
+      return;
+    }
+    const controller = new AbortController();
+    pending.current[version] = controller;
+    const url = URL.createObjectURL(file);
+    const reading = `Reading WAV ${version} on this device…`;
+    setMessage(reading);
+    const seconds = await readWavDuration(url, controller.signal);
+    if (controller.signal.aborted) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    delete pending.current[version];
+    if (seconds === null || !Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_LOCAL_AUDIO_SECONDS) {
+      URL.revokeObjectURL(url);
+      refuseReplacement(version, seconds === null
+        ? `This browser couldn’t play WAV ${version}. Choose another WAV.`
+        : `Choose a WAV for ${version} up to 5 minutes.`);
       return;
     }
     playAttempt.current++;
@@ -69,13 +117,12 @@ function AudioCompare() {
       if (element && element.readyState >= 1) element.currentTime = 0;
     }
     const previous = urls.current[version];
-    const url = URL.createObjectURL(file);
     urls.current[version] = url;
     if (previous) URL.revokeObjectURL(previous);
-    setTakes((old) => ({ ...old, [version]: { file, url, duration: 0 } }));
+    setTakes((old) => ({ ...old, [version]: { file, url, duration: seconds } }));
     setPlaying(false);
     setPosition(0);
-    setMessage("");
+    setMessage((current) => current === reading ? "" : current);
   }
 
   function reject(version: Version, url: string, detail: string) {
@@ -89,18 +136,6 @@ function AudioCompare() {
     setPlaying(false);
     setPosition(0);
     setMessage(detail);
-  }
-
-  function loaded(version: Version, url: string, seconds: number) {
-    if (urls.current[version] !== url) return;
-    if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_LOCAL_AUDIO_SECONDS) {
-      reject(version, url, `Choose a WAV for ${version} up to 5 minutes.`);
-      return;
-    }
-    setTakes((old) => {
-      const take = old[version];
-      return take?.url === url ? { ...old, [version]: { ...take, duration: seconds } } : old;
-    });
   }
 
   function sync(version: Version, element: HTMLAudioElement) {
@@ -185,7 +220,7 @@ function AudioCompare() {
               accept=".wav,audio/wav,audio/x-wav"
               ref={(element) => { inputs.current[version] = element; }}
               onChange={(event) => {
-                choose(version, event.currentTarget.files?.[0]);
+                void choose(version, event.currentTarget.files?.[0]);
                 event.currentTarget.value = "";
               }}
             />
@@ -195,13 +230,12 @@ function AudioCompare() {
               aria-label={`${take ? "Replace" : "Choose"} WAV ${version}`}
               onClick={() => inputs.current[version]?.click()}
             >{take ? "Replace WAV" : "Choose WAV"}</button>
-            {take && <p className="trim-note">{take.file.name} · {take.duration ? formatTime(take.duration) : "Reading…"}</p>}
+            {take && <p className="trim-note">{take.file.name} · {formatTime(take.duration)}</p>}
             {take && <audio
               key={take.url}
               ref={attachAudio[version]}
               src={take.url}
               preload="metadata"
-              onLoadedMetadata={(event) => loaded(version, take.url, event.currentTarget.duration)}
               onError={() => reject(version, take.url, `This browser couldn’t play WAV ${version}. Choose another WAV.`)}
               onTimeUpdate={(event) => sync(version, event.currentTarget)}
               onPlay={(event) => {
