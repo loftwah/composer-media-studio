@@ -15,9 +15,20 @@ const maxDifferenceLu = 0.2;
 const maximumDuration = 180;
 const minimumDuration = 0.4;
 const highPass = "highpass=f=42:p=2";
+const treatments = new Map([
+  ["low-cut", { label: "42 Hz two-pole high-pass", filters: [highPass] }],
+  ["speech-cleanup", {
+    label: "Low cut, EQ and compression",
+    filters: [
+      highPass,
+      "equalizer=f=220:t=q:w=0.75:g=-1.4",
+      "acompressor=threshold=0.22:ratio=1.8:attack=12:release=140:makeup=1",
+    ],
+  }],
+]);
 const resample = `aresample=${rate}`;
 const pcm = new Set(["pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le"]);
-const usage = "Usage: node scripts/prepare-wav-comparison.mjs --source input.wav --output new-folder [--start seconds] [--duration seconds]";
+const usage = "Usage: node scripts/prepare-wav-comparison.mjs --source input.wav --output new-folder [--start seconds] [--duration seconds] [--treatment low-cut|speech-cleanup]";
 
 function run(binary, args) {
   const result = spawnSync(binary, args, { encoding: "utf8", timeout: 120_000 });
@@ -113,6 +124,7 @@ async function main() {
     output: { type: "string" },
     start: { type: "string" },
     duration: { type: "string" },
+    treatment: { type: "string" },
     help: { type: "boolean" },
   } });
   if (values.help) {
@@ -120,6 +132,8 @@ async function main() {
     return;
   }
   if (!values.source || !values.output) throw new Error(usage);
+  const treatment = treatments.get(values.treatment ?? "low-cut");
+  if (!treatment) throw new Error("Choose --treatment low-cut or speech-cleanup.");
   const sourcePath = resolve(values.source);
   const destination = resolve(values.output);
   const before = await stat(sourcePath);
@@ -143,7 +157,7 @@ async function main() {
 
     const takes = [
       { file: "A.wav", treatment: "control", filters: [resample] },
-      { file: "B.wav", treatment: "42 Hz two-pole high-pass", filters: [resample, highPass] },
+      { file: "B.wav", treatment: treatment.label, filters: [resample, ...treatment.filters] },
     ].map(take => ({ ...take, beforeGain: measure(excerptPath, take.filters) }));
     const matchedTargetLufs = Math.min(targetLufs, ...takes.map(({ beforeGain }) =>
       beforeGain.integratedLufs + peakHeadroomDbtp - beforeGain.truePeakDbtp,
