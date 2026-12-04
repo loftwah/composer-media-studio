@@ -13,6 +13,8 @@
 .trim-work audio { width:min(100%, 42rem); }
 .trim-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 11rem),1fr)); gap:1rem; }
 .trim-fields label { display:grid; gap:.4rem; font-weight:600; }
+.trim-low-cut { display:inline-flex; align-items:center; min-height:44px; gap:.5rem; font-weight:600; }
+.trim-low-cut input { accent-color:var(--accent); width:1.1rem; height:1.1rem; margin:0; }
 .trim-work button, .trim-result .button { justify-self:start; }
 .trim-result { display:grid; gap:1rem; border-top:1px solid var(--line); padding-top:1.5rem; }
 

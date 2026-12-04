@@ -5,6 +5,7 @@ import { LocalImport } from "./local-import";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { encodeWav } from "../../public/wav.js";
+import { createTrimLowCut, LOW_CUT_HZ } from "./audio-trim-low-cut";
 import "./audio-trim.css";
 
 const MAX_BYTES = 16 * 1024 * 1024;
@@ -27,6 +28,7 @@ function AudioTrim() {
   const [end, setEnd] = useState(0);
   const [fadeIn, setFadeIn] = useState(0);
   const [fadeOut, setFadeOut] = useState(0);
+  const [lowCut, setLowCut] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingExample, setLoadingExample] = useState(false);
@@ -52,7 +54,7 @@ function AudioTrim() {
   // A finished WAV outlives draft edits: only a successful replacement, or a
   // valid new source, clears it. The draft key is compared with the recorded
   // one on every render, so returning to the same settings drops the note.
-  const draft = [start, end, fadeIn, fadeOut].join("|");
+  const draft = [start, end, fadeIn, fadeOut, lowCut].join("|");
   const previous = applied !== null && applied !== draft;
   useEffect(() => {
     if (!buffer || !canvas.current) return;
@@ -102,7 +104,17 @@ function AudioTrim() {
         if (!Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.duration > MAX_LOCAL_AUDIO_SECONDS || decoded.numberOfChannels > 2 || decoded.length * decoded.numberOfChannels * 4 > MAX_LOCAL_PCM_BYTES) throw new Error("The decoded audio exceeds this tool's local limits.");
       } finally { await context.close(); }
       if (current !== revision.current) return;
-        setFile(next); setBuffer(decoded); setSourceUrl(URL.createObjectURL(next)); setStart(0); setEnd(decoded.duration > MAX_TRIM_SECONDS ? Math.min(decoded.duration, DEFAULT_TRIM_SECONDS) : decoded.duration); setFadeIn(0); setFadeOut(0); setOutputUrl(""); setOutputBlob(null); setApplied(null);
+      setFile(next);
+      setBuffer(decoded);
+      setSourceUrl(URL.createObjectURL(next));
+      setStart(0);
+      setEnd(decoded.duration > MAX_TRIM_SECONDS ? Math.min(decoded.duration, DEFAULT_TRIM_SECONDS) : decoded.duration);
+      setFadeIn(0);
+      setFadeOut(0);
+      setLowCut(false);
+      setOutputUrl("");
+      setOutputBlob(null);
+      setApplied(null);
       setMessage("Ready. Choose a start and end, then make your WAV.");
     } catch (error) {
       if (current === revision.current) refuse(error instanceof Error ? error.message : "Could not open this file.", retained);
@@ -157,10 +169,12 @@ function AudioTrim() {
     }
     for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
       const from = buffer.getChannelData(channel); const to = result.getChannelData(channel);
+      const filter = lowCut ? createTrimLowCut(buffer.sampleRate) : null;
       for (let i = 0; i < frames; i++) {
         const elapsed = i / buffer.sampleRate;
         const gain = Math.min(1, fadeIn ? elapsed / fadeIn : 1, fadeOut ? (frames - 1 - i) / buffer.sampleRate / fadeOut : 1);
-        to[i] = from[first + i] * Math.max(0, gain);
+        const sample = from[first + i];
+        to[i] = (filter ? filter(sample) : sample) * Math.max(0, gain);
       }
     }
     const wav = encodeWav(result); setOutputBlob(wav); setOutputUrl(URL.createObjectURL(wav)); setApplied(draft); setMessage("Your WAV is ready to play or save.");
@@ -194,7 +208,16 @@ function AudioTrim() {
           <label>End (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(end) ? "" : end} onChange={e => change(setEnd,e.target.value)} /></label>
           <label>Fade in (seconds)<input type="number" min="0" step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(fadeIn) ? "" : fadeIn} onChange={e => change(setFadeIn,e.target.value)} /></label>
           <label>Fade out (seconds)<input type="number" min="0" step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(fadeOut) ? "" : fadeOut} onChange={e => change(setFadeOut,e.target.value)} /></label>
-        </div><button type="button" disabled={importing || busy || loadingExample} onClick={makeClip}>Make WAV</button></>}
+        </div>
+        <div>
+          <label className="trim-low-cut">
+            <input type="checkbox" checked={lowCut} disabled={importing || busy || loadingExample}
+              aria-describedby="trim-low-cut-help" onChange={(event) => setLowCut(event.currentTarget.checked)} />
+            Low cut ({LOW_CUT_HZ} Hz)
+          </label>
+          <p className="trim-note" id="trim-low-cut-help">Applied when you make a WAV. Play the finished clip to hear it.</p>
+        </div>
+        <button type="button" disabled={importing || busy || loadingExample} onClick={makeClip}>Make WAV</button></>}
       <p role="status" aria-live="polite">{busy ? "Reading audio on this device…" : loadingExample ? "Downloading the example…" : message}</p>
       {outputUrl && <div className="trim-result" aria-busy={busy}><h2>{previous ? "Previous export" : "Your clip"}</h2>{previous && <p className="trim-note">Your settings changed after this WAV was made. Make WAV updates it; until then this is your last successful export.</p>}<audio controls src={outputUrl} aria-label="Trimmed audio"/><a className="button" href={outputUrl} download={`${file?.name.replace(/\.[^.]+$/, "") || "audio"}-trimmed.wav`}>Save WAV</a><p className="trim-note">The original is unchanged.</p>{outputBlob && <div inert={busy || undefined}><LocalImport key={outputUrl} blob={outputBlob} filename={`${file?.name.replace(/\.[^.]+$/, "") || "audio"}-trimmed.wav`} operation="trim audio" format="wav" onBusyChange={setImporting}/></div>}</div>}
     </section>
