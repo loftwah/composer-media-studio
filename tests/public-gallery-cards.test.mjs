@@ -66,6 +66,11 @@ test('the hero asks for its bytes first while every gallery card stays lazy', ()
   assert.doesNotMatch(publicGallery({ items }), /fetchpriority="high"/);
 });
 
+test("only the signed-out home loads the private Studio link entry", () => {
+  assert.match(publicGallery({ home: true }), /<script type="module" src="\/studio-entry\.js"><\/script>/);
+  assert.doesNotMatch(publicGallery({}), /studio-entry\.js/);
+});
+
 test("only the catalogue results opt into keyboard return focus", () => {
   const items = [{ slug: "abyssjaw", kind: "image", title: "Abyssjaw" }];
   const catalogue = publicGallery({ items });
