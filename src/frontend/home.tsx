@@ -242,6 +242,11 @@ export async function mountShotTrim(form: HTMLFormElement, signal: AbortSignal) 
   mountShotTrimRange(form, signal);
 }
 
+export async function mountAudioCompare(container: HTMLElement) {
+  const { mountAudioCompare: mount } = await import("./audio-compare");
+  mount(container);
+}
+
 export async function mountAudioTrim(container: HTMLElement) {
   const { mountAudioTrim: mount } = await import("./audio-trim");
   mount(container);

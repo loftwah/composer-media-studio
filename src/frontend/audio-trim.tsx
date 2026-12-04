@@ -167,7 +167,7 @@ function AudioTrim() {
   }
   const change = (setter: (n: number) => void, value: string) => { setter(value === "" ? NaN : Number(value)); };
   return <main className="trim-page" id="main">
-    <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p></header>
+    <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p><p><a href="/tools/audio-compare">Compare two WAVs</a></p></header>
     <section className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
       {showExample && <div className="trim-example">
         <button type="button" disabled={busy || importing || loadingExample} onClick={() => void loadExample()}>Load After Hours excerpt</button>
