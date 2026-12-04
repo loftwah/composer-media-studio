@@ -237,6 +237,11 @@ export {
   unmountMedia,
 } from "./library";
 
+export async function mountShotTrim(form: HTMLFormElement, signal: AbortSignal) {
+  const { mountShotTrimRange } = await import("./shot-trim-range");
+  mountShotTrimRange(form, signal);
+}
+
 export async function mountAudioTrim(container: HTMLElement) {
   const { mountAudioTrim: mount } = await import("./audio-trim");
   mount(container);

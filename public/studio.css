@@ -475,6 +475,22 @@ dialog h2 { margin: 0; }
 .public-related > .small { margin: 0 0 1.5rem; color: var(--muted); }
 
 .trim-preview { display:block; width:min(100%, 32rem); max-height:18rem; margin:0 auto 1rem; background:#111; object-fit:contain; }
+.shot-trim-range { max-width:32rem; margin:0 auto .5rem; padding-inline:22px; }
+.shot-trim-range[data-disabled] { opacity:.5; }
+.shot-trim-range__control { display:grid; align-items:center; min-block-size:44px; }
+.shot-trim-range__track { block-size:6px; border-radius:4px; background:var(--line); }
+.shot-trim-range__selection { block-size:100%; border-radius:inherit; background:var(--accent); }
+.shot-trim-range__handle { display:grid; place-items:center; inline-size:44px; block-size:44px; cursor:ew-resize; }
+.shot-trim-range__handle::before {
+  content:"";
+  inline-size:12px;
+  block-size:26px;
+  border:2px solid var(--ink);
+  border-radius:4px;
+  background:var(--paper);
+}
+.shot-trim-range__handle:has(:focus-visible)::before { outline:3px solid var(--accent); outline-offset:3px; }
+
 
 .gallery-controls { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin:0 0 2rem; }
 .gallery-controls label { display:grid; gap:.35rem; font-weight:700; flex:1 1 10rem; min-width:0; max-width:100%; }

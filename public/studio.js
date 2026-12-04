@@ -1599,7 +1599,7 @@ function assetView() {
 
 /* ---------- dialogs ---------- */
 
-function ask({ title, copy, fields = [], submit = "Continue", cancelLabel = "Cancel", media = "" }) {
+function ask({ title, copy, fields = [], submit = "Continue", cancelLabel = "Cancel", media = "", enhance }) {
   return new Promise((resolve) => {
     confirmDialog.querySelector("#confirm-title").textContent = title;
     confirmDialog.querySelector("#confirm-copy").innerHTML = `
@@ -1616,7 +1616,8 @@ function ask({ title, copy, fields = [], submit = "Continue", cancelLabel = "Can
     form.querySelector('button[value="cancel"]').textContent = cancelLabel;
     // A previous submission must not turn an Escape or backdrop dismissal into OK.
     confirmDialog.returnValue = "";
-    const isEdited = () => [...form.querySelectorAll("input, textarea")].some((input) => input.value !== input.defaultValue);
+    const enhancement = enhance && new AbortController();
+    const isEdited = () => [...form.querySelectorAll("input[name], textarea[name]")].some((input) => input.value !== input.defaultValue);
     const explainDraft = () => {
       let message = form.querySelector("[data-dialog-draft-status]");
       if (!message) {
@@ -1646,6 +1647,7 @@ function ask({ title, copy, fields = [], submit = "Continue", cancelLabel = "Can
       confirmDialog.removeEventListener("close", onClose);
       confirmDialog.removeEventListener("click", onBackdrop);
       confirmDialog.removeEventListener("cancel", onCancel);
+      enhancement?.abort();
       resolve(value);
     };
     const onClose = () => {
@@ -1660,6 +1662,7 @@ function ask({ title, copy, fields = [], submit = "Continue", cancelLabel = "Can
     confirmDialog.addEventListener("click", onBackdrop);
     confirmDialog.addEventListener("cancel", onCancel);
     confirmDialog.showModal();
+    if (enhancement) enhance(form, enhancement.signal);
   });
 }
 
@@ -2458,7 +2461,12 @@ async function handleAction(action, element, keyboard = false) {
       while (true) {
         const values = await ask({
           title: `Trim ${asset.title}`,
-          media: `<video class="trim-preview" src="${esc(asset.file)}" controls playsinline preload="metadata" aria-label="Preview original clip"></video>`,
+          media: `<video class="trim-preview" src="${esc(asset.file)}" controls playsinline preload="metadata" aria-label="Preview original clip"></video><div data-shot-trim-range></div>`,
+          enhance: (form, signal) => {
+            void creativeModuleReady.then(() => {
+              if (!signal.aborted) return creativeHome?.mountShotTrim(form, signal);
+            }).catch(() => console.warn("Trim range unavailable; use the time fields."));
+          },
           copy: `${problem ? `${esc(problem)}<br><br>` : ""}Preview the original clip, then choose the portion to keep. Times are seconds from the original start, to the nearest millisecond. The original and earlier renders stay unchanged. Changing the duration may require a new soundtrack mix; changing a song-linked shot can make its saved captions unavailable for this storyboard.`,
           fields: [
             { name: "start", label: "In point (seconds)", type: "number", value: start, required: true, min: 0, max: asset.durationMs / 1000, step: 0.001 },
