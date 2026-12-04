@@ -169,9 +169,11 @@ function AudioTrim() {
   return <main className="trim-page" id="main">
     <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p><p><a href="/tools/audio-compare">Compare two WAVs</a></p></header>
     <section className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
-      {showExample && <div className="trim-example">
-        <button type="button" disabled={busy || importing || loadingExample} onClick={() => void loadExample()}>Load After Hours excerpt</button>
-        <p className="trim-note">36-second excerpt from <a href={afterHours.original}>After Hours by LoftwahFM</a>, made with Suno. Choose a 15-second section and add fades.</p>
+      {(showExample || !file) && <div className="trim-example" id={afterHours.hash.slice(1)} tabIndex={-1}>
+        {showExample ? <>
+          <button type="button" disabled={busy || importing || loadingExample} onClick={() => void loadExample()}>{file ? "Replace audio with After Hours excerpt" : "Load After Hours excerpt"}</button>
+          <p className="trim-note">36-second excerpt from <a href={afterHours.original}>After Hours by LoftwahFM</a>, made with Suno. Choose a 15-second section and add fades.</p>
+        </> : <a href={afterHours.hash}>Try an example</a>}
       </div>}
       <label className="trim-file">
         Choose audio

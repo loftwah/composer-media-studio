@@ -6,6 +6,7 @@
 .trim-work h2, .trim-work p { margin:0; overflow-wrap:anywhere; }
 .trim-example { display:grid; gap:.5rem; justify-items:start; }
 .trim-example button { min-height:44px; }
+.trim-example > a { display:inline-flex; align-items:center; min-height:44px; }
 .trim-file { display:grid; gap:.5rem; max-width:30rem; font-weight:600; }
 .trim-work input[type=file] { width:100%; }
 .trim-wave { display:block; width:100%; height:110px; background:var(--paper-deep); border-radius:8px; }
