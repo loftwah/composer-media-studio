@@ -790,7 +790,7 @@ function sceneTakeDraftContext() {
   if (create.kind !== "video" || create.recipeSlug || !create.songScene) return "";
   const scene = create.songScene;
   const short = Number(create.durationSeconds) * 1000 < scene.durationMs;
-  return `<div class="notice">
+  return `<div class="card scene-take-context">
     <div class="spread">
       <strong>${esc(scene.title)} · Scene ${esc(scene.number)} · ${esc(scene.durationMs / 1000)}s</strong>
       <button type="button" class="secondary" data-action="tab" data-tab="assemble">Back to music video</button>

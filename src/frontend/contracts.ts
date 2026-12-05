@@ -82,6 +82,7 @@ export interface CreateProps {
 export interface GenerationV1 {
   id: string; model: string; kind: string; status: string; prompt: string;
   aspect: string | null; durationSeconds: number | null; assetId: string | null;
+  referenceAssetId?: string | null; referenceSha256?: string | null;
   createdAt: string | number; costAllocatedMicro: number | null; costEstimateMicro: number;
   error: { code: string; message: string } | null;
 }

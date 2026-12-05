@@ -22,6 +22,7 @@ import { SongCutAudition } from './song-cut-audition';
 import { CaptionImport } from './caption-import-ui';
 import { SongPlanImport, downloadSongPlan } from './song-plan-portability';
 import { parseLoftwahFmTrackLink } from '../lib/loftwahfm-track-link';
+import { SceneTakePicker } from './scene-take-picker';
 
 type Scene = { id: string; startMs: number; endMs: number; direction: string; referenceAssetId: string | null; selectedTakeId: string | null; subjectOrigin?: { subjectId: string; revision: number; name: string } | null };
 type Cue = { id: string; startMs: number; endMs: number; text: string; speaker: string };
@@ -108,13 +109,14 @@ function SceneCaptionContext({ scene, cues, changed, index }: { scene: Scene; cu
     <button type="button" className="quiet" onClick={() => { const heading = document.getElementById('song-captions-heading'); heading?.scrollIntoView({ block:'start' }); heading?.focus({ preventScroll:true }); }}>Go to captions</button>
   </details>;
 }
-export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSaved, onSceneTakeDraft }: {
+export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSaved, onSceneTakeDraft, generations }: {
   projectId: string;
   assets: MediaAssetV1[];
   canEdit: boolean;
   onStoryboard: (composition: CompositionV1) => void;
   onAssetSaved: (asset: MediaAssetV1) => void;
   onSceneTakeDraft: AssembleProps['onSceneTakeDraft'];
+  generations: AssembleProps['generations'];
 }) {
   const base = `/api/projects/${encodeURIComponent(projectId)}/song-plans`;
   const songs = assets.filter(a => a.kind === 'audio' && a.durationMs && a.durationMs >= 2000);
@@ -332,9 +334,8 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
               <label>Reference still<select value={scene.referenceAssetId ?? ''} onChange={e => changeScene(index, { referenceAssetId: e.target.value || null })}>
                 <option value="">None</option>{images.map(a => <option key={a.id} value={a.id}>{a.title}</option>)}
               </select></label>
-              <label>Selected take<select value={scene.selectedTakeId ?? ''} onChange={e => changeScene(index, { selectedTakeId: e.target.value || null })}>
-                <option value="">None</option>{videos.map(a => <option key={a.id} value={a.id}>{a.title}</option>)}
-              </select></label>
+              <SceneTakePicker sceneNumber={index + 1} reference={reference} videos={videos} generations={generations}
+                selectedId={scene.selectedTakeId} onChange={selectedId => changeScene(index, { selectedTakeId: selectedId })} />
             </div>
             <SceneMediaReview index={index} referenceId={scene.referenceAssetId} takeId={scene.selectedTakeId} assets={assets}/>
             {canEdit && <div className="row">
