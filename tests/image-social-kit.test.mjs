@@ -8,6 +8,7 @@ import {
   SOCIAL_KIT_FORMATS,
   SOCIAL_SIZES,
   defaultSocialKitFormat,
+  socialImageFrame,
   socialKitCropAnchor,
   socialKitCropStale,
   socialKitSettings,
@@ -73,6 +74,22 @@ test("four exact social sizes map to the existing crop aspects and stay inside t
     assert.ok(size.width <= MAX_IMAGE_OUTPUT_DIMENSION && size.height <= MAX_IMAGE_OUTPUT_DIMENSION);
     assert.ok(size.width * size.height <= MAX_DECODED_PIXELS);
   }
+});
+
+test("a full square sleeve stays centred and uncropped at all four sizes", () => {
+  const sleeve = { width: 1254, height: 1254 };
+  assert.deepEqual(SOCIAL_SIZES.map((size) => {
+    const { x, y, width, height } = socialImageFrame(sleeve, size);
+    return [x, y, width, height];
+  }), [
+    [0, 0, 1080, 1080],
+    [0, 135, 1080, 1080],
+    [0, 420, 1080, 1080],
+    [420, 0, 1080, 1080],
+  ]);
+  assert.deepEqual(socialImageFrame({ width: 3600, height: 2400 }, SOCIAL_SIZES[2]), {
+    x: 0, y: 600, width: 1080, height: 720, background: "#171717",
+  });
 });
 
 test("each size keeps the user's crop anchor and edits, and defaults to alpha-safe WebP", () => {

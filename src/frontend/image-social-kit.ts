@@ -12,6 +12,19 @@ export const SOCIAL_KIT_FORMATS = Object.freeze(["webp", "png"] as const);
 export type SocialKitFormat = (typeof SOCIAL_KIT_FORMATS)[number];
 export type SocialSizeKey = (typeof SOCIAL_SIZES)[number]["key"];
 
+export function socialImageFrame(source: { width: number; height: number }, output: { width: number; height: number }) {
+  const scale = Math.min(output.width / source.width, output.height / source.height);
+  const width = Math.max(1, Math.round(source.width * scale));
+  const height = Math.max(1, Math.round(source.height * scale));
+  return {
+    x: Math.floor((output.width - width) / 2),
+    y: Math.floor((output.height - height) / 2),
+    width,
+    height,
+    background: "#171717",
+  };
+}
+
 export const SOCIAL_POST_LIMITS = { caption: 1500, altText: 500 } as const;
 export type SocialPostText = Partial<Record<keyof typeof SOCIAL_POST_LIMITS, string>>;
 
