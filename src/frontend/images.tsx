@@ -172,6 +172,7 @@ import {
   SOCIAL_POST_LIMITS,
   SOCIAL_SIZES,
   defaultSocialKitFormat,
+  socialImageFrame,
   socialKitCropAnchor,
   socialKitCropStale,
   socialKitSettings,
@@ -211,9 +212,10 @@ type Settings = {
   quality: number;
   targetKiB: number | null;
   matte: string;
+  fitToFrame?: boolean;
 };
 
-type TransformResult = Extract<TransformPlan, { ok: true }>;
+type TransformResult = Extract<TransformPlan, { ok: true }> & { frame?: ReturnType<typeof socialImageFrame> };
 
 type AppliedCrop = {
   kind: "alpha-trim" | "manual";
@@ -735,7 +737,7 @@ async function renderImage(
     bitmap = null;
     if (signal.aborted) throw abortError();
 
-    let plan = makePlan(
+    let plan: TransformPlan & { frame?: TransformResult["frame"] } = makePlan(
       {
         ...item.source,
         orientedWidth: oriented.width,
@@ -802,6 +804,14 @@ async function renderImage(
     )
       throw new Error("The crop did not fit inside the decoded image.");
 
+    const frame = settings.fitToFrame
+      ? socialImageFrame(crop, { width: plan.outputWidth, height: plan.outputHeight })
+      : null;
+    if (frame) {
+      const scaleX = frame.width / crop.width;
+      const scaleY = frame.height / crop.height;
+      plan = { ...plan, frame, scaleX, scaleY, aspectDistorted: false, upscaled: scaleX > 1 || scaleY > 1 };
+    }
     output = document.createElement("canvas");
     output.width = plan.outputWidth;
     output.height = plan.outputHeight;
@@ -820,10 +830,10 @@ async function renderImage(
       crop.y,
       crop.width,
       crop.height,
-      0,
-      0,
-      plan.outputWidth,
-      plan.outputHeight,
+      frame?.x ?? 0,
+      frame?.y ?? 0,
+      frame?.width ?? plan.outputWidth,
+      frame?.height ?? plan.outputHeight,
     );
     if (signal.aborted) throw abortError();
     let adjustChanged = 0;
@@ -850,6 +860,11 @@ async function renderImage(
       }
       context.putImageData(pixels, 0, 0);
       if (signal.aborted) throw abortError();
+    }
+    if (frame) {
+      context.globalCompositeOperation = "destination-over";
+      context.fillStyle = frame.background;
+      context.fillRect(0, 0, output.width, output.height);
     }
     // The matte is composited after the pixel adjustments so a chosen JPEG
     // background keeps its exact colour instead of being sharpened with the photo.
@@ -1119,6 +1134,7 @@ function Images() {
   const [socialOperation, setSocialOperation] = useState<"sizes" | "text" | null>(null);
   const socialBusy = socialOperation !== null;
   const [socialFormat, setSocialFormat] = useState<SocialKitFormat>(defaultSocialKitFormat(WEBP_ENCODABLE));
+  const [fitSocialArtwork, setFitSocialArtwork] = useState(openSocialSizes);
   const [postBriefStatus, setPostBriefStatus] = useState<{ bad: boolean; message: string } | null>(null);
   const [stripBusy, setStripBusy] = useState(false);
   const [removeIcc, setRemoveIcc] = useState(false);
@@ -1222,7 +1238,8 @@ function Images() {
     socialZip.itemId === selected?.id &&
     selected &&
     socialOutputs.length === SOCIAL_SIZES.length &&
-    socialKitCropStale(selected.socialCropAnchors, settings.cropAnchor, socialOutputs),
+    (socialOutputs.some((output) => ("frame" in output.receipt.transform.plan) !== fitSocialArtwork) ||
+      (!fitSocialArtwork && socialKitCropStale(selected.socialCropAnchors, settings.cropAnchor, socialOutputs))),
   );
   const animatedWebp = selected?.source.mime === "image/webp" && Boolean(selected?.source.webpAnimated);
   const publicImageLoaded = Boolean(publicImageSource && items.some((item) => item.publicSource === publicImageSource));
@@ -2797,7 +2814,7 @@ function Images() {
       for (const size of SOCIAL_SIZES) {
         if (!alive()) throw abortError();
         const cropRect =
-          trimSnapshot &&
+          !fitSocialArtwork && trimSnapshot &&
           snapshot.straighten === 0 &&
           trimSnapshot.itemId === item.id &&
           trimSnapshot.rotate === snapshot.rotate &&
@@ -2811,7 +2828,10 @@ function Images() {
           WEB_READY_QUALITY,
           format,
         );
-        const rendered = await renderImage(item, sizeSettings, controller.signal, cropRect);
+        const renderSettings = fitSocialArtwork
+          ? { ...sizeSettings, cropAspect: "original" as const, fitToFrame: true }
+          : sizeSettings;
+        const rendered = await renderImage(item, renderSettings, controller.signal, cropRect);
         if (!alive()) throw abortError();
         const receipt = buildImageReceipt({ sourceHash: item.sourceHash, result: rendered });
         const output: SocialOutput = {
@@ -4082,6 +4102,14 @@ function Images() {
 
           <fieldset className="image-controls" ref={socialSizesRef} tabIndex={-1}>
             <legend>Social sizes</legend>
+            <label>Framing
+              <select value={fitSocialArtwork ? "fit" : "crop"}
+                disabled={running || socialBusy || Boolean(batchExport) || adding}
+                onChange={(event) => setFitSocialArtwork(event.target.value === "fit")}>
+                <option value="fit">Fit whole image on charcoal</option>
+                <option value="crop">Crop to fill</option>
+              </select>
+            </label>
             <label>Kit format
               <select
                 value={socialFormat}
@@ -4105,7 +4133,7 @@ function Images() {
                 ))}
               </select>
             </label>
-            {selected && socialReady && (
+            {selected && socialReady && !fitSocialArtwork && (
               <details className="image-social-anchors">
                 <summary>Crop position for each size</summary>
                 <div className="image-social-anchor-grid">
@@ -4278,7 +4306,7 @@ function Images() {
                   </a>
                   {socialCropStale && (
                     <p className="notice calm" id="social-zip-pending-crop">
-                      The ZIP uses the previous crop positions. Make 4 social sizes to apply your changes.
+                      The ZIP uses the previous framing. Make 4 social sizes to apply your changes.
                     </p>
                   )}
                 </>
