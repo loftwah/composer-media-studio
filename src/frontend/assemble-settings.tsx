@@ -260,6 +260,7 @@ export function Assemble({
   projectId,
   canEdit,
   onSongStoryboard,
+  onSceneTakeDraft,
   onVoiceDraft,
   onAssetSaved,
   compose,
@@ -294,7 +295,7 @@ export function Assemble({
       {/* A returning owner opens Assemble to continue saved work. The music
           plan and its Director lead the page; creating a promo or a footage
           cut follows, so an existing plan is not buried under empty forms. */}
-      <SongPlans key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} />
+      <SongPlans key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} onSceneTakeDraft={onSceneTakeDraft} />
       <PromoBriefs key={`promo-${projectId}`} projectId={projectId} canEdit={canEdit} onVoiceDraft={onVoiceDraft} desk={{ assets, compositions, generations }} />
       <FootagePlans key={`footage-${projectId}`} projectId={projectId} assets={assets} canEdit={canEdit} onAssetSaved={onAssetSaved} />
       <div className="spread">

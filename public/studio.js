@@ -750,17 +750,65 @@ function studioReentry(session) {
   return "/studio";
 }
 
+function rememberCreateDraft(projectId, draft) {
+  if (!hasCreateDraftChanges(draft, projectCreateDefaults.get(projectId))) return;
+  const drafts = priorCreateDrafts.get(projectId) ?? [];
+  drafts.push(structuredClone(draft));
+  priorCreateDrafts.set(projectId, drafts);
+}
+
+function openSceneTakeDraft(projectId, scene) {
+  if (state.project?.id !== projectId || state.projectId !== projectId || createProjectId !== projectId ||
+      state.view !== "project" || state.tab !== "assemble" || !state.session?.actions.includes("edit")) {
+    return "Reopen this studio before preparing a take.";
+  }
+  if (!state.project.assets.some(asset => asset.id === scene.referenceAssetId && asset.kind === "image")) {
+    return "Choose an available reference still for this scene.";
+  }
+  const models = state.models.filter(model => model.kind === "video" && model.references === 1 && model.durations?.length);
+  const model = models.find(model => model.id === state.project.defaults.videoModel) ?? models[0];
+  if (!model) return "No image-to-video model is available in this studio.";
+  const durations = [...model.durations].sort((a, b) => a - b);
+  const durationSeconds = durations.find(seconds => seconds * 1000 >= scene.durationMs) ?? durations.at(-1);
+  rememberCreateDraft(projectId, state.create);
+  state.create = {
+    ...defaultCreate(),
+    kind: "video",
+    model: model.id,
+    recipeSlug: "",
+    prompt: scene.direction,
+    referenceAssetId: scene.referenceAssetId,
+    durationSeconds,
+    songScene: { title: scene.planTitle, number: scene.sceneNumber, durationMs: scene.durationMs },
+  };
+  activateProjectTab("create");
+  return null;
+}
+
+function sceneTakeDraftContext() {
+  const create = state.create;
+  if (create.kind !== "video" || create.recipeSlug || !create.songScene) return "";
+  const scene = create.songScene;
+  const short = Number(create.durationSeconds) * 1000 < scene.durationMs;
+  return `<div class="notice">
+    <div class="spread">
+      <strong>${esc(scene.title)} · Scene ${esc(scene.number)} · ${esc(scene.durationMs / 1000)}s</strong>
+      <button type="button" class="secondary" data-action="tab" data-tab="assemble">Back to music video</button>
+    </div>
+    <p class="small">Animate the scene’s still here, then choose the finished clip in your plan. Add the song when you assemble the film.</p>
+    ${short ? '<p>Choose a longer clip or shorten the scene before assembly.</p>' : ''}
+  </div>`;
+}
+
 function renderReactAssemble() {
   const projectId = state.projectId;
-  creativeHome.renderAssemble(app.querySelector("#creative-media"), { projectId, onVoiceDraft: (script) => {
+  creativeHome.renderAssemble(app.querySelector("#creative-media"), { projectId, onSceneTakeDraft: (scene) => openSceneTakeDraft(projectId, scene), onVoiceDraft: (script) => {
     if (!state.project || state.project.id !== projectId || state.projectId !== projectId || createProjectId !== projectId || state.view !== "project" || state.tab !== "assemble" || !state.session?.actions.includes("edit")) return "Reopen this studio before preparing narration.";
     try {
       const { previous, voice } = prepareVoiceDraft(state.create, script, modelById("studio-voice"));
-      if (hasCreateDraftChanges(previous, projectCreateDefaults.get(projectId))) {
-        const drafts = priorCreateDrafts.get(projectId) ?? [];
-        drafts.push(previous); priorCreateDrafts.set(projectId, drafts);
-      }
-      state.create = voice;
+      rememberCreateDraft(projectId, previous);
+      const { songScene, ...voiceDraft } = voice;
+      state.create = voiceDraft;
       location.hash = `#/p/${projectId}/create`;
       notify(priorCreateDrafts.get(projectId)?.length ? "Narration draft prepared. Earlier Create drafts are available above; no request was sent." : "Narration draft prepared. No request was sent.");
       return null;
@@ -962,7 +1010,7 @@ function projectView() {
     <section class="project-panel" id="project-panel" role="tabpanel" aria-labelledby="project-tab-${state.tab}" tabindex="0">
       ${explainProjectSection(state.tab)}
       ${state.tab === "library" ? (creativeHome ? '<div id="creative-media"></div>' : libraryView()) : ""}
-      ${state.tab === "create" ? `${createDraftRecovery()}<div data-create-project="${esc(project.id)}">${creativeHome ? '<div id="creative-media"></div>' : createView()}</div>` : ""}
+      ${state.tab === "create" ? `${createDraftRecovery()}${sceneTakeDraftContext()}<div data-create-project="${esc(project.id)}">${creativeHome ? '<div id="creative-media"></div>' : createView()}</div>` : ""}
       ${state.tab === "assemble" ? (creativeHome ? '<div id="creative-media"></div>' : composeView()) : ""}
       ${state.tab === "history" ? `${uncertainRestyleProjects.has(project.id) ? `<div class="notice" role="status">${historyReadErrors.has(project.id) ? "Could not refresh History. The list may be out of date." : "A recent request may take time to appear. Check History again before starting another."} <button class="secondary" data-action="refresh-uncertain-history">Refresh History</button></div>` : ""}${creativeHome ? '<div id="creative-media"></div>' : historyView()}` : ""}
       ${state.tab === "publish" ? (creativeHome ? '<div id="creative-media"></div>' : publishView()) : ""}
