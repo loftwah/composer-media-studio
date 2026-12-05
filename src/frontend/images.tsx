@@ -1070,6 +1070,8 @@ function AlphaMapCanvas({ map, label }: { map: AlphaMap; label: string }) {
 
 function Images() {
   const [publicImageSource] = useState(publicImageSourceFromHash);
+  const [openSocialSizes] = useState(() => publicImageSource?.kind === "composer" &&
+    new URLSearchParams(window.location.search).get("task") === "social-sizes");
   const publicImageLabel = publicImageSource ? publicImageLabels[publicImageSource.kind].source : "";
   const [publicImageLoading, setPublicImageLoading] = useState(false);
   const [sourceDiagnostic, setSourceDiagnostic] = useState("");
@@ -1165,6 +1167,7 @@ function Images() {
   const socialZipDownloadRef = useRef<HTMLAnchorElement>(null);
   const cancelSocialKitRef = useRef<HTMLButtonElement>(null);
   const socialSizesRef = useRef<HTMLFieldSetElement>(null);
+  const socialHandoffItem = useRef<string | null>(null);
   const restoreSocialKitFocus = useRef<"sizes" | "text" | null>(null);
   const stripRevision = useRef(0);
   const didInitSettings = useRef(false);
@@ -1580,6 +1583,12 @@ function Images() {
   }
 
   useEffect(() => {
+    if (adding || !selected || socialHandoffItem.current !== selected.id) return;
+    socialHandoffItem.current = null;
+    if (socialReady) socialSizesRef.current?.focus();
+  }, [adding, selected, socialReady]);
+
+  useEffect(() => {
     return () => {
       postBriefRequest.current++;
       revision.current += 1;
@@ -1880,7 +1889,11 @@ function Images() {
         setMessage(`The workbench changed while loading the image. Choose Load ${publicImageLabel} to try again.`);
         return;
       }
-      await addFiles([file], false, publicImageSource, undefined, (reason, intakeRevision) => {
+      const selectForSocialSizes = openSocialSizes ? (item: WorkItem) => {
+        socialHandoffItem.current = item.id;
+        setSelectedId(item.id);
+      } : undefined;
+      await addFiles([file], false, publicImageSource, selectForSocialSizes, (reason, intakeRevision) => {
         // A byte/header/pixel decode failed after the fetch already observed a
         // real response. Keep its status instead of reporting "Unavailable".
         // Only the composer source reaches this callback, so local files and
@@ -3663,7 +3676,7 @@ function Images() {
         {publicImageSource?.kind === "composer" && (
           <p className="trim-note">
             <a href={composerArtworkSourceUrl(publicImageSource.ref)}>Source artwork in Composer</a>
-            {" · "}The image is downloaded when you choose Load Composer artwork.
+            {" · "}Studio downloads the image when you choose to load it.
             {" "}Reuse rights unconfirmed. Check the source before publishing.
           </p>
         )}
@@ -3678,7 +3691,7 @@ function Images() {
             >
               {publicImageLoaded
                 ? publicImageLabels[publicImageSource.kind].loaded
-                : `Load ${publicImageLabel}`}
+                : openSocialSizes ? "Load artwork for social sizes" : `Load ${publicImageLabel}`}
             </button>
           )}
           <button
