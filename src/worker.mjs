@@ -984,7 +984,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     const sceneProposal = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/scene-proposal\/(preview|apply)$/);
     const directorProposal = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/director$/);
     const shotDiagnosis = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/shot-diagnosis$/);
-    if (directorProposal && method === "POST") return json(await proposeSceneDirection(env, project, directorProposal[1], await body(request, 8192)));
+    if (directorProposal && method === "POST") return json(await proposeSceneDirection(env, project, directorProposal[1], await body(request, 48 * 1024)));
     if (shotDiagnosis && method === "POST") return json(await diagnoseShots(env, project, shotDiagnosis[1], await body(request, 8192)));
     if (sceneProposal && method === "POST") {
       const input=await body(request,16384);

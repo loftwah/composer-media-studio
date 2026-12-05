@@ -149,3 +149,35 @@ test('the reply reader accepts fences and ignores trailing prose but not extra f
   assert.match(readDirectorChanges({ changes: [{ sceneId: 'scn_a', direction: 'Warmer', publish: true }] }, ['scn_a']).error, /unsupported/);
   assert.match(readDirectorChanges({ changes: [] }, ['scn_a']).error, /one to six/);
 });
+
+test('a follow-up refines a reviewed proposal and retains its other proposed scenes', async () => {
+  const { env, project, plan, call, ai } = await fixture();
+  const sceneIds = plan.scenes.slice(0, 2).map(scene => scene.id);
+  const originalChanges = [
+    { sceneId: sceneIds[0], direction: 'Hold the wide frame in amber light.' },
+    { sceneId: sceneIds[1], direction: 'Slow the push-in and keep the same take.' },
+  ];
+  const base = { expectedRevision: plan.revision, sceneIds };
+  ai.reply = { response: JSON.stringify({ changes: originalChanges }) };
+  const first = await call({ ...base, request: 'Try warm light and a slower push-in.' });
+  assert.equal(first.status, 200);
+  const previous = { changes: originalChanges, reviewDigest: (await first.json()).reviewDigest };
+
+  const bad = await call({ ...base, request: 'Make it blue instead.', previous: { ...previous, reviewDigest: 'a'.repeat(64) } });
+  assert.equal(bad.status, 409);
+  assert.equal(ai.calls.length, 1);
+  const outside = await call({ ...base, sceneIds: [sceneIds[0]], request: 'Make it blue instead.', previous });
+  assert.equal(outside.status, 400);
+  assert.equal(ai.calls.length, 1);
+
+  ai.reply = { response: JSON.stringify({ changes: [{ sceneId: sceneIds[0], direction: 'Hold the wide frame in blue light.' }] }) };
+  const next = await call({ ...base, request: 'Make it blue instead.', previous });
+  assert.equal(next.status, 200);
+  assert.match(ai.calls[1].input.messages[1].content, /PREVIOUS PROPOSAL[\s\S]*amber light[\s\S]*Make it blue instead/);
+  const result = await next.json();
+  assert.deepEqual(result.proposal.changes.map(change => change.after.direction), [
+    'Hold the wide frame in blue light.',
+    originalChanges[1].direction,
+  ]);
+  assert.equal((await listSongPlans(env, project))[0].revision, plan.revision);
+});

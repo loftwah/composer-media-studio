@@ -2,6 +2,7 @@ import { directorHandoff, currentDirectorHandoff } from './director-handoff.ts';
 import { directorIdentity } from './director-identity';
 import { ShotDoctor } from './shot-doctor';
 import { useEffect, useRef, useState } from 'react';
+import type { MediaAssetV1 } from './contracts';
 import './scene-proposal-review.css';
 
 // Three different ways to change a saved song plan live here, and each says what
@@ -21,7 +22,7 @@ type Review = {
   revision?: { id: string; revision: number; updatedAt: number; digest: string };
   director?: { model: string };
 };
-type SavedPlan = { id: string; revision: number; revisionDigest?: string; scenes: { id: string; direction: string; referenceAssetId: string | null }[] };
+type SavedPlan = { id: string; revision: number; revisionDigest?: string; scenes: { id: string; direction: string; referenceAssetId: string | null; selectedTakeId: string | null; startMs: number; endMs: number }[] };
 type Origin = 'director' | 'agent';
 
 // Unsaved text is bounded and local: at most four plans, least recently used
@@ -115,7 +116,7 @@ function writePlanDraft(key: string, patch: Partial<Pick<PlanDraft, 'proposal' |
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
 /** Choose a reviewed scene-direction proposal from the Director or an agent. No model runs without an explicit ask, and nothing is saved here. */
-export function SceneProposalReview({ projectId, plan, images, changed, canEdit, onApply }: { projectId: string; plan: SavedPlan; images: { id: string; title: string }[]; changed: boolean; canEdit: boolean; onApply: (review: Review, acceptSceneIds: string[]) => boolean }) {
+export function SceneProposalReview({ projectId, plan, images, assets, changed, canEdit, onApply }: { projectId: string; plan: SavedPlan; assets: MediaAssetV1[]; images: { id: string; title: string }[]; changed: boolean; canEdit: boolean; onApply: (review: Review, acceptSceneIds: string[]) => boolean }) {
   const referenceName = (id: string | null) => id ? (images.find(image => image.id === id)?.title || `Unavailable reference (${id})`) : 'none';
   const key = `${projectId}:${plan.id}`;
   const [source, setSource] = useState(() => readPlanDraft(key).proposal);
@@ -128,7 +129,16 @@ export function SceneProposalReview({ projectId, plan, images, changed, canEdit,
   const [declined, setDeclined] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<{ kept: number; total: number } | null>(null);
   const [intent, setIntent] = useState(() => readPlanDraft(key).intent);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(() => plan.scenes.slice(0, 1).map(scene => scene.id));
+  const [activeSceneId, setActiveSceneId] = useState(plan.scenes[0]?.id);
+  const [lastRequest, setLastRequest] = useState('');
+  const activeIndex = plan.scenes.findIndex(scene => scene.id === activeSceneId);
+  const activeScene = plan.scenes[activeIndex];
+  const sceneTake = assets.find(asset => asset.id === activeScene?.selectedTakeId && asset.kind === 'video');
+  const sceneStill = assets.find(asset => asset.id === activeScene?.referenceAssetId && asset.kind === 'image');
+  const sceneLabel = selected.length === 1
+    ? `Scene ${plan.scenes.findIndex(scene => scene.id === selected[0]) + 1}`
+    : `${selected.length} scenes`;
   const [handoff, setHandoff] = useState<{ text: string; fingerprint: string } | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [ask, setAsk] = useState('');
@@ -155,10 +165,21 @@ export function SceneProposalReview({ projectId, plan, images, changed, canEdit,
   const readRevision = review?.revision?.revision ?? plan.revision;
   const readDigest = review?.revision?.digest ?? plan.revisionDigest;
   const keptCount = review ? review.proposal.changes.length - declined.length : 0;
-  const missing = !selected.length ? 'Tick at least one scene first.' : !ask.trim() ? 'Describe the change you want.' : '';
+  const directorProposal = origin === 'director' ? review : null;
+
+  function selectScenes(ids: string[]) {
+    setSelected(ids);
+    setHandoff(null);
+    setCopyStatus('');
+    setAskError('');
+    setAskInfo('');
+    setReview(null);
+    setOrigin(null);
+    setLastRequest('');
+  }
 
   async function preview() {
-    if (busy || changed) return;
+    if (busy || asking || changed) return;
     setPreviewError(''); setPreviewInfo(''); setReview(null); setOrigin(null); setReceipt(null); setAskInfo('');
     let input: unknown, oldDigest: string | undefined;
     try {
@@ -181,7 +202,7 @@ export function SceneProposalReview({ projectId, plan, images, changed, canEdit,
   }
 
   function apply() {
-    if (!review) return;
+    if (!review || asking || busy) return;
     setApplyError('');
     const accept = review.proposal.changes.filter(change => !declined.includes(change.sceneId)).map(change => change.sceneId);
     if (!accept.length) { setApplyError('Include at least one reviewed change to apply. Declining every change leaves the plan as it is.'); return; }
@@ -193,18 +214,23 @@ export function SceneProposalReview({ projectId, plan, images, changed, canEdit,
   }
 
   async function askDirector() {
-    if (asking || changed || !ask.trim() || !selected.length) return;
+    if (!canEdit || asking || busy || changed || !ask.trim() || !selected.length) return;
+    const request = ask.trim();
+    const previous = directorProposal ? {
+      reviewDigest: directorProposal.reviewDigest,
+      changes: directorProposal.proposal.changes.map(change => ({ sceneId: change.sceneId, direction: change.after.direction })),
+    } : undefined;
     askController.current?.abort();
     const task = new AbortController(); askController.current = task;
-    setAsking(true); setAskError(''); setAskInfo(''); setReview(null); setOrigin(null); setReceipt(null);
+    setAsking(true); setAskError(''); setAskInfo(''); setReceipt(null);
     try {
-      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/song-plans/${encodeURIComponent(plan.id)}/director`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: plan.revision, request: ask.trim(), sceneIds: selected }), signal: task.signal });
+      const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/song-plans/${encodeURIComponent(plan.id)}/director`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: plan.revision, request, sceneIds: selected, ...(previous ? { previous } : {}) }), signal: task.signal });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || `Creative direction could not answer (${response.status}).`);
       if (data.proposal?.expectedRevision !== plan.revision) throw new Error('The plan changed while the Director was thinking. Reload before applying anything.');
       focusReview.current = true;
-      setReview(data); setOrigin('director'); setDeclined([]); setAsk('');
-      setAskInfo(`Proposal ready — read saved plan revision ${plan.revision} and proposed ${plural(data.proposal.changes.length, 'direction change')}. Nothing has been applied, generated, saved or charged.`);
+      setReview(data); setOrigin('director'); setDeclined([]); setAsk(''); setLastRequest(request);
+      setAskInfo(previous ? 'Revised proposal ready.' : 'Proposal ready.');
     } catch (error) {
       if (!task.signal.aborted && !changed) setAskError(error instanceof Error ? error.message : 'Creative direction could not answer.');
     } finally {
@@ -212,40 +238,117 @@ export function SceneProposalReview({ projectId, plan, images, changed, canEdit,
     }
   }
 
-  // Heading level: the saved plan title is the h3 directly above this panel.
-  // These sections stay h4 so Scenes, references and captions remain children
-  // of the plan rather than nesting under the Director.
-  return <>
-    <section className="director-panel" aria-labelledby="director-title" data-director="chat" aria-busy={asking ? true : undefined}>
-      <div className="director-head">
-        <h4 id="director-title">{directorIdentity.title}</h4>
-        <p className="director-lede">Describe a change in your own words. {directorIdentity.subject} reads this saved plan and the scenes you tick, then proposes direction edits you review one by one. Nothing is generated or charged, and applying only changes your draft; save the scene plan when you want to keep it.</p>
-        <p className="director-read">Reads saved plan revision {readRevision}{readDigest ? <> · revision identity <code>{readDigest.slice(0, 12)}</code></> : null} with directions, timing, reference and take titles, and overlapping caption text. Your unsaved edits are not sent.</p>
+  const proposalView = review && <section className="director-review" aria-labelledby="director-review-title" data-director="review">
+      <div className="director-review-head">
+        <h4 id="director-review-title" ref={reviewHeading} tabIndex={-1}>Review the proposal</h4>
+        <p className="small">
+          {origin === 'director' ? `From ${directorIdentity.reference}` : 'Pasted from your connected agent'}
+          {origin === 'director' && review.director?.model ? <> · <code>{review.director.model}</code></> : null}
+          {' · '}pinned to saved plan revision {review.proposal.expectedRevision}
+          {review.revision ? <> · revision identity <code>{review.revision.digest.slice(0, 12)}</code></> : null}
+        </p>
       </div>
-      <fieldset className="director-scenes" disabled={!canEdit || changed || asking}>
-        <legend>Scenes the Director or your agent may change</legend>
-        <div className="director-scene-list">{plan.scenes.map((scene, index) => <label key={scene.id} className="song-check"><input type="checkbox" checked={selected.includes(scene.id)} onChange={event => {
-          const checked = event.currentTarget.checked;
-          setSelected(current => checked ? [...current, scene.id] : current.filter(id => id !== scene.id));
-          setHandoff(null); setCopyStatus(''); setAskError(''); setAskInfo(''); setReview(null); setOrigin(null);
-        }} /> Scene {index + 1}</label>)}</div>
-      </fieldset>
-      <div className="director-ask">
-        <div className="director-ask-row">
-          <label>What should change?<textarea value={ask} maxLength={1200} disabled={!canEdit || asking} aria-describedby="director-ask-cost" placeholder="For example: make scenes 2 and 3 warmer and slower without changing the takes." onChange={event => { setAsk(event.currentTarget.value); setAskError(''); setAskInfo(''); setReview(null); setOrigin(null); }} /></label>
-          <button type="button" aria-busy={asking ? true : undefined} aria-describedby="director-ask-cost" disabled={!canEdit || changed || !ask.trim() || !selected.length} onClick={() => void askDirector()}>{asking ? 'Asking the Director…' : 'Ask the Director'}</button>
-        </div>
-        <p className="small" id="director-ask-cost">{changed ? 'Save or discard your scene-plan edits before asking the Director.' : 'One bounded Workers AI request, included in this installation. It generates no media and charges no media provider.'}</p>
-        {!changed && missing && <p className="small director-hint">{missing}</p>}
-        {asking && <p className="director-status is-asking" role="status"><span className="director-pulse" aria-hidden="true" />Reading saved plan revision {plan.revision} and drafting a proposal…</p>}
-        {askError && <p className="director-alert" role="alert">{askError}</p>}
-        {askInfo && <p className="director-status is-proposed" role="status">{askInfo}</p>}
+      <p className="small">Choose the edits to apply. Save the scene plan to keep them.</p>
+      <p className="director-status is-review" role="status">Keeping {keptCount} of {plural(review.proposal.changes.length, 'change')}. {declined.length ? `${plural(declined.length, 'declined change')} will keep the saved direction.` : 'Nothing has been applied to your draft yet.'}</p>
+      <ol className="director-changes">{review.proposal.changes.map(change => {
+        const refused = declined.includes(change.sceneId);
+        const position = plan.scenes.findIndex(scene => scene.id === change.sceneId) + 1;
+        return <li key={change.sceneId}>
+          <label className="song-check"><input type="checkbox" disabled={asking || busy} checked={!refused} onChange={event => {
+            const include = event.currentTarget.checked;
+            setDeclined(current => include ? current.filter(id => id !== change.sceneId) : [...current, change.sceneId]);
+            setApplyError('');
+          }} /> Include this change to <strong>Scene {position}</strong></label>
+          <p className="small">{refused ? 'Declined — this scene keeps its saved direction.' : 'Kept — applies to your draft only, not saved yet.'}</p>
+          <dl><dt>Before</dt><dd>{change.before.direction || 'No direction'} · reference {referenceName(change.before.referenceAssetId)}</dd><dt>After</dt><dd>{change.after.direction || 'No direction'} · reference {referenceName(change.after.referenceAssetId)}</dd></dl>
+        </li>;
+      })}</ol>
+      <div className="row">
+        <button type="button" disabled={!canEdit || asking || busy || changed || review.proposal.expectedRevision !== plan.revision || keptCount === 0} onClick={apply}>Apply {keptCount} of {review.proposal.changes.length} {review.proposal.changes.length === 1 ? 'change' : 'changes'} to draft</button>
+        {origin === 'director' && <button type="button" className="quiet" disabled={asking} onClick={() => {
+          setReview(null); setOrigin(null); setAskInfo(''); setAskError(''); setLastRequest('');
+        }}>Discard proposal</button>}
+        {!canEdit && <span className="small">This connection can review a proposal; applying needs project edit access.</span>}
       </div>
-    </section>
+      {applyError && <p className="director-alert" role="alert">{applyError}</p>}
+    </section>;
 
-    <section className="director-agent" aria-labelledby="director-agent-title" data-director="agent" aria-busy={busy ? true : undefined}>
+  return <>
+    <div className="director-workspace">
+      {activeScene && <section className="director-stage" aria-labelledby="director-stage-title">
+        <div className="spread">
+          <h4 id="director-stage-title">Scene {activeIndex + 1}</h4>
+          <p className="small">{activeScene.startMs / 1000}–{activeScene.endMs / 1000}s</p>
+        </div>
+        <div className="director-picture">
+          {sceneTake ? <video key={sceneTake.id} controls playsInline preload="metadata" src={sceneTake.file} poster={sceneStill?.file} aria-label={`Play the saved take for scene ${activeIndex + 1}`} />
+            : sceneStill ? <img src={sceneStill.file} alt={sceneStill.title} />
+            : <p>No still or take for this scene yet.</p>}
+        </div>
+        <div className="spread director-picture-caption">
+          <p className="small">{sceneTake ? 'Selected take' : sceneStill ? 'Reference still' : 'Scene preview'}</p>
+          <button type="button" className="quiet" onClick={() => document.getElementById(`song-scene-${activeScene.id}`)?.focus()}>Edit scene {activeIndex + 1}</button>
+        </div>
+        <ol className="director-strip" aria-label="Scenes">
+          {plan.scenes.map((scene, index) => {
+            const still = assets.find(asset => asset.kind === 'image' && asset.id === scene.referenceAssetId);
+            return <li key={scene.id}>
+              <button type="button" className="secondary" disabled={asking || busy} aria-pressed={activeSceneId === scene.id} onClick={() => {
+                setActiveSceneId(scene.id);
+                if (!directorProposal && !ask.trim() && (selected.length !== 1 || selected[0] !== scene.id)) selectScenes([scene.id]);
+              }}>
+                {still && <img src={still.file} alt="" loading="lazy" />}
+                <span>Scene {index + 1}</span>
+              </button>
+            </li>;
+          })}
+        </ol>
+      </section>}
+      <section className="director-panel" aria-labelledby="director-title" data-director="chat">
+        <div className="director-head">
+          <h4 id="director-title">{directorIdentity.title}</h4>
+          <p className="small">Shape the direction for {sceneLabel.toLowerCase()}. Review the edit before applying it.</p>
+        </div>
+        {lastRequest && directorProposal && <div className="director-message"><strong>You</strong><p>{lastRequest}</p></div>}
+        {origin === 'director' && proposalView}
+        {askInfo && <p className="director-live" role="status">{askInfo}</p>}
+        <form className="director-ask" onSubmit={event => { event.preventDefault(); void askDirector(); }}>
+          <label>{directorProposal ? 'Refine this proposal' : 'What should change?'}
+            <textarea value={ask} maxLength={1200} disabled={!canEdit || asking || changed} aria-describedby="director-ask-cost"
+              placeholder={directorProposal ? 'Keep the framing, but make the light colder.' : 'Hold the wide shot until the light turns.'}
+              onChange={event => { setAsk(event.currentTarget.value); setAskError(''); setAskInfo(''); }} />
+          </label>
+          <div className="spread">
+            <span className="small">{sceneLabel} · Revision {readRevision}</span>
+            <button type="submit" aria-busy={asking || undefined} disabled={!canEdit || changed || asking || busy || !ask.trim() || !selected.length}>
+              {asking ? 'Working…' : directorProposal ? 'Send follow-up' : 'Ask the Director'}
+            </button>
+          </div>
+          <p className="small" id="director-ask-cost">{changed ? 'Save or discard your scene edits before sending another request.' : 'Direction only. No media generation or provider charge.'}</p>
+          {asking && <p className="director-status is-asking" role="status"><span className="director-pulse" aria-hidden="true" />{directorProposal ? 'Revising the proposal…' : 'Preparing a proposal…'}</p>}
+          {askError && <p className="director-alert" role="alert">{askError}</p>}
+        </form>
+        {activeScene && !selected.includes(activeScene.id) && !directorProposal && canEdit &&
+          <button type="button" className="secondary" disabled={asking || busy} onClick={() => selectScenes([activeScene.id])}>Direct scene {activeIndex + 1}</button>}
+        <details className="director-scope">
+          <summary>Choose scenes and see what the Director reads</summary>
+          <fieldset className="director-scenes" disabled={!canEdit || changed || asking || busy || Boolean(directorProposal)}>
+            <legend>Scenes to include</legend>
+            <div className="director-scene-list">{plan.scenes.map((scene, index) => <label key={scene.id} className="song-check">
+              <input type="checkbox" checked={selected.includes(scene.id)} onChange={event => {
+                const ids = event.currentTarget.checked ? [...selected, scene.id] : selected.filter(id => id !== scene.id);
+                selectScenes(ids);
+              }} /> Scene {index + 1}</label>)}</div>
+          </fieldset>
+          {directorProposal && <p className="small">Apply or discard this proposal before changing the scene selection.</p>}
+          <p className="director-read">Saved timing, directions, reference and take titles, and overlapping caption text are included. {readDigest && <>Revision <code>{readDigest.slice(0, 12)}</code>.</>}</p>
+        </details>
+      </section>
+    </div>
+
+    <details className="director-agent" aria-labelledby="director-agent-title" data-director="agent" aria-busy={busy ? true : undefined}>
+      <summary id="director-agent-title">Use a connected agent</summary>
       <div className="director-agent-head">
-        <h4 id="director-agent-title">Your connected agent</h4>
         <p className="small">Studio builds a private brief in this browser from the scenes you tick, and you take it to an agent with Studio access. This path is separate from {directorIdentity.reference}: Studio sends no message and charges nothing here; your agent may charge you under its own plan. Nothing is saved until you save the scene plan.</p>
       </div>
       <div className="director-agent-steps">
@@ -263,45 +366,14 @@ export function SceneProposalReview({ projectId, plan, images, changed, canEdit,
         <div className="director-step">
           <label>3. Paste the agent's typed proposal<textarea value={source} disabled={busy} maxLength={16384} placeholder="Paste the proposal JSON your agent returned." onChange={event => { const value = event.currentTarget.value; writePlanDraft(key, { proposal: value }); setSource(value); setReview(null); setOrigin(null); setPreviewError(''); setPreviewInfo(''); }} /></label>
           {source.trim() && <p className="small director-draft-note" data-director-draft="unsaved"><strong>Unsaved.</strong> Kept in this browser tab only; it is sent only when you preview the proposal.</p>}
-          <button type="button" className="secondary" aria-busy={busy ? true : undefined} disabled={changed || !source.trim()} onClick={() => void preview()}>{busy ? 'Previewing…' : 'Preview proposal'}</button>
+          <button type="button" className="secondary" aria-busy={busy ? true : undefined} disabled={asking || changed || !source.trim()} onClick={() => void preview()}>{busy ? 'Previewing…' : 'Preview proposal'}</button>
           <p className={previewInfo ? 'director-status is-proposed' : 'small'} role="status">{previewInfo || 'Preview compares the proposal with this saved plan. A review appears below; applying changes your draft only.'}</p>
           {changed && <p className="small">Save or discard your scene-plan edits before previewing a proposal.</p>}
           {previewError && <p className="director-alert" role="alert">{previewError}</p>}
         </div>
       </div>
-    </section>
-
-    {review && <section className="director-review" aria-labelledby="director-review-title" data-director="review">
-      <div className="director-review-head">
-        <h4 id="director-review-title" ref={reviewHeading} tabIndex={-1}>Review the proposal</h4>
-        <p className="small">
-          {origin === 'director' ? `From ${directorIdentity.reference}` : 'Pasted from your connected agent'}
-          {origin === 'director' && review.director?.model ? <> · <code>{review.director.model}</code></> : null}
-          {' · '}pinned to saved plan revision {review.proposal.expectedRevision}
-          {review.revision ? <> · revision identity <code>{review.revision.digest.slice(0, 12)}</code></> : null}
-        </p>
-      </div>
-      <p>Timing, selected takes and captions stay unchanged. Untick a change to decline it; only ticked changes reach your draft. Nothing is saved until you save the scene plan.</p>
-      <p className="director-status is-review" role="status">Keeping {keptCount} of {plural(review.proposal.changes.length, 'change')}. {declined.length ? `${plural(declined.length, 'declined change')} will keep the saved direction.` : 'Nothing has been applied to your draft yet.'}</p>
-      <ol className="director-changes">{review.proposal.changes.map(change => {
-        const refused = declined.includes(change.sceneId);
-        const position = plan.scenes.findIndex(scene => scene.id === change.sceneId) + 1;
-        return <li key={change.sceneId}>
-          <label className="song-check"><input type="checkbox" checked={!refused} onChange={event => {
-            const include = event.currentTarget.checked;
-            setDeclined(current => include ? current.filter(id => id !== change.sceneId) : [...current, change.sceneId]);
-            setApplyError('');
-          }} /> Include this change to <strong>Scene {position}</strong></label>
-          <p className="small">{refused ? 'Declined — this scene keeps its saved direction.' : 'Kept — applies to your draft only, not saved yet.'}</p>
-          <dl><dt>Before</dt><dd>{change.before.direction || 'No direction'} · reference {referenceName(change.before.referenceAssetId)}</dd><dt>After</dt><dd>{change.after.direction || 'No direction'} · reference {referenceName(change.after.referenceAssetId)}</dd></dl>
-        </li>;
-      })}</ol>
-      <div className="row">
-        <button type="button" disabled={!canEdit || changed || review.proposal.expectedRevision !== plan.revision || keptCount === 0} onClick={apply}>Apply {keptCount} of {review.proposal.changes.length} {review.proposal.changes.length === 1 ? 'change' : 'changes'} to draft</button>
-        {!canEdit && <span className="small">This connection can review a proposal; applying needs project edit access.</span>}
-      </div>
-      {applyError && <p className="director-alert" role="alert">{applyError}</p>}
-    </section>}
+    </details>
+    {origin === 'agent' && proposalView}
 
     {receipt && <p className="director-receipt" data-director="applied" role="status" ref={receiptLine} tabIndex={-1}><strong>Applied to this draft — not saved.</strong> {receipt.kept} of {receipt.total} reviewed {receipt.total === 1 ? 'change is' : 'changes are'} in the draft now. Save the scene plan to keep {receipt.total === 1 ? 'it' : 'them'}. Nothing was generated or charged.</p>}
 
