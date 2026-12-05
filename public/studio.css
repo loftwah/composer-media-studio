@@ -686,3 +686,9 @@ dialog h2 { margin: 0; }
 @media (max-width: 44rem) {
   .mcp-consent-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.scene-take-context {
+  margin-block: 0.75rem;
+}
+
+.scene-take-context p:last-child { margin-bottom: 0; }

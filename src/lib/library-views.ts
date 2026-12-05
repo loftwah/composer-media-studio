@@ -58,6 +58,7 @@ interface GenerationRequest {
   aspect?: string | null;
   durationSeconds?: number | null;
   referenceAssetId?: string | null;
+  referenceSha256?: string | null;
   maskAssetId?: string | null;
   maskSha256?: string | null;
   parentAssetId?: string | null;
@@ -119,6 +120,7 @@ interface GenerationView extends ModelAttribution {
   aspect: string | null;
   durationSeconds: number | null;
   referenceAssetId: string | null;
+  referenceSha256: string | null;
   maskAssetId: string | null;
   maskSha256: string | null;
   parentAssetId: string | null;
@@ -193,6 +195,7 @@ export function generationView(
     aspect: request.aspect ?? null,
     durationSeconds: request.durationSeconds ?? null,
     referenceAssetId: request.referenceAssetId ?? null,
+    referenceSha256: request.referenceSha256 ?? null,
     maskAssetId: request.maskAssetId ?? null,
     maskSha256: request.maskSha256 ?? null,
     parentAssetId: request.parentAssetId ?? null,
