@@ -97,5 +97,12 @@ export interface CompositionV1 { originSongPlan?: SongPlanOriginV1; id: string; 
 export interface ComposeGenerationV1 extends GenerationV1 { compositionId?: string; variant?: string }
 /** Read-only inputs for the promo desk: slices of the same project summary. */
 export interface PromoDeskDataV1 { assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[] }
-export interface AssembleProps { projectId: string; canEdit: boolean; onVoiceDraft: (script: string) => string | null; onAssetSaved: (asset: MediaAssetV1) => void; onSongStoryboard: (composition: CompositionV1) => void; compose: ComposeStateV1; assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[]; assemblyCost: number; socialCost: number; desk: PromoDeskDataV1 }
+export interface SceneTakeDraft {
+  planTitle: string;
+  sceneNumber: number;
+  direction: string;
+  referenceAssetId: string;
+  durationMs: number;
+}
+export interface AssembleProps { projectId: string; canEdit: boolean; onSceneTakeDraft: (scene: SceneTakeDraft) => string | null; onVoiceDraft: (script: string) => string | null; onAssetSaved: (asset: MediaAssetV1) => void; onSongStoryboard: (composition: CompositionV1) => void; compose: ComposeStateV1; assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[]; assemblyCost: number; socialCost: number; desk: PromoDeskDataV1 }
 export interface SettingsProps { project: { id: string; name: string; creativeDirection: string; visibility: string; references?: { id: string; title: string; url: string }[] }; draft?: { name: string; creativeDirection: string; visibility: string; referenceTitle: string; referenceUrl: string } }
