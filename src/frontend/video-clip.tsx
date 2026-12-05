@@ -1238,6 +1238,13 @@ function VideoClip() {
     setCuePlayheadStatus(`Focused the cue at ${clipTimeStamp(atMs)}.`);
     jump.focus();
   }
+  function setTrimFromPlayhead(boundary: "start" | "end") {
+    const video = sourceVideo.current;
+    if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
+    const time = Math.min(duration, Math.round(video.currentTime * 100) / 100);
+    if (boundary === "start") setStart(time);
+    else setEnd(time);
+  }
   // Copy the original video's current playhead into one cue field only. The
   // native player is read but never paused, seeked or restarted, and no other
   // state (draft, trim, offset, preview, result) is touched.
@@ -1486,8 +1493,26 @@ function VideoClip() {
         onEnded={event => endSourceVideo(event.currentTarget)} onError={event => failSourceVideo(event.currentTarget)}>
         {sourceCaptionUrl && <track ref={sourceCaptions} kind="captions" label="Draft captions · original video" src={sourceCaptionUrl}/>}
       </video>
+      <div className="clip-trim-points" role="group" aria-label="Clip start and end">
+        <div className="clip-trim-point">
+          <label>Start (seconds)
+            <input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading}
+              value={Number.isNaN(start) ? "" : start} onChange={event => setStart(event.target.valueAsNumber)}/>
+          </label>
+          <button type="button" className="secondary" disabled={busy || importing || receiptLoading}
+            onClick={() => setTrimFromPlayhead("start")}>Set start here</button>
+        </div>
+        <div className="clip-trim-point">
+          <label>End (seconds)
+            <input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading}
+              value={Number.isNaN(end) ? "" : end} onChange={event => setEnd(event.target.valueAsNumber)}/>
+          </label>
+          <button type="button" className="secondary" disabled={busy || importing || receiptLoading}
+            onClick={() => setTrimFromPlayhead("end")}>Set end here</button>
+        </div>
+      </div>
       {file && validTrim && <ClipWaveform file={file} startSeconds={start} endSeconds={end} video={sourceVideo} onSeek={seekOriginalVideo}/>}
-      <div className="trim-fields"><label>Start (seconds)<input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading} value={Number.isNaN(start) ? "" : start} onChange={e => {setStart(e.target.value === "" ? NaN : Number(e.target.value));}}/></label><label>End (seconds)<input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading} value={Number.isNaN(end) ? "" : end} onChange={e => {setEnd(e.target.value === "" ? NaN : Number(e.target.value));}}/></label>
+      <div className="trim-fields">
       <label>Frame<select value={shape} disabled={busy || importing || receiptLoading} onChange={e => {setShape(e.target.value as Shape);}}><option value="portrait">9:16 · portrait</option><option value="landscape">16:9 · landscape</option><option value="square">1:1 · square</option></select></label><label>Quality<select value={quality} disabled={busy || importing || receiptLoading} onChange={e => {setQuality(e.target.value as Quality);}}><option value="standard">Standard</option><option value="hd">HD · 720p</option></select></label><label>Fit<select value={fit} disabled={busy || importing || receiptLoading} onChange={e => {setFit(e.target.value as Fit);}}><option value="contain">Fit entire picture (bars)</option><option value="cover">Fill frame (crop)</option></select></label>
       {fit === "cover" && <label>Crop position<select value={cropAnchor} disabled={busy || importing || receiptLoading} onChange={e => {setCropAnchor(e.target.value as CropAnchor);}}><option value="center">Center</option><option value="topLeft">Top left</option><option value="bottomRight">Bottom right</option></select></label>}</div>
       <details ref={captionDetails} className="trim-caption-entry">
