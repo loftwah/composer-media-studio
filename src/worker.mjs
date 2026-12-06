@@ -2141,6 +2141,23 @@ async function handlePublic(request, env, url) {
     });
   }
 
+  if (env.ASSETS && path === "/films/artwork-to-motion.mp4" && request.method === "GET" && request.headers.has("range")) {
+    // Workers Assets sends the entire file, even when Safari requests only its first bytes.
+    const assetRequest = new Request(request);
+    assetRequest.headers.delete("range");
+    const asset = await env.ASSETS.fetch(assetRequest);
+    const validator = request.headers.get("if-range");
+    if (asset.status !== 200 || (validator && validator !== asset.headers.get("etag") && validator !== asset.headers.get("last-modified"))) return asset;
+    const bytes = await asset.arrayBuffer();
+    const range = parseRange(request.headers.get("range"), bytes.byteLength);
+    if (!range || range.invalid) return new Response(null, {
+      status: 416,
+      headers: { "content-range": `bytes */${bytes.byteLength}`, "accept-ranges": "bytes" },
+    });
+    const headers = new Headers(asset.headers);
+    for (const [name, value] of Object.entries(rangeHeaders(range, bytes.byteLength))) headers.set(name, value);
+    return new Response(bytes.slice(range.start, range.end + 1), { status: 206, headers });
+  }
   if (env.ASSETS) return env.ASSETS.fetch(request);
   return new Response(notFoundPage(), {
     status: 404,
