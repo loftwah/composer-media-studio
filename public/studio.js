@@ -3830,6 +3830,8 @@ window.addEventListener("hashchange", async () => {
     render();
     return;
   }
+  const linkedAssetIds = route.view === "asset" && /^asset_[a-z0-9_]+$/.test(route.assetId)
+    ? [route.assetId] : route.compareIds ?? [];
   if (!state.project || state.project.id !== state.projectId) {
     const requestedProject = state.projectId;
     state.reviewRooms = null;
@@ -3842,21 +3844,24 @@ window.addEventListener("hashchange", async () => {
       return;
     }
     if (state.projectId !== requestedProject) return;
-  } else if (route.view === "asset" && /^asset_[a-z0-9_]+$/.test(route.assetId) &&
-      !state.project.assets.some((asset) => asset.id === route.assetId)) {
-    // Another tab may have added this asset. Use the same filtered project list as a fresh load.
+  } else if (linkedAssetIds.some((id) => !state.project.assets.some((asset) => asset.id === id))) {
+    // Another tab may have added a linked asset. Use the same filtered project list as a fresh load.
     const project = state.project;
     const requestedHash = location.hash;
     const refresh = new AbortController();
     state.assetRouteRefresh = refresh;
-    const stillOpeningAsset = () => !refresh.signal.aborted && location.hash === requestedHash && state.project === project;
+    const stillOpeningLink = () => !refresh.signal.aborted && location.hash === requestedHash && state.project === project;
     try {
       const data = await api(`/api/projects/${project.id}`, { signal: refresh.signal });
-      if (!stillOpeningAsset()) return;
-      const asset = data.project?.id === project.id && data.assets?.find((item) => item.id === route.assetId);
-      if (asset && !project.assets.some((item) => item.id === asset.id)) project.assets.unshift(asset);
+      if (!stillOpeningLink()) return;
+      if (data.project?.id === project.id && Array.isArray(data.assets)) {
+        const available = data.assets.filter((asset) => linkedAssetIds.includes(asset.id));
+        const retained = project.assets.filter((asset) => !linkedAssetIds.includes(asset.id) || available.some((item) => item.id === asset.id));
+        const additions = available.filter((asset) => !retained.some((item) => item.id === asset.id));
+        project.assets = [...additions, ...retained];
+      }
     } catch (error) {
-      if (!stillOpeningAsset() || error.message === "Signed out") return;
+      if (!stillOpeningLink() || error.message === "Signed out") return;
     } finally {
       if (state.assetRouteRefresh === refresh) state.assetRouteRefresh = null;
     }
