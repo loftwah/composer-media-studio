@@ -1679,6 +1679,8 @@ name = "media-studio-native"
 version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "reqwest",
  "ring",
  "rune",
