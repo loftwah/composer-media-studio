@@ -1,5 +1,6 @@
 // MIT. Media Studio Worker: owner studio, public pages and the job engine.
 
+import { CatalogueError, digestPattern, maxSnapshotBytes, prepareCatalogue, searchCatalogue, insertCatalogue, listCatalogues, getCatalogue } from "./lib/reference-catalogues.mjs";
 import { readLoftwahFmTrack } from "./lib/loftwahfm-import.mjs";
 import { darkroomOriginalKey, isDarkroomGeneration } from "./lib/darkroom.mjs";
 import {
@@ -693,6 +694,42 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (projectMatch) {
     const [, projectId, rest] = projectMatch;
     const project = await loadProject(env, projectId);
+
+    if (rest === "reference-catalogues" || rest?.startsWith("reference-catalogues/")) {
+      // Project membership or publish authority does not share the owner's
+      // private references. This check also applies to reading a known digest.
+      if (session.mode !== "owner")
+        throw new HttpError(403, "Reference catalogues require the standalone owner session.", "owner_required");
+      try {
+        if (rest === "reference-catalogues" && method === "POST") {
+          if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json")
+            throw new HttpError(415, "Send the structured reference snapshot as JSON.");
+          const bytes = await readBoundedBody(request, maxSnapshotBytes);
+          let input;
+          try { input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+          catch { throw new HttpError(400, "Send valid UTF-8 JSON."); }
+          const record = await prepareCatalogue(input);
+          const write = await env.DB.prepare(insertCatalogue).bind(projectId, record.digest, record.observedOn,
+            record.expectedMembers, record.expectedStudies, record.linked, record.json).run();
+          const created = Number(write.meta?.changes ?? write.changes) === 1;
+          return json({ digest: record.digest, members: record.expectedMembers, studies: record.expectedStudies,
+            linked: record.linked, created }, created ? 201 : 200);
+        }
+        if (rest === "reference-catalogues" && method === "GET")
+          return json({ snapshots: (await env.DB.prepare(listCatalogues).bind(projectId).all()).results });
+        const digest = rest.slice("reference-catalogues/".length);
+        if (method === "GET" && digestPattern.test(digest)) {
+          const stored = await env.DB.prepare(getCatalogue).bind(projectId, digest).first();
+          if (!stored) throw new HttpError(404, "Reference snapshot not found.", "not_found");
+          const snapshot = JSON.parse(stored.snapshot_json);
+          return json(url.searchParams.get("export") === "1" ? snapshot : searchCatalogue(snapshot, url.searchParams));
+        }
+      } catch (error) {
+        if (error instanceof CatalogueError) throw new HttpError(400, error.message, "invalid_catalogue");
+        throw error;
+      }
+      throw new HttpError(404, "Reference catalogue route not found.", "not_found");
+    }
 
     if (!rest && method === "GET") {
       const assets = await env.DB.prepare("SELECT * FROM assets WHERE project_id=?1 AND deleted_at IS NULL ORDER BY created_at DESC")
