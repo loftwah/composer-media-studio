@@ -20,7 +20,7 @@
 :root[data-theme="light"] {
   --composer-accent: #c74400;
   --composer-accent-hover: #a63a00;
-  /* The darker role clears 3:1 on elevated ivory/violet app surfaces too. */
+  /* The darker role clears 3:1 on elevated white or violet app surfaces too. */
   --composer-focus: #c74400;
   --composer-selected: #fff0e5;
 }
@@ -57,7 +57,7 @@ html.launcher-open { overflow: hidden; scroll-behavior: auto; }
 }
 #app-navigation {
   --menu-paper: #1c1e22;
-  --menu-ink: #f4f0e7;
+  --menu-ink: #f4f4f4;
   --menu-secondary: #b6b7be;
   --menu-field: #25272d;
   --menu-rule: #676b75;
@@ -82,11 +82,11 @@ html.launcher-open { overflow: hidden; scroll-behavior: auto; }
   font: 500 16px/1.4 Space, system-ui, sans-serif;
 }
 :root[data-theme="light"] #app-navigation {
-  --menu-paper: #f4f0e7;
+  --menu-paper: #fff;
   --menu-ink: #25272d;
   --menu-secondary: #5b5e64;
-  --menu-field: #fffefa;
-  --menu-rule: #817c73;
+  --menu-field: #f2f2f2;
+  --menu-rule: #777;
   --menu-selected: #edddd0;
   --menu-signal: #c74400;
 }
