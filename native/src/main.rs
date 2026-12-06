@@ -361,6 +361,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 col()
                     .key("local-review")
                     .w_full()
+                    .min_h(if s.media.is_none() { 220.0 } else { 0.0 })
                     .gap(8.0)
                     .padding(12.0)
                     .border(1.0, line)
