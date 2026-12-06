@@ -1,6 +1,6 @@
 # Media Studio native desktop preview
 
-This is an early Rune desktop development slice, not an installable or complete Media Studio. Its connection check reads only the public OAuth discovery document of an owner-supplied HTTPS Studio origin. It sends no credentials, follows no redirects, caps metadata at 16 KiB and times out after eight seconds. It checks that authorization, token and registration endpoints stay on the chosen origin and advertise the Studio read scope and public-client S256 flow. Metadata matching is not proof of server trust or a successful sign-in.
+This is the local Rune desktop preview. Its connection check reads only the public OAuth discovery document of an owner-supplied HTTPS Studio origin. It sends no credentials, follows no redirects, caps metadata at 16 KiB and times out after eight seconds. It checks that authorization, token and registration endpoints stay on the chosen origin and advertise the Studio read scope and public-client S256 flow. Metadata matching is not proof of server trust or a successful sign-in.
 
 ```sh
 cd native
@@ -10,6 +10,26 @@ cargo run --locked -- --check-origin https://your-studio.example
 ```
 
 Rune is pinned to `ea6ddf8f2c3cd476a3797caad7d77cbe04641d9c`, the revision used by Liferaft, with its required consumer patches. Rust is pinned in `rust-toolchain.toml`. The lockfile records the exact dependency graph. Rune is MIT licensed; dependency notices must be gathered before any package release.
+
+### Build and open the local Mac preview
+
+From a clean Studio checkout on Apple silicon, use the pinned Rust toolchain
+and Python 3. Give the packager an existing folder for the ZIP.
+
+```sh
+mise exec rust@1.99.1 -- python3 native/package-macos.py /absolute/path/to/output
+```
+
+Extract the ZIP into a new folder and open **Rune Review.app**. The app contains
+its exact Studio and Rune source revisions, Rust version, lockfile checksum and
+dependency notices. The command prints the ZIP and signed executable SHA-256s.
+Running it again in the same folder refuses the existing ZIP. Choose another
+folder to keep a second build.
+
+Use [Save a local clip](#save-a-local-clip-on-macos) or [Inspect a local WAV](#inspect-a-local-wav)
+to check the extracted app. This package is ad-hoc signed for local development.
+Developer ID and notarisation, Windows and Linux packages, and real Studio
+project access remain under [Studio #3](https://github.com/loftwah/composer-media-studio/issues/3).
 
 An explicit read-only Connect action registers a public client, opens the system browser for project-scoped consent and uses PKCE S256 with a bounded loopback callback. It reads the selected project name through MCP. The bearer is held only in process memory until disconnect, expiry, origin change or exit; it is not written to disk. Disconnect clears this device’s session; revoke a server-side grant from Studio’s connection management if needed. Read scope can include project records, prompts, assets and exports. No generation, editing, publishing or spending is requested. The fictional local OAuth/MCP fixture is not proof of real browser consent, installed-app behavior, or platform acceptance. Studio-connected media playback and editing, and signed distribution, remain pending. Studio offers short-lived access tokens and no refresh flow; this preview does not offer persistent sign-in. Upstream Rune's current native media backend supports macOS and Windows; Linux has an unsupported backend, so its audio/video path needs a real implementation and platform verification. See [Studio #3](https://github.com/loftwah/composer-media-studio/issues/3) for the remaining scope.
 
