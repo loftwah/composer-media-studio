@@ -41,7 +41,7 @@ test('actual navigation keeps Create drafts in their project and fails closed on
  location.hash = '#/a/b/asset_recent';
  await callback();
  assert.equal(projectReads, readsBeforeOpening + 1);
- assert.deepEqual(state.project.assets, [newAsset]);
+ assert.deepEqual(Array.from(state.project.assets), [newAsset]);
  assert.equal(state.create, draft);
  await callback();
  assert.equal(projectReads, readsBeforeOpening + 1);
