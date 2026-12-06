@@ -98,7 +98,15 @@ export async function renderLocalMp4(composition: CompositionV1, assets: MediaAs
           const duration = range.durationMs / 1000;
           const frames = Math.ceil(duration * FPS);
           const times = Array.from({ length: frames }, (_, frame) => firstTime + range.start / 1000 + frame / FPS);
-          if (times.at(-1)! >= endTime) throw new Error(`${clip.title} ends before the selected trim. Review this shot.`);
+          if (times.at(-1)! >= endTime) {
+            const selectedEnd = firstTime + range.end / 1000;
+            const fitsInOneFrame = range.end === clip.durationMs && times[0] < endTime && selectedEnd - endTime <= 1 / FPS;
+            const audioEnd = fitsInOneFrame ? await (await input.getPrimaryAudioTrack())?.computeDuration() : undefined;
+            const audioCoversTail = audioEnd !== undefined && audioEnd + 0.001 >= selectedEnd;
+            if (!audioCoversTail) throw new Error(`${clip.title} ends before the selected trim. Review this shot.`);
+            // Hold the last decoded picture through a sub-frame audio tail without changing the saved timing.
+            times[frames - 1] = Math.max(firstTime, endTime - 0.000001);
+          }
           const sink = new CanvasSink(track, { width, height, fit: outputFrame.fit, poolSize: 2 });
           let frame = 0;
           for await (const sample of sink.canvasesAtTimestamps(times)) {
