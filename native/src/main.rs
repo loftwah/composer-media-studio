@@ -1,3 +1,4 @@
+mod audio_visual;
 #[cfg(target_os = "macos")]
 mod clip;
 mod connection;
@@ -32,6 +33,9 @@ struct State {
     media: Option<Player>,
     media_observed: String,
     media_source: Option<local_media::LocalMedia>,
+    audio_panel: Option<AudioPanel>,
+    audio_treatment: audio_visual::Treatment,
+    audio_window: usize,
     #[cfg(target_os = "macos")]
     clip_start: f64,
     #[cfg(target_os = "macos")]
@@ -44,6 +48,12 @@ struct State {
     media_seq: u64,
     media_receive: Option<Receiver<(u64, Result<local_media::LocalMedia, &'static str>)>>,
 }
+enum AudioPanel {
+    Analysing(audio_visual::Analysis),
+    Ready(audio_visual::Envelope),
+    Unavailable(&'static str),
+}
+
 impl State {
     fn disconnect(&mut self) {
         if let Some(cancel) = self.connect_cancel.take() {
@@ -158,6 +168,8 @@ impl State {
             media.pause();
         }
         self.media_source = None;
+        self.audio_panel = None;
+        self.audio_window = 0;
         #[cfg(target_os = "macos")]
         {
             self.clip_job = None;
@@ -329,7 +341,151 @@ fn media_position(elapsed: f64, duration: Option<f64>) -> String {
         duration.map(media_time).unwrap_or_else(|| "–:––".into())
     )
 }
-fn view(s: &State, _: &mut Cx<State>) -> El {
+fn audio_preview(s: &State, player: &Player, reduced_motion: bool) -> El {
+    use audio_visual::Treatment;
+
+    let ink = colour("#17181b");
+    let muted = colour("#4d5057");
+    let accent = colour("#a73800");
+    let envelope = match &s.audio_panel {
+        Some(AudioPanel::Ready(envelope)) => envelope,
+        Some(AudioPanel::Analysing(_)) => {
+            return label("Reading the WAV signal…", 14.0, muted).role("status");
+        }
+        Some(AudioPanel::Unavailable(message)) => {
+            return label(*message, 14.0, muted).role("status");
+        }
+        None => return label("Audio file", 14.0, ink),
+    };
+    let treatment = if reduced_motion {
+        Treatment::Still
+    } else {
+        s.audio_treatment
+    };
+    let time = player.time();
+    let index = envelope.index_at(time);
+    let sample = envelope.sample(index);
+    let panel_background = colour("#eeeeee");
+    let (display, detail) = match treatment {
+        Treatment::Level => {
+            let ticks = (0..24).map(|step| {
+                let threshold = (step + 1) as f32 / 24.0;
+                let tone = if sample.rms >= threshold {
+                    accent
+                } else if sample.peak >= threshold {
+                    muted
+                } else {
+                    colour("#c3c3c3")
+                };
+                el().grow(1.0).h(14.0).radius(2.0).fill(tone)
+            });
+            let detail = if sample.peak == 0.0 {
+                format!("At {time:.2}s · Silence")
+            } else {
+                format!(
+                    "At {time:.2}s · RMS {:.1}% · Peak {:.1}%",
+                    sample.rms * 100.0,
+                    sample.peak * 100.0
+                )
+            };
+            (
+                row()
+                    .w_full()
+                    .h(52.0)
+                    .center_y()
+                    .gap(3.0)
+                    .px(8.0)
+                    .radius(6.0)
+                    .fill(panel_background)
+                    .children(ticks),
+                detail,
+            )
+        }
+        Treatment::Waveform | Treatment::Still => {
+            let cursor = envelope.overview_index(index);
+            let bars = envelope.overview.iter().enumerate().map(|(slot, peak)| {
+                let tone = if treatment == Treatment::Waveform && slot <= cursor {
+                    accent
+                } else {
+                    muted
+                };
+                el().grow(1.0).h(2.0 + peak * 42.0).radius(2.0).fill(tone)
+            });
+            let detail = if treatment == Treatment::Still {
+                "Still waveform · Whole track".into()
+            } else if sample.peak == 0.0 {
+                format!("Playhead {time:.2}s · Silence")
+            } else {
+                format!("Playhead {time:.2}s · Signal")
+            };
+            (
+                row()
+                    .w_full()
+                    .h(52.0)
+                    .center_y()
+                    .gap(3.0)
+                    .px(8.0)
+                    .radius(6.0)
+                    .fill(panel_background)
+                    .children(bars),
+                detail,
+            )
+        }
+    };
+    let choice = |key: &'static str, title: &'static str, value| {
+        let selected = treatment == value;
+        let disabled = reduced_motion && value != Treatment::Still;
+        let accessibility = if selected {
+            format!("{title}, selected")
+        } else {
+            title.into()
+        };
+        row()
+            .key(key)
+            .h(44.0)
+            .px(12.0)
+            .center()
+            .radius(7.0)
+            .border(1.0, if selected { accent } else { colour("#7a7a7a") })
+            .fill(if selected {
+                Color::WHITE
+            } else {
+                colour("#f7f7f7")
+            })
+            .role("button")
+            .label(accessibility)
+            .focusable(true)
+            .disabled(disabled)
+            .focus_ring(2.0, 2.0, ink)
+            .child(label(
+                title,
+                14.0,
+                if selected {
+                    accent
+                } else if disabled {
+                    muted
+                } else {
+                    ink
+                },
+            ))
+            .on_press(move |s: &mut State| s.audio_treatment = value)
+    };
+    col()
+        .w_full()
+        .gap(6.0)
+        .child(display)
+        .child(label(detail, 13.0, muted))
+        .child(
+            row()
+                .gap(8.0)
+                .flex_wrap()
+                .child(choice("audio-level", "Level", Treatment::Level))
+                .child(choice("audio-waveform", "Waveform", Treatment::Waveform))
+                .child(choice("audio-still", "Still", Treatment::Still)),
+        )
+}
+
+fn view(s: &State, cx: &mut Cx<State>) -> El {
     let paper = Color::WHITE;
     let ink = colour("#17181b");
     let muted = colour("#4d5057");
@@ -385,11 +541,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 _ => "Preparing",
             };
             let frame = if media.is_audio() {
-                row()
-                    .h(80.0)
-                    .w_full()
-                    .center()
-                    .child(label("Audio file", 18.0, ink))
+                audio_preview(s, media, cx.system_reduced_motion())
             } else {
                 row()
                     .h(202.5)
@@ -636,6 +788,23 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                     if let Some(waker) = s.waker.clone() {
                         player.set_waker(waker);
                     }
+                    s.audio_panel = if item.kind == local_media::Kind::Audio
+                        && item
+                            .path
+                            .extension()
+                            .and_then(|extension| extension.to_str())
+                            .is_some_and(|extension| extension.eq_ignore_ascii_case("wav"))
+                    {
+                        s.waker.clone().map(|waker| {
+                            AudioPanel::Analysing(audio_visual::Analysis::start(
+                                item.path.clone(),
+                                waker,
+                            ))
+                        })
+                    } else {
+                        None
+                    };
+                    s.audio_window = 0;
                     s.media_source = Some(item);
                     s.media = Some(player);
                     #[cfg(target_os = "macos")]
@@ -664,6 +833,15 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
         };
         changed = true;
     }
+    if let Some(AudioPanel::Analysing(analysis)) = &s.audio_panel {
+        if let Some(result) = analysis.poll() {
+            s.audio_panel = Some(match result {
+                Ok(envelope) => AudioPanel::Ready(envelope),
+                Err(message) => AudioPanel::Unavailable(message),
+            });
+            changed = true;
+        }
+    }
     if let Some(player) = &s.media {
         let observed = format!(
             "{:?}:{}",
@@ -674,8 +852,19 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
             s.media_observed = observed;
             changed = true;
         }
+        let mut interval = Duration::from_millis(200);
+        if let Some(AudioPanel::Ready(envelope)) = &s.audio_panel {
+            if s.audio_treatment != audio_visual::Treatment::Still {
+                interval = Duration::from_millis(80);
+                let window = envelope.index_at(player.time());
+                if window != s.audio_window {
+                    s.audio_window = window;
+                    changed = true;
+                }
+            }
+        }
         if player.is_playing() {
-            tx.wake_after(Duration::from_millis(200));
+            tx.wake_after(interval);
         }
     } else if !s.media_observed.is_empty() {
         s.media_observed.clear();
