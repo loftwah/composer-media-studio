@@ -57,6 +57,7 @@ const state = {
   tab: "library",
   projects: [],
   project: null,
+  assetRouteRefresh: null,
   models: [],
   recipes: [],
   videosConfigured: false,
@@ -3811,6 +3812,8 @@ window.addEventListener("hashchange", async () => {
     rejectMalformedHash();
     return;
   }
+  state.assetRouteRefresh?.abort();
+  state.assetRouteRefresh = null;
   const unknownTab = route.unknownTab ?? null;
   state.view = route.view;
   state.projectId = route.projectId ?? null;
@@ -3839,6 +3842,24 @@ window.addEventListener("hashchange", async () => {
       return;
     }
     if (state.projectId !== requestedProject) return;
+  } else if (route.view === "asset" && /^asset_[a-z0-9_]+$/.test(route.assetId) &&
+      !state.project.assets.some((asset) => asset.id === route.assetId)) {
+    // Another tab may have added this asset. Use the same filtered project list as a fresh load.
+    const project = state.project;
+    const requestedHash = location.hash;
+    const refresh = new AbortController();
+    state.assetRouteRefresh = refresh;
+    const stillOpeningAsset = () => !refresh.signal.aborted && location.hash === requestedHash && state.project === project;
+    try {
+      const data = await api(`/api/projects/${project.id}`, { signal: refresh.signal });
+      if (!stillOpeningAsset()) return;
+      const asset = data.project?.id === project.id && data.assets?.find((item) => item.id === route.assetId);
+      if (asset && !project.assets.some((item) => item.id === asset.id)) project.assets.unshift(asset);
+    } catch (error) {
+      if (!stillOpeningAsset() || error.message === "Signed out") return;
+    } finally {
+      if (state.assetRouteRefresh === refresh) state.assetRouteRefresh = null;
+    }
   }
   rememberOpenedProject(route);
   if (route.comparisonLink) consumeComparisonLink(route, openedHash);
