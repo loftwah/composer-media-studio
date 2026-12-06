@@ -1297,7 +1297,7 @@ export async function createComposition(env, project, input) {
   )
     .bind(compositionId, project.id, spec.title, JSON.stringify(spec), timestamp)
     .run();
-  return { id: compositionId, projectId: project.id, ...spec, createdAt: timestamp };
+  return { id: compositionId, projectId: project.id, ...spec, createdAt: timestamp, updatedAt: timestamp };
 }
 
 /** Save a revision-checked song plan as an ordinary editable storyboard.

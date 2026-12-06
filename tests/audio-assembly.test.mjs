@@ -158,7 +158,7 @@ test("stale and legacy clients cannot overwrite trim versions or replay an old p
   const original = await env.DB.prepare('SELECT * FROM compositions WHERE id=?1').bind(made.id).first();
   await createRender(env, project, original, {model:'studio-assembly',clientRequestId:'req_before_trim'});
   const trimShots = [{...shots[0],trimStartMs:0,trimEndMs:4000}, shots[1]];
-  const edited = await updateComposition(env, project, original, {title:'Trimmed',shots:trimShots,expectedUpdatedAt:original.updated_at});
+  const edited = await updateComposition(env, project, original, {title:'Trimmed',shots:trimShots,expectedUpdatedAt:made.updatedAt});
   assert.ok(edited.updatedAt > original.updated_at);
   const current = await env.DB.prepare('SELECT * FROM compositions WHERE id=?1').bind(made.id).first();
   assert.equal(await cacheSlateOnComposition(env, original, 'asset_slate_video'), false);
