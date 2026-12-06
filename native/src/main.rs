@@ -3,8 +3,8 @@ mod discovery;
 mod local_media;
 use rune::tok::{TextStyle, type_};
 use rune::{
-    AppSpec, Color, Cx, El, Player, PlayerState, SurfaceFit, TextEdit, Tx, Waker, col, el, row,
-    text, text_input,
+    AppSpec, Color, Cx, El, Player, PlayerState, ScrollSpec, SurfaceFit, TextEdit, Tx, Waker, col,
+    el, row, text, text_input,
 };
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -77,6 +77,31 @@ impl State {
             inflight.store(false, Ordering::Release);
             waker();
         });
+    }
+    #[cfg(target_os = "macos")]
+    fn browse_media(&mut self) {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
+
+        let Some(main) = MainThreadMarker::new() else {
+            self.media_status = "The file chooser is unavailable.".into();
+            return;
+        };
+        let panel = NSOpenPanel::openPanel(main);
+        panel.setCanChooseFiles(true);
+        panel.setCanChooseDirectories(false);
+        panel.setAllowsMultipleSelection(false);
+        let result = panel.runModal();
+        if result == NSModalResponseOK {
+            if let Some(path) = panel.URL().and_then(|url| url.path()) {
+                self.choose_media(&[PathBuf::from(path.to_string())]);
+                return;
+            }
+        } else if result == NSModalResponseCancel {
+            self.media_status = "File selection cancelled.".into();
+            return;
+        }
+        self.media_status = "The selected file could not be opened.".into();
     }
     fn choose_media(&mut self, files: &[PathBuf]) {
         self.media_seq = self.media_seq.wrapping_add(1);
@@ -214,7 +239,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
     let action = |key: &'static str, title: &'static str, f: fn(&mut State)| {
         row()
             .key(key)
-            .h(38.0)
+            .h(44.0)
             .px(12.0)
             .center()
             .radius(7.0)
@@ -244,25 +269,10 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .child(label("Audio file", 18.0, ink))
             } else {
                 row()
-                    .h(120.0)
+                    .h(202.5)
                     .w_full()
                     .center()
-                    .child(el().w(220.0).h(120.0).video(media, SurfaceFit::Fit))
-            };
-            let action = |key: &'static str, title: &'static str, f: fn(&mut State)| {
-                row()
-                    .key(key)
-                    .h(38.0)
-                    .px(12.0)
-                    .center()
-                    .radius(7.0)
-                    .border(1.0, line)
-                    .role("button")
-                    .label(title)
-                    .focusable(true)
-                    .focus_ring(2.0, 2.0, ink)
-                    .child(label(title, 14.0, ink))
-                    .on_press(f)
+                    .child(el().w(360.0).h(202.5).video(media, SurfaceFit::Fit))
             };
             col()
                 .gap(6.0)
@@ -279,6 +289,12 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 .child(frame)
                 .child(
                     row()
+                        .w_full()
+                        .flex_wrap()
+                        .padding(6.0)
+                        .fill(colour("#fffdf8"))
+                        .border(1.0, line)
+                        .radius(10.0)
                         .gap(8.0)
                         .child(action("media-back", "Back 5 seconds", |s| {
                             s.seek_media(-5.0)
@@ -305,11 +321,26 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
         } else {
             row()
         };
+        #[cfg(target_os = "macos")]
+        let browse = if s.media_receive.is_none() {
+            row().child(action(
+                "review-browse",
+                "Open local file…",
+                State::browse_media,
+            ))
+        } else {
+            row()
+        };
+        #[cfg(not(target_os = "macos"))]
+        let browse = row();
         return col()
             .key("local-review-screen")
             .w_full()
             .h_full()
-            .fill(paper)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .fill(colour("#f7f7f7"))
             .px(32.0)
             .py(24.0)
             .gap(12.0)
@@ -321,15 +352,15 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .level(1),
             )
             .child(label(
-                "Local only: no upload or Studio connection. Select one file by dropping it below.",
+                "Review one file on this device. It stays outside your Studio project.",
                 15.0,
                 muted,
             ))
+            .child(browse)
             .child(
                 col()
                     .key("local-review")
                     .w_full()
-                    .h(270.0)
                     .gap(8.0)
                     .padding(12.0)
                     .border(1.0, line)
