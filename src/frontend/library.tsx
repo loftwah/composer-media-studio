@@ -247,34 +247,52 @@ function PreviewBuilder({ onBuilt }: { onBuilt: () => void }) {
 function Library({ projectId, assets, query, filter, canImportShare, canViewStorage, comparisonKind, compareIds }: LibraryProps) {
   const [previewToken, setPreviewToken] = useState(0);
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
-  const [alignStatus, setAlignStatus] = useState("");
+  const [alignment, setAlignment] = useState<{ clip: number; message: string } | null>(null);
+  const [solidControls, setSolidControls] = useState(() => {
+    try {
+      return localStorage.getItem("media-studio:solid-comparison") === "true";
+    } catch {
+      return false;
+    }
+  });
   const isVideo = comparisonKind === "video";
   const comparisonKey = isVideo ? compareIds.join(",") : "";
 
-  useEffect(() => { setAlignStatus(""); }, [comparisonKey]);
+  useEffect(() => { setAlignment(null); }, [comparisonKey]);
+
+  function toggleComparisonMaterial() {
+    const solid = !solidControls;
+    setSolidControls(solid);
+    try {
+      localStorage.setItem("media-studio:solid-comparison", String(solid));
+    } catch {
+      // The current comparison can still use the selected appearance.
+    }
+  }
 
   function matchTime(from: number) {
     const source = videoRefs.current[from];
     const other = videoRefs.current[1 - from];
     if (!source || !other) return;
+    const report = (message: string) => setAlignment({ clip: from, message });
     if (!Number.isFinite(source.duration) || !Number.isFinite(other.duration) ||
       source.duration <= 0 || other.duration <= 0) {
-      setAlignStatus("Wait for both clips to load their duration before matching times.");
+      report("Wait for both clips to load their duration before matching times.");
       return;
     }
     const time = source.currentTime;
     const label = time.toFixed(2) + " seconds";
     if (time > other.duration) {
-      setAlignStatus(`The other clip ends before ${label}. Choose an earlier time.`);
+      report(`The other clip ends before ${label}. Choose an earlier time.`);
       return;
     }
     try {
       other.currentTime = time;
       source.pause();
       other.pause();
-      setAlignStatus(`Both clips are paused at ${label}.`);
+      report(`Both clips are paused at ${label}.`);
     } catch {
-      setAlignStatus(`The other clip could not seek to ${label}. Try another time.`);
+      report(`The other clip could not seek to ${label}. Try another time.`);
     }
   }
   const selected = compareIds.map(id => assets.find(asset => asset.id === id && asset.kind === comparisonKind))
@@ -294,8 +312,9 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
     {canViewStorage && <StorageHealthPanel key={projectId} projectId={projectId}/>}
     {canViewStorage && <SavedOutcomes key={`outcomes-${projectId}`} projectId={projectId}/>}
     {canViewStorage && assets.length > 0 && <PreviewBuilder key={`preview-build-${projectId}`} onBuilt={() => setPreviewToken(token => token + 1)}/>}
-    {comparisonKind && <section className="compare-panel" aria-labelledby="compare-title">
-      <div className="spread"><div><h2 id="compare-title" tabIndex={-1}>{isVideo ? "Compare videos" : "Compare stills"}</h2><p className="small">Choose two {isVideo ? "clips" : "images"} from this studio to review them side by side. Your originals stay unchanged.</p></div><div className="row">
+    {comparisonKind && <section className="compare-panel" aria-labelledby="compare-title" data-solid={solidControls || undefined}>
+      <div className="spread"><div><h2 id="compare-title" tabIndex={-1}>{isVideo ? "Compare videos" : "Compare stills"}</h2><p className="small">Choose two {isVideo ? "clips" : "images"} from this studio to review them side by side. Your originals stay unchanged.</p></div><div className="row compare-actions">
+        <button type="button" className="secondary" aria-pressed={solidControls} onClick={toggleComparisonMaterial}>Solid</button>
         {comparisonUrl && <><label className="sr-only" htmlFor="compare-link">Private comparison link</label><input id="compare-link" data-compare-link-field hidden readOnly value={comparisonUrl} onFocus={event => event.currentTarget.select()}/><button type="button" className="secondary" data-action="compare-copy-link">Copy comparison link</button></>}
         <button type="button" className="quiet" data-action="compare-clear" disabled={selected.length === 0}>Clear selection</button>
       </div></div>
@@ -334,7 +353,11 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
                 <span className="small">{facts.join(" · ")}</span>
                 {version && <span className="small compare-clip-version">{version}</span>}
               </div>
-              <div className="row">
+              {isVideo && selected.length === 2 && <div className="compare-transport-actions">
+                <button type="button" className="secondary" onClick={() => matchTime(index)} aria-label={`Match other clip to this time from ${asset.title} (clip ${index === 0 ? "A" : "B"})`}>Match other clip to this time</button>
+                <p className="compare-align-status small" role="status">{alignment?.clip === index ? alignment.message : ""}</p>
+              </div>}
+              <div className="row compare-asset-actions">
                 {isVideo && asset.download && <a
                   className="button secondary"
                   href={asset.download}
@@ -351,14 +374,10 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
                 <button type="button" className="secondary" data-action="open-asset" data-id={asset.id}>Open</button>
                 <button type="button" className="quiet" data-action="compare-toggle" data-id={asset.id} aria-label={`Remove ${asset.title} from comparison`}>Remove</button>
               </div>
-              {isVideo && selected.length === 2 && <div className="row">
-                <button type="button" className="secondary" onClick={() => matchTime(index)} aria-label={`Match other clip to this time from ${version || asset.title}`}>Match other clip to this time</button>
-              </div>}
             </figcaption>
           </figure>;
         })}
       </div>
-      {isVideo && selected.length === 2 && <p className="small" role="status">{alignStatus}</p>}
     </section>}
     {assets.length === 0 && <div className="card"><h2>Nothing here yet.</h2><p>Upload a photo or a clip to start the library. You can generate new stills once uploads work.</p><button type="button" className="button" data-action="tab" data-tab="create">Make the first image</button></div>}
     {assets.length > 0 && visible.length === 0 && <p className="notice">No media matches that search or filter. <button type="button" className="quiet" data-action="clear-library">Clear search and filters</button></p>}
