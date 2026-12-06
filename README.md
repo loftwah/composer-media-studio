@@ -315,6 +315,8 @@ See the [source map](docs/studio-architecture.md) for the Worker, Image Tools, a
 - The private metadata export at `/api/projects/:id/export` includes project records, references, prompts, lineage, costs, publications, subject versions and song plans (which may contain lyrics and scene directions), but not Studio provider keys, session cookies or media bytes. User-authored text and links can still contain sensitive information; share it carefully. It remains available for backward compatibility and is not itself an importable restore.
 - A portable project bundle at `/api/projects/:id/portable-export` plus the owner CLI includes the same records and every live media original with content hashes, and can be restored into a fresh owner-controlled installation. Provider keys, sessions and signed URLs are excluded; restored publications start withdrawn and hidden. See [portable project bundles](docs/portable-project.md) for exact commands, the deterministic archive format, limits and the current verification boundary.
 
+The [private reference catalogue](docs/reference-catalogue.md) imports ordered observation and study CSVs, searches locally or through the standalone owner API, and preserves repeated and unavailable playlist members in immutable snapshots.
+
 See [the reuse note](docs/darkroom-assessment.md) for the bounded Darkroom decision and [the deployment notes](docs/deployment.md).
 
 The [agent connection guide](docs/mcp-integration.md) describes the scoped MCP connection and its current limits.
