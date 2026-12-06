@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod clip;
 mod connection;
 mod discovery;
 mod local_media;
@@ -29,7 +31,15 @@ struct State {
     media_inflight: Arc<AtomicBool>,
     media: Option<Player>,
     media_observed: String,
-    media_name: String,
+    media_source: Option<local_media::LocalMedia>,
+    #[cfg(target_os = "macos")]
+    clip_start: f64,
+    #[cfg(target_os = "macos")]
+    clip_end: Option<f64>,
+    #[cfg(target_os = "macos")]
+    clip_status: String,
+    #[cfg(target_os = "macos")]
+    clip_job: Option<clip::ExportJob>,
     media_status: String,
     media_seq: u64,
     media_receive: Option<Receiver<(u64, Result<local_media::LocalMedia, &'static str>)>>,
@@ -104,6 +114,11 @@ impl State {
         self.media_status = "The selected file could not be opened.".into();
     }
     fn choose_media(&mut self, files: &[PathBuf]) {
+        #[cfg(target_os = "macos")]
+        if self.clip_job.is_some() {
+            self.clip_status = "Wait for the export to finish or cancel it first.".into();
+            return;
+        }
         self.media_seq = self.media_seq.wrapping_add(1);
         self.media_receive = None;
         if files.len() != 1 {
@@ -142,7 +157,12 @@ impl State {
         if let Some(media) = self.media.take() {
             media.pause();
         }
-        self.media_name.clear();
+        self.media_source = None;
+        #[cfg(target_os = "macos")]
+        {
+            self.clip_job = None;
+            self.reset_clip();
+        }
         self.media_status = "Local review closed. The original file is unchanged.".into();
     }
     fn toggle_media(&mut self) {
@@ -160,6 +180,107 @@ impl State {
             media.seek((media.time() + seconds).max(0.0));
         }
     }
+    #[cfg(target_os = "macos")]
+    fn reset_clip(&mut self) {
+        self.clip_start = 0.0;
+        self.clip_end = None;
+        self.clip_status.clear();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn clip_range(&self) -> Option<clip::Range> {
+        let duration = self.media.as_ref()?.duration()?;
+        clip::Range::new(self.clip_start, self.clip_end.unwrap_or(duration), duration)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn mark_clip(&mut self, start: bool) {
+        let Some(media) = &self.media else { return };
+        let Some(duration) = media.duration() else {
+            self.clip_status = "Wait for the video to load before marking a clip.".into();
+            return;
+        };
+        let time = media.time();
+        if !time.is_finite() || !duration.is_finite() || duration <= 0.0 {
+            return;
+        }
+        if start {
+            self.clip_start = time.clamp(0.0, duration);
+        } else {
+            self.clip_end = Some(time.clamp(0.0, duration));
+        }
+        self.clip_status = if self.clip_range().is_some() {
+            String::new()
+        } else {
+            "Put the clip end after its start.".into()
+        };
+    }
+
+    #[cfg(target_os = "macos")]
+    fn save_clip(&mut self) {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
+        use objc2_foundation::NSString;
+
+        if self.clip_job.is_some() {
+            return;
+        }
+        let Some(range) = self.clip_range() else {
+            self.clip_status = "Set a clip start and end inside the video.".into();
+            return;
+        };
+        let Some(source) = &self.media_source else {
+            return;
+        };
+        let Some(main) = MainThreadMarker::new() else {
+            self.clip_status = "The save chooser is unavailable.".into();
+            return;
+        };
+        let Some(waker) = self.waker.clone() else {
+            return;
+        };
+        if let Some(player) = &self.media {
+            player.pause();
+        }
+        let stem = source
+            .path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Clip");
+        let panel = NSSavePanel::savePanel(main);
+        panel.setNameFieldStringValue(&NSString::from_str(&format!("{stem}-clip.mov")));
+        panel.setMessage(Some(&NSString::from_str(
+            "Choose a new filename for the clip.",
+        )));
+        if panel.runModal() != NSModalResponseOK {
+            self.clip_status = "Clip save cancelled.".into();
+            return;
+        }
+        let Some(path) = panel.URL().and_then(|url| url.path()) else {
+            self.clip_status = "Choose a local folder and filename.".into();
+            return;
+        };
+        let mut destination = PathBuf::from(path.to_string());
+        if destination.extension().is_none() {
+            destination.set_extension("mov");
+        }
+        self.clip_job = Some(clip::ExportJob::start(
+            source.path.clone(),
+            destination,
+            range,
+            waker,
+        ));
+        self.clip_status = "Exporting clip…".into();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn cancel_clip(&mut self) {
+        if let Some(job) = &self.clip_job {
+            job.cancel();
+            self.clip_status = "Cancelling clip export…".into();
+        }
+    }
+
     fn check(&mut self) {
         if self.waiting {
             return;
@@ -209,10 +330,10 @@ fn media_position(elapsed: f64, duration: Option<f64>) -> String {
     )
 }
 fn view(s: &State, _: &mut Cx<State>) -> El {
-    let paper = colour("#f4f0e8");
+    let paper = Color::WHITE;
     let ink = colour("#17181b");
     let muted = colour("#4d5057");
-    let line = colour("#cfc7b9");
+    let line = colour("#7a7a7a");
     let accent = colour("#a73800");
     let button = row()
         .key("check")
@@ -236,7 +357,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             Color::WHITE,
         ))
         .on_press(|s: &mut State| s.check());
-    let action = |key: &'static str, title: &'static str, f: fn(&mut State)| {
+    let control = |key: &'static str, title: &'static str, disabled: bool, f: fn(&mut State)| {
         row()
             .key(key)
             .h(44.0)
@@ -247,10 +368,12 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             .role("button")
             .label(title)
             .focusable(true)
+            .disabled(disabled)
             .focus_ring(2.0, 2.0, ink)
-            .child(label(title, 14.0, ink))
+            .child(label(title, 14.0, if disabled { muted } else { ink }))
             .on_press(f)
     };
+    let action = |key, title, f| control(key, title, false, f);
     if s.review_mode {
         let media_view = if let Some(media) = &s.media {
             let state = match media.state() {
@@ -279,7 +402,9 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 .child(label(
                     format!(
                         "{} · {} · {}",
-                        s.media_name,
+                        s.media_source
+                            .as_ref()
+                            .map_or("", |source| source.name.as_str()),
                         state,
                         media_position(media.time(), media.duration())
                     ),
@@ -292,7 +417,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                         .w_full()
                         .flex_wrap()
                         .padding(6.0)
-                        .fill(colour("#fffdf8"))
+                        .fill(paper)
                         .border(1.0, line)
                         .radius(10.0)
                         .gap(8.0)
@@ -322,7 +447,47 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             row()
         };
         #[cfg(target_os = "macos")]
-        let browse = if s.media_receive.is_none() {
+        let clip_editor = if s
+            .media_source
+            .as_ref()
+            .is_some_and(|source| source.kind == local_media::Kind::Video)
+        {
+            let clip_range = s.clip_range();
+            let range_label = clip_range.map_or_else(
+                || "Clip range is not set.".to_owned(),
+                |range| format!("Clip from {:.2} to {:.2} seconds", range.start, range.end),
+            );
+            let clip_feedback = if s.clip_status.is_empty() {
+                range_label
+            } else {
+                format!("{range_label} · {}", s.clip_status)
+            };
+            let clip_controls = if s.clip_job.is_some() {
+                row().child(action("clip-cancel", "Cancel export", State::cancel_clip))
+            } else {
+                row()
+                    .gap(8.0)
+                    .flex_wrap()
+                    .child(action("clip-start", "Mark start", |s| s.mark_clip(true)))
+                    .child(action("clip-end", "Mark end", |s| s.mark_clip(false)))
+                    .child(control(
+                        "clip-save",
+                        "Save clip…",
+                        clip_range.is_none(),
+                        State::save_clip,
+                    ))
+            };
+            col()
+                .gap(8.0)
+                .child(label(clip_feedback, 14.0, ink).role("status"))
+                .child(clip_controls)
+        } else {
+            col()
+        };
+        #[cfg(not(target_os = "macos"))]
+        let clip_editor = col();
+        #[cfg(target_os = "macos")]
+        let browse = if s.media_receive.is_none() && s.clip_job.is_none() {
             row().child(action(
                 "review-browse",
                 "Open local file…",
@@ -368,8 +533,13 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .radius(8.0)
                     .on_drop_files(|s: &mut State, files, _| s.choose_media(files))
                     .child(media_view)
-                    .child(label(&s.media_status, 13.0, muted).role("status"))
-                    .child(cancel),
+                    .child(if s.media_status.is_empty() {
+                        el()
+                    } else {
+                        label(&s.media_status, 13.0, muted).role("status")
+                    })
+                    .child(cancel)
+                    .child(clip_editor),
             )
             .child(
                 row().child(action("review-back", "Back to connection check", |s| {
@@ -387,8 +557,6 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
       .child(row().h(48.0).w_full().px(12.0).center_y().fill(Color::WHITE).border(1.0,line).radius(8.0).child(text_input(&s.address,type_::BODY).key("address").label("Studio address").single_line().grow(1.0).color(ink).placeholder("https://your-studio.example",muted).on_edit(|s: &mut State| &mut s.address)))
       .child(row().gap(8.0).child(button).child(if s.connect_receive.is_some() || s.connection.is_some() { action("disconnect", "Disconnect", State::disconnect) } else { action("connect", "Connect read-only", State::connect) })).child(label("Connect opens your browser. You choose one project; read access includes its records, prompts, assets and exports. No generation, spending or publishing.",14.0,muted)).child(label(&s.result,15.0,ink).role("status"))
       .child(row().child(action("review-open","Review a local file",|s|s.review_mode=true)))
-      .child(el().grow(1.0))
-      .child(label("Early desktop preview. The connection lasts only for this session; media editing and platform packages are not implemented.",14.0,muted))
 }
 fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker);
@@ -462,15 +630,17 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                         old.pause();
                     }
                     let player = match item.kind {
-                        local_media::Kind::Audio => Player::audio(item.path),
-                        local_media::Kind::Video => Player::new(item.path.into()),
+                        local_media::Kind::Audio => Player::audio(item.path.clone()),
+                        local_media::Kind::Video => Player::new(item.path.clone().into()),
                     };
                     if let Some(waker) = s.waker.clone() {
                         player.set_waker(waker);
                     }
-                    s.media_name = item.name;
+                    s.media_source = Some(item);
                     s.media = Some(player);
-                    s.media_status = "File selected. Press Play / pause to begin.".into();
+                    #[cfg(target_os = "macos")]
+                    s.reset_clip();
+                    s.media_status.clear();
                 }
                 Err(message) => s.media_status = message.into(),
             }
@@ -483,6 +653,15 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
             .starts_with("A previous file is still being checked")
     {
         s.media_status = "Previous file check finished. Drop a file again.".into();
+        changed = true;
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(result) = s.clip_job.as_ref().and_then(clip::ExportJob::poll) {
+        s.clip_job = None;
+        s.clip_status = match result {
+            Ok(filename) => format!("Saved {filename}."),
+            Err(message) => message.into(),
+        };
         changed = true;
     }
     if let Some(player) = &s.media {
