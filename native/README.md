@@ -18,6 +18,18 @@ The current UI is hand-built with Rune primitives; adopting the requested rune-k
 The development window can also review one explicitly dropped local MP4, MOV, M4V, MP3, M4A or WAV file (up to 256 MiB at selection), with playback, five-second seeks and close. The player shows elapsed time and, when Rune has loaded it, the source duration; an unknown duration is shown as `–:––`. Files are not uploaded or attached to a Studio project. Decode and audio support depend on the OS; unsupported or unreadable formats report a failure. This uses Rune's pinned native player on macOS/Windows; Linux explicitly reports that playback is not supported. No native package, audible playback, Finder drag/drop, Windows or Linux acceptance is implied by a headless test.
 
 
+### Inspect a local WAV
+
+Open a WAV in **Review a local file**. **Level** gives RMS and peak at the
+playhead. **Waveform** shows the whole source with the played portion marked.
+**Still** shows the source waveform without a moving playhead. The app uses
+Still when macOS Reduce Motion is on. Playback and seek controls work in
+all three views.
+
+Audio analysis runs locally while the player loads. Other audio formats
+retain the standard player. If analysis fails, reopen a readable WAV to
+restore the visuals.
+
 ### Save a local clip on macOS
 
 Open a local MP4, MOV or M4V in **Review a local file**. Move the playhead
