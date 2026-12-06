@@ -1,0 +1,25 @@
+{
+  "schema": "media-studio/video-clip-receipt",
+  "version": 1,
+  "source": {
+    "name": "timing-fixture.mp4",
+    "bytes": 155197,
+    "watchUrl": null,
+    "sha256": "d3da911219603c4ad01a7681d349fa205b3a227480c07e160efa6d92869bf311"
+  },
+  "edit": {
+    "startSeconds": 0.5,
+    "endSeconds": 2.5,
+    "frame": "landscape",
+    "quality": "standard",
+    "fit": "contain",
+    "muteRequested": false
+  },
+  "output": {
+    "width": 640,
+    "height": 360,
+    "mime": "video/mp4",
+    "bytes": 270690,
+    "sha256": "c9e382250e8c50bafe3b839adc0ed89837e0453e0ae234c3966e1f55c1aac6e8"
+  }
+}
