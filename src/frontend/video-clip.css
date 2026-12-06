@@ -1,10 +1,22 @@
 .video-tool-player { display:block; width:min(100%,42rem); max-height:32rem; background:var(--paper-deep); }
 .video-tool-player[data-caption-contrast="contrast"]::cue { color:#fff2a8; background-color:#111111; }
-.clip-trim-points { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); width:min(100%,42rem); gap:.75rem; }
+.clip-trim-points {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+  width:min(100%,42rem);
+  gap:.75rem;
+  padding:.75rem;
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  background:var(--surface);
+}
 .clip-trim-point { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:.5rem; }
 .clip-trim-point label { display:grid; gap:.4rem; font-weight:600; }
 .clip-trim-point input { width:100%; font-variant-numeric:tabular-nums; }
+.clip-trim-point input, .clip-framing-fields select { min-height:44px; font-size:1rem; }
 .clip-trim-point button { min-height:44px; }
+.clip-timing-status { grid-column:1 / -1; color:var(--ink-soft); font-variant-numeric:tabular-nums; }
+.clip-timing-status[data-invalid] { color:var(--danger); font-weight:600; }
 
 .video-tool-check { display:flex; gap:.6rem; align-items:center; }
 
