@@ -457,6 +457,11 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                 || "Clip range is not set.".to_owned(),
                 |range| format!("Clip from {:.2} to {:.2} seconds", range.start, range.end),
             );
+            let clip_feedback = if s.clip_status.is_empty() {
+                range_label
+            } else {
+                format!("{range_label} · {}", s.clip_status)
+            };
             let clip_controls = if s.clip_job.is_some() {
                 row().child(action("clip-cancel", "Cancel export", State::cancel_clip))
             } else {
@@ -474,9 +479,8 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
             };
             col()
                 .gap(8.0)
-                .child(label(range_label, 14.0, ink))
+                .child(label(clip_feedback, 14.0, ink).role("status"))
                 .child(clip_controls)
-                .child(label(&s.clip_status, 13.0, muted).role("status"))
         } else {
             col()
         };
@@ -529,7 +533,11 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
                     .radius(8.0)
                     .on_drop_files(|s: &mut State, files, _| s.choose_media(files))
                     .child(media_view)
-                    .child(label(&s.media_status, 13.0, muted).role("status"))
+                    .child(if s.media_status.is_empty() {
+                        el()
+                    } else {
+                        label(&s.media_status, 13.0, muted).role("status")
+                    })
                     .child(cancel)
                     .child(clip_editor),
             )
@@ -549,8 +557,6 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
       .child(row().h(48.0).w_full().px(12.0).center_y().fill(Color::WHITE).border(1.0,line).radius(8.0).child(text_input(&s.address,type_::BODY).key("address").label("Studio address").single_line().grow(1.0).color(ink).placeholder("https://your-studio.example",muted).on_edit(|s: &mut State| &mut s.address)))
       .child(row().gap(8.0).child(button).child(if s.connect_receive.is_some() || s.connection.is_some() { action("disconnect", "Disconnect", State::disconnect) } else { action("connect", "Connect read-only", State::connect) })).child(label("Connect opens your browser. You choose one project; read access includes its records, prompts, assets and exports. No generation, spending or publishing.",14.0,muted)).child(label(&s.result,15.0,ink).role("status"))
       .child(row().child(action("review-open","Review a local file",|s|s.review_mode=true)))
-      .child(el().grow(1.0))
-      .child(label("Early desktop preview. The connection lasts for this session. Local review opens files already on this device.",14.0,muted))
 }
 fn setup(s: &mut State, waker: Waker) {
     s.waker = Some(waker);
@@ -634,7 +640,7 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                     s.media = Some(player);
                     #[cfg(target_os = "macos")]
                     s.reset_clip();
-                    s.media_status = "File selected. Press Play / pause to begin.".into();
+                    s.media_status.clear();
                 }
                 Err(message) => s.media_status = message.into(),
             }
