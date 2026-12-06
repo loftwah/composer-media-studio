@@ -8,10 +8,11 @@ const bytes = Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7]);
 const etag = '"fixture"';
 
 test("the static film returns exact ranges and preserves full-file fallback", async () => {
+  let assetRange;
   const env = {
     ASSETS: {
       fetch(request) {
-        assert.equal(request.headers.has("range"), false);
+        assetRange = request.headers.get("range");
         return new Response(bytes, { headers: { "content-type": "video/mp4", etag } });
       },
     },
@@ -19,6 +20,7 @@ test("the static film returns exact ranges and preserves full-file fallback", as
   const request = (headers = {}) => worker.fetch(new Request(url, { headers }), env);
   const part = await request({ range: "bytes=2-4", "if-range": etag });
   assert.equal(part.status, 206);
+  assert.equal(assetRange, null);
   assert.equal(part.headers.get("content-range"), "bytes 2-4/8");
   assert.equal(part.headers.get("content-length"), "3");
   assert.equal(part.headers.get("content-type"), "video/mp4");
