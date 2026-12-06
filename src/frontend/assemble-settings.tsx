@@ -1,6 +1,7 @@
 import { LocalRenderer } from "./local-render-ui";
 import { PromoBriefs } from "./promo-briefs";
-import { shotRange } from "../../public/shot-trims.js";
+import { MAX_SHOTS, MAX_SHOT_MS, MAX_TOTAL_MS, hasStoryboardDuration, shotRange } from "../../public/shot-trims.js";
+import { savedVideoClipUrl } from "./video-clip-source";
 import { FootagePlans } from "./footage-plans";
 import { SongPlans } from "./song-plans";
 import { draftMatchesSaved } from "./compose-state";
@@ -530,7 +531,7 @@ export function Assemble({
             <button
               className="button"
               data-action="compose-save"
-              disabled={chosen.length < 2 || total > 60000 || staleBed}
+              disabled={!canEdit || chosen.length < 2 || chosen.length > MAX_SHOTS || total > MAX_TOTAL_MS || staleBed}
             >
               {compose.editingId ? "Save changes" : "Save storyboard"}
             </button>
@@ -555,7 +556,7 @@ export function Assemble({
               On save, Studio creates a separate storyboard.
             </p>
           )}
-          {total > 60000 && (
+          {total > MAX_TOTAL_MS && (
             <p className="small" style={{ margin: 0, color: "var(--bad)" }}>
               Keep the cut under 60 seconds to stay inside the bounded render.
             </p>
@@ -563,6 +564,7 @@ export function Assemble({
         </div>
         <div className="card stack">
           <p className="eyebrow">Saved clips</p>
+          {clips.length > 0 && <p className="small" style={{ margin: 0 }}>Add up to {MAX_SHOTS} clips of {MAX_SHOT_MS / 1000} seconds or less. For longer videos, save a shorter copy and upload it to this project.</p>}
           {clips.length === 0 && (
             <p className="small" style={{ margin: 0 }}>
               No clips yet. Animate a still or upload an MP4 first.
@@ -571,6 +573,8 @@ export function Assemble({
           <ul className="clip-picker">
             {clips.map((a, index) => {
               const used = compose.shotIds.includes(a.id);
+              const eligible = hasStoryboardDuration(a.durationMs);
+              const clipUrl = !eligible ? savedVideoClipUrl(a) : null;
               return (
                 <li key={a.id}>
                   <div className="clip-picker-info">
@@ -584,13 +588,22 @@ export function Assemble({
                       <video src={a.file} controls playsInline preload="none" aria-label={`Preview clip ${index + 1}: ${a.title}`} />
                     </details>
                   </div>
-                  <button
-                    className={used ? "quiet" : "secondary"}
-                    data-action={used ? "compose-remove" : "compose-add"}
-                    data-id={a.id}
-                  >
-                    {used ? "Added" : "Add shot"}
-                  </button>
+                  {used || eligible ? (
+                    <button
+                      type="button"
+                      className={used ? "quiet" : "secondary"}
+                      data-action={used ? "compose-remove" : "compose-add"}
+                      data-id={a.id}
+                      disabled={!canEdit || (!used && chosen.length >= MAX_SHOTS)}
+                    >
+                      {used ? "Added" : "Add shot"}
+                    </button>
+                  ) : clipUrl ? (
+                    <a className="button secondary" href={clipUrl} target="_blank" rel="noopener"
+                      aria-label={`Trim a copy of ${a.title} (opens in a new tab)`}>Trim a copy</a>
+                  ) : (
+                    <span className="small">{a.durationMs ? "Too long for a storyboard" : "Duration unavailable"}</span>
+                  )}
                 </li>
               );
             })}

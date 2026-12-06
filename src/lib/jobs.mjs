@@ -1,3 +1,4 @@
+import { MAX_SHOTS, MAX_SHOT_MS, MAX_TOTAL_MS, hasStoryboardDuration } from "../../public/shot-trims.js";
 import { publishCandidate } from "./publication-policy.mjs";
 // MIT. One durable job authority for images and video.
 //
@@ -1171,10 +1172,7 @@ export async function pendingGenerations(env, limit = 8) {
   return results;
 }
 
-export const MAX_SHOTS = 6;
-// H3's documented 15-second output can run roughly 0.7 seconds longer.
-export const MAX_SHOT_MS = 16_000;
-export const MAX_TOTAL_MS = 60_000;
+export { MAX_SHOTS, MAX_SHOT_MS, MAX_TOTAL_MS };
 
 /** Validate an editable composition against the project's own saved clips. */
 export async function buildCompositionSpec(env, project, input) {
@@ -1196,7 +1194,7 @@ export async function buildCompositionSpec(env, project, input) {
     if (!asset || asset.kind !== "video")
       throw new HttpError(400, "Every shot must be a saved clip in this project", "invalid_shots");
     const durationMs = Number(asset.duration_ms);
-    if (!Number.isFinite(durationMs) || durationMs <= 0 || durationMs > MAX_SHOT_MS)
+    if (!hasStoryboardDuration(durationMs))
       throw new HttpError(
         400,
         `${asset.title || "That clip"} is not a bounded clip the studio can assemble`,
