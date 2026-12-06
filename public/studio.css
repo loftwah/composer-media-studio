@@ -9,13 +9,13 @@
 
 :root {
   color-scheme: light;
-  --paper: #f4f0e8;
-  --paper-deep: #e7e0d4;
-  --surface: #fffdf8;
+  --paper: #fff;
+  --paper-deep: #f2f2f2;
+  --surface: #fff;
   --ink: #17181b;
   --ink-soft: #3f4249;
   --muted: #5c616a;
-  --line: #cfc7b9;
+  --line: #d0d0d0;
   /* Shared authoring surfaces use --border; keep it tied to the theme line. */
   --border: var(--line);
   --accent: #b23d00;
@@ -596,8 +596,6 @@ dialog h2 { margin: 0; }
 }
 
 :root[data-theme="light"]:has(.public-gallery--home) {
-  --paper: #fff;
-  --surface: #fff;
   --line: #caced6;
 }
 

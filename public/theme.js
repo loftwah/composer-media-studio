@@ -19,7 +19,7 @@ function sync() {
     const dark = root.dataset.theme === "dark";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta)
-        meta.setAttribute("content", dark ? "#17181b" : "#f4f0e8");
+        meta.setAttribute("content", dark ? "#17181b" : "#ffffff");
     for (const button of document.querySelectorAll(".theme-toggle")) {
         button.hidden = false;
         button.textContent = dark ? "Light" : "Dark";
