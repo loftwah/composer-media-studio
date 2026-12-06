@@ -1,3 +1,10 @@
+:root[data-theme="light"]:has(#video-clip) {
+  --paper:#f4f4f4;
+  --paper-deep:#e4e4e4;
+  --surface:#fff;
+  --line:#ccc;
+}
+
 .video-tool-player { display:block; width:min(100%,42rem); max-height:32rem; background:var(--paper-deep); }
 .video-tool-player[data-caption-contrast="contrast"]::cue { color:#fff2a8; background-color:#111111; }
 .clip-trim-points {
