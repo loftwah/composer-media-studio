@@ -3,7 +3,7 @@ import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, C
 import type { CompositionV1, MediaAssetV1 } from './contracts';
 import type { CaptionSnapshot } from './local-captions.ts';
 import { createCaptionPainter, type CaptionStyle } from './caption-paint.ts';
-import { shotRange } from '../../public/shot-trims.js';
+import { MAX_SHOTS, MAX_TOTAL_MS, hasStoryboardDuration, shotRange } from '../../public/shot-trims.js';
 import { defaultFraming, framingNote, resolveFrame, type Framing } from './local-framing.ts';
 
 const MAX_INPUT = 128 * 1024 * 1024;
@@ -32,14 +32,14 @@ async function readAsset(asset: MediaAssetV1, signal: AbortSignal): Promise<Blob
 }
 export function validateLocalInputs(composition: CompositionV1, assets: MediaAssetV1[]) {
   const shots = composition.shots.map(shot => assets.find(asset => asset.id === shot.assetId && asset.kind === 'video'));
-  if (shots.length < 2 || shots.length > 6 || shots.some(shot => !shot || !shot.durationMs || shot.durationMs <= 0 || shot.durationMs > 16000)) throw new Error('Choose two to six available video clips, each no longer than 16 seconds.');
+  if (shots.length < 2 || shots.length > MAX_SHOTS || shots.some(shot => !hasStoryboardDuration(shot?.durationMs))) throw new Error('Choose two to six available video clips, each no longer than 16 seconds.');
   const clips = shots as MediaAssetV1[];
   const ranges = composition.shots.map((shot, index) => shotRange(shot, clips[index]));
   if (ranges.some(range => !range)) throw new Error('A saved shot has an invalid trim range. Open the storyboard and review it.');
   const selected = ranges as { start: number; end: number; durationMs: number }[];
   const totalMs = selected.reduce((sum, range) => sum + range.durationMs, 0);
   if (composition.totalMs !== undefined && composition.totalMs !== totalMs) throw new Error('The saved storyboard duration does not match its shots. Open it and save again.');
-  if (totalMs > 60000 || totalMs <= 0) throw new Error('Keep the storyboard within 60 seconds.');
+  if (totalMs > MAX_TOTAL_MS || totalMs <= 0) throw new Error('Keep the storyboard within 60 seconds.');
   const sound = composition.audioAssetId ? assets.find(asset => asset.id === composition.audioAssetId && asset.kind === 'audio') : undefined;
   if (composition.audioAssetId && !sound) throw new Error('The mixed soundtrack is no longer available.');
   if ((composition.audioTracks?.length ?? 0) > 0 && !sound) throw new Error('Open this storyboard and use Mix soundtrack first, then save it.');

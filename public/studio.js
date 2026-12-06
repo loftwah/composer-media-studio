@@ -2,7 +2,7 @@ import { mergeHistoryRead } from "./restyle-history-refresh.js";
 import { mergeRestyleResponse } from "./restyle-history.js";
 import { encodeWav } from "./wav.js";
 import { isLocalRenderProvenance, publicCaption, shareImportProvenance } from "./asset-caption.js";
-import { shotRange } from "./shot-trims.js";
+import { MAX_SHOTS, MAX_SHOT_MS, MAX_TOTAL_MS, hasStoryboardDuration, shotRange } from "./shot-trims.js";
 import { recipeModelCompatible, recipeModelSettings } from "./recipe-selection.js";
 import { prepareVoiceDraft, restoreCreateDraft, switchCreateProject, createEventBelongsToProject, hasCreateDraftChanges, shouldWarnCreateDrafts } from "./voice-handoff.js";
 import { derivativeSize } from "./derivative-size.js";
@@ -1345,7 +1345,8 @@ function composeView() {
   const chosen = compose.shotIds.map((shotId) => clips.find((asset) => asset.id === shotId)).filter(Boolean);
   const totalMs = draftDuration();
   const compositions = project.compositions ?? [];
-  const overLimit = totalMs > 60000;
+  const overLimit = totalMs > MAX_TOTAL_MS;
+  const canEdit = state.session?.actions.includes("edit");
   return `
     <div class="spread"><h2 style="margin:0">Storyboard and assembly</h2><span class="small">${chosen.length} shot${chosen.length === 1 ? "" : "s"} · ${(totalMs / 1000).toFixed(1)}s assembled</span></div>
     <p class="small">Order saved clips, add one audio bed, then render a bounded export. The composition stays editable; rendering again creates a new result and keeps the earlier one.</p>
@@ -1402,7 +1403,7 @@ function composeView() {
         </div>
         ${audio.length === 0 ? `<p class="small" style="margin:0">Upload or generate sound in Create to add music, narration or an effect.</p>` : ""}
         <div class="row">
-          <button class="button" data-action="compose-save" ${chosen.length < 2 || overLimit || staleMixedBed() ? "disabled" : ""}>${compose.editingId ? "Save changes" : "Save storyboard"}</button>
+          <button class="button" data-action="compose-save" ${!canEdit || chosen.length < 2 || chosen.length > MAX_SHOTS || overLimit || staleMixedBed() ? "disabled" : ""}>${compose.editingId ? "Save changes" : "Save storyboard"}</button>
           ${compose.editingId && state.session?.actions.includes("edit") ? `<button class="button secondary" data-action="compose-copy-draft">Copy to a new draft</button>` : ""}
           ${compose.editingId ? `<button class="quiet" data-action="compose-new">Start a new storyboard</button>` : ""}
         </div>
@@ -1410,12 +1411,14 @@ function composeView() {
       </div>
       <div class="card stack">
         <p class="eyebrow">Saved clips</p>
+        ${clips.length > 0 ? `<p class="small" style="margin:0">Add up to ${MAX_SHOTS} clips of ${MAX_SHOT_MS / 1000} seconds or less. For longer videos, save a shorter copy and upload it to this project.</p>` : ""}
         ${clips.length === 0 ? `<p class="small" style="margin:0">No clips yet. Animate a still or upload an MP4 first.</p>` : ""}
         <ul class="clip-picker">
           ${clips.map((asset, index) => {
             const used = compose.shotIds.includes(asset.id);
+            const eligible = hasStoryboardDuration(asset.durationMs);
             return `<li><div class="clip-picker-info"><span>Clip ${index + 1} · ${esc(asset.title)} <span class="small">${((asset.durationMs || 0) / 1000).toFixed(1)}s</span></span><details class="clip-picker-preview" name="clip-picker-preview"><summary>Preview clip ${index + 1}</summary><video src="${esc(asset.file)}" controls playsinline preload="none" aria-label="Preview clip ${index + 1}: ${esc(asset.title)}"></video></details></div>
-              <button class="${used ? "quiet" : "secondary"}" data-action="${used ? "compose-remove" : "compose-add"}" data-id="${esc(asset.id)}">${used ? "Added" : "Add shot"}</button></li>`;
+              ${used || eligible ? `<button type="button" class="${used ? "quiet" : "secondary"}" data-action="${used ? "compose-remove" : "compose-add"}" data-id="${esc(asset.id)}"${!canEdit || (!used && chosen.length >= MAX_SHOTS) ? " disabled" : ""}>${used ? "Added" : "Add shot"}</button>` : `<span class="small">${asset.durationMs ? "Too long for a storyboard" : "Duration unavailable"}</span>`}</li>`;
           }).join("")}
         </ul>
       </div>
@@ -2494,11 +2497,14 @@ async function handleAction(action, element, keyboard = false) {
       notify("Mixed bed removed from this draft. Its saved audio and source tracks are unchanged.");
       render();
       return;
-    case "compose-add":
-      if (state.compose.shotIds.includes(id)) return;
+    case "compose-add": {
+      const asset = state.project?.assets.find((item) => item.id === id && item.kind === "video" && item.source !== "assembled");
+      if (!state.session?.actions.includes("edit") || !hasStoryboardDuration(asset?.durationMs)) return;
+      if (state.compose.shotIds.includes(id) || state.compose.shotIds.length >= MAX_SHOTS) return;
       state.compose.shotIds = [...state.compose.shotIds, id];
       render();
       return;
+    }
     case "compose-trim": {
       const projectId = state.projectId;
       const draft = state.compose;
