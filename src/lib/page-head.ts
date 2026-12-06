@@ -75,7 +75,7 @@ export function head({
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <meta name="description" content="${escapeHtml(description)}">
-<meta name="theme-color" content="#f4f0e8">
+<meta name="theme-color" content="#ffffff">
 ${isPrivate ? '<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">' : ""}
 <link rel="icon" href="/brand/composer-icon-tile.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/brand/composer-icon-tile.svg">
