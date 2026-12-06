@@ -314,8 +314,17 @@ function VideoClip() {
     && preparedCaptionFile.draft === captionDraft
     && preparedCaptionFile.offsetMs === captionOffsetMs
     ? preparedCaptionFile : null;
-  const validTrim = Number.isFinite(start) && Number.isFinite(end)
-    && start >= 0 && end <= duration && end > start && end - start <= MAX_CLIP_SECONDS;
+  let timingProblem = "";
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    timingProblem = "Enter a start and an end time.";
+  } else if (start < 0 || start > duration || end < 0 || end > duration) {
+    timingProblem = "Keep both times within the original video.";
+  } else if (end <= start) {
+    timingProblem = "Set the end after the start.";
+  } else if (end - start > MAX_CLIP_SECONDS) {
+    timingProblem = `Keep the clip to ${MAX_CLIP_SECONDS} seconds or less.`;
+  }
+  const validTrim = timingProblem === "";
   // The review list, preflight count and serialized VTT all read this one
   // projection, so a cue row can never disagree with the exported timing.
   const trimmedCaptionCues = captionDraft && validTrim && captionOffsetMs !== null
@@ -1493,7 +1502,7 @@ function VideoClip() {
         onEnded={event => endSourceVideo(event.currentTarget)} onError={event => failSourceVideo(event.currentTarget)}>
         {sourceCaptionUrl && <track ref={sourceCaptions} kind="captions" label="Draft captions · original video" src={sourceCaptionUrl}/>}
       </video>
-      <div className="clip-trim-points" role="group" aria-label="Clip start and end">
+      <div className="clip-trim-points" role="group" aria-label="Clip start and end" aria-describedby="clip-timing-status">
         <div className="clip-trim-point">
           <label>Start (seconds)
             <input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading}
@@ -1510,9 +1519,12 @@ function VideoClip() {
           <button type="button" className="secondary" disabled={busy || importing || receiptLoading}
             onClick={() => setTrimFromPlayhead("end")}>Set end here</button>
         </div>
+        <p id="clip-timing-status" className="clip-timing-status" role="status" data-invalid={validTrim ? undefined : true}>
+          {validTrim ? `Clip length ${(end - start).toFixed(2)} seconds` : timingProblem}
+        </p>
       </div>
       {file && validTrim && <ClipWaveform file={file} startSeconds={start} endSeconds={end} video={sourceVideo} onSeek={seekOriginalVideo}/>}
-      <div className="trim-fields">
+      <div className="trim-fields clip-framing-fields">
       <label>Frame<select value={shape} disabled={busy || importing || receiptLoading} onChange={e => {setShape(e.target.value as Shape);}}><option value="portrait">9:16 · portrait</option><option value="landscape">16:9 · landscape</option><option value="square">1:1 · square</option></select></label><label>Quality<select value={quality} disabled={busy || importing || receiptLoading} onChange={e => {setQuality(e.target.value as Quality);}}><option value="standard">Standard</option><option value="hd">HD · 720p</option></select></label><label>Fit<select value={fit} disabled={busy || importing || receiptLoading} onChange={e => {setFit(e.target.value as Fit);}}><option value="contain">Fit entire picture (bars)</option><option value="cover">Fill frame (crop)</option></select></label>
       {fit === "cover" && <label>Crop position<select value={cropAnchor} disabled={busy || importing || receiptLoading} onChange={e => {setCropAnchor(e.target.value as CropAnchor);}}><option value="center">Center</option><option value="topLeft">Top left</option><option value="bottomRight">Bottom right</option></select></label>}</div>
       <details ref={captionDetails} className="trim-caption-entry">
