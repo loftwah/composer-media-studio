@@ -131,6 +131,7 @@ export function publicGallery({
     : "";
   const controls = `<form class="gallery-controls" action="/gallery#gallery-results" method="get"><label>Search titles and descriptions<input type="search" name="q" value="${escapeHtml(query)}" maxlength="80" placeholder="Search public work"></label>${projectControl}<label>Type<select name="kind">${option("", "All media", !kind)}${option("image", galleryKindLabel("image"), kind === "image")}${option("video", galleryKindLabel("video"), kind === "video")}${option("audio", galleryKindLabel("audio"), kind === "audio")}</select></label>${capabilityControl}<label>Order<select name="order">${option("newest", "Newest first", order !== "oldest")}${option("oldest", "Oldest first", order === "oldest")}</select></label><button type="submit">Apply filters</button>${(hasFilters ? items.length > 0 : order === "oldest") ? '<a href="/gallery">Clear filters</a>' : ""}</form>`;
   const featuredFilms: GalleryCardItem[] = featured.map((film) => ({ ...film, kind: "video", poster_asset_id: film.hasPoster }));
+  const studioLead = home && woodhouseShare;
   const hasPreview = (item: GalleryCardItem): unknown => item.poster_preview_id || item.poster_asset_id || item.thumb_id;
   const heroItem = home
     ? items.find((item) => item.kind === "video" && hasPreview(item)) || items.find((item) => item.kind === "image")
@@ -147,7 +148,14 @@ export function publicGallery({
     : null;
   // The hero is the page's largest paint, so it asks for the first bytes. Cards
   // below it stay lazy: the gallery grid defers offscreen cards in studio.css.
-  const heroArtwork = heroItem && heroSource ? `<a class="gallery-hero-art" href="/p/${heroSlug}"><img src="/p/${heroSlug}/${heroSource.route}" alt=""${galleryDimensions(heroSource.width, heroSource.height)} decoding="async" fetchpriority="high"><span><strong>${escapeHtml(heroItem.title)}</strong><span>${heroItem.kind === "video" ? "Watch film →" : "Open artwork →"}</span></span></a>` : "";
+  const studioShowcase = studioLead ? `<div class="studio-showcase-lead">
+    <a class="gallery-hero-art" href="${composerShowcase}">
+      <img src="/films/artwork-to-motion-poster.webp" width="1280" height="720" alt="" decoding="async" fetchpriority="high">
+      <span><strong>From artwork to motion</strong><span>Watch film →</span></span>
+    </a>
+    ${heroItem ? `<a class="studio-showcase-feature" href="/p/${heroSlug}">${escapeHtml(heroItem.title)} <span aria-hidden="true">→</span></a>` : ""}
+  </div>` : "";
+  const heroArtwork = !studioLead && heroItem && heroSource ? `<a class="gallery-hero-art" href="/p/${heroSlug}"><img src="/p/${heroSlug}/${heroSource.route}" alt=""${galleryDimensions(heroSource.width, heroSource.height)} decoding="async" fetchpriority="high"><span><strong>${escapeHtml(heroItem.title)}</strong><span>${heroItem.kind === "video" ? "Watch film →" : "Open artwork →"}</span></span></a>` : "";
   const cardOptions: GalleryCardsOptions = { query, kind, project, capability, order, page, home };
   const cards = galleryCards(items, cardOptions);
   const featuredCards = home ? galleryCards(featuredFilms, cardOptions) : "";
@@ -177,7 +185,7 @@ export function publicGallery({
     <a href="/tools/audio-trim"><strong>Trim audio</strong><span>Keep the part of the track you need.</span><b aria-hidden="true">↗</b></a>
     </nav>` : ""}
   </div>
-  ${heroArtwork}
+  ${studioShowcase || heroArtwork}
 </section>
 ${home ? `<nav class="gallery-tool-links" aria-label="Media Studio tools">
   ${buildUrl ? `<a href="${escapeHtml(buildUrl)}">Build your own studio <span aria-hidden="true">→</span></a>` : ""}

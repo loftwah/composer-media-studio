@@ -422,6 +422,16 @@ dialog h2 { margin: 0; }
   aspect-ratio: 16 / 10;
   background: #181818;
 }
+.studio-showcase-lead { min-width: 0; }
+.public-gallery--home .studio-showcase-lead .gallery-hero-art img { aspect-ratio: 16 / 9; }
+.studio-showcase-feature {
+  display: inline-flex;
+  gap: .45rem;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .gallery-tool-links {
   display: flex;
   flex-wrap: wrap;

@@ -66,6 +66,17 @@ test('the hero asks for its bytes first while every gallery card stays lazy', ()
   assert.doesNotMatch(publicGallery({ items }), /fetchpriority="high"/);
 });
 
+test("the hosted home leads with the Studio film and retains the listed feature", () => {
+  const items = [{ slug: "prints", kind: "video", title: "Pick the Original", poster_asset_id: "poster" }];
+  const html = publicGallery({ home: true, woodhouseShare: true, items });
+  assert.match(html, /class="gallery-hero-art" href="https:\/\/composer\.loftwah\.com\/media-studio\/films#studio-showcase-films"/);
+  assert.match(html, /src="\/films\/artwork-to-motion-poster\.webp" width="1280" height="720"/);
+  assert.match(html, /class="studio-showcase-feature" href="\/p\/prints">Pick the Original/);
+  assert.match(html, /class="gallery-card" href="\/p\/prints"/);
+  assert.doesNotMatch(publicGallery({ home: true, woodhouseShare: true }), /class="studio-showcase-feature"/);
+  assert.doesNotMatch(publicGallery({ home: true, items }), /artwork-to-motion-poster/);
+});
+
 test("only the signed-out home loads the private Studio link entry", () => {
   assert.match(publicGallery({ home: true }), /<script type="module" src="\/studio-entry\.js"><\/script>/);
   assert.doesNotMatch(publicGallery({}), /studio-entry\.js/);
