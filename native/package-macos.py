@@ -17,6 +17,7 @@ NATIVE = Path(__file__).resolve().parent
 ROOT = NATIVE.parent
 APP_NAME = "Rune Review"
 BINARY_NAME = "media-studio-native"
+APP_ICON = "MediaStudio.icns"
 RUNE_SOURCE = "git+https://github.com/anomalyco/rune?"
 
 
@@ -112,11 +113,13 @@ def package(destination):
         resources.mkdir()
         binary = executable_dir / BINARY_NAME
         shutil.copy2(executable, binary)
+        shutil.copy2(NATIVE / APP_ICON, resources / APP_ICON)
         with (contents / "Info.plist").open("wb") as handle:
             plistlib.dump({
                 "CFBundleDevelopmentRegion": "en",
                 "CFBundleDisplayName": APP_NAME,
                 "CFBundleExecutable": BINARY_NAME,
+                "CFBundleIconFile": APP_ICON,
                 "CFBundleIdentifier": "com.loftwah.studio.rune-audio-review.local",
                 "CFBundleInfoDictionaryVersion": "6.0",
                 "CFBundleName": APP_NAME,

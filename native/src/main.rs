@@ -657,7 +657,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
-            .fill(colour("#f7f7f7"))
+            .fill(paper)
             .px(32.0)
             .py(24.0)
             .gap(12.0)
