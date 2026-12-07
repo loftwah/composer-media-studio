@@ -22,7 +22,10 @@ mise exec rust@1.99.1 -- python3 native/package-macos.py /absolute/path/to/outpu
 
 Extract the ZIP into a new folder and open **Rune Review.app**. The app contains
 its exact Studio and Rune source revisions, Rust version, lockfile checksum and
-dependency notices. The command prints the ZIP and signed executable SHA-256s.
+dependency notices. The Mac icon uses the installation’s
+[existing orange tile](../public/brand/composer-icon-tile.svg). The editable SVG
+is the source for `MediaStudio.icns`, rasterised with a transparent margin at the
+standard Mac icon sizes. The command prints the ZIP and signed executable SHA-256s.
 Running it again in the same folder refuses the existing ZIP. Choose another
 folder to keep a second build.
 
