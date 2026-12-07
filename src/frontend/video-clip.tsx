@@ -15,6 +15,7 @@ import { ClipPoster } from "./clip-poster";
 import { ClipPosterVerifyPanel } from "./clip-poster-verify-panel";
 import { ClipWaveform } from "./clip-waveform";
 import { sha256Hex } from "../lib/util.mjs";
+import { REVIEWED_CAPTION_WATCH_PATH, reviewedCaptionFor } from "../lib/public-captions";
 import { probeMediaTrack } from "./media-probe";
 import { LocalImport } from "./local-import";
 import {
@@ -109,6 +110,7 @@ function VideoClip() {
   const [completedClip, setCompletedClip] = useState<CompletedClip | null>(null);
   const [captionTrack, setCaptionTrack] = useState<ClipCaptionTrack | null>(null);
   const [captionDraft, setCaptionDraft] = useState<CaptionDraft | null>(null);
+  const [publishedCaptions, setPublishedCaptions] = useState<string | null>(null);
   // One-step Undo plus the matching Redo for the exact draft before/after the
   // most recent cue edit. A successful new edit, import, clear, reload or source
   // change discards the branch, so old cues can never be replayed over newer
@@ -631,10 +633,16 @@ function VideoClip() {
       // Metadata alone cannot prove there is a frame. Refuse before resetting
       // the source, settings or any finished MP4 when the decoder finds none.
       if (!await hasVideoFrame(next)) throw new Error("No video frame could be read. Choose another MP4 or WebM.");
+      let reviewedVtt = null;
+      if (fromHandoff === "published" && publicVideo?.page === REVIEWED_CAPTION_WATCH_PATH) {
+        const digest = await next.arrayBuffer().then(bytes => sha256Hex(new Uint8Array(bytes))).catch(() => null);
+        reviewedVtt = reviewedCaptionFor(publicVideo.page.slice("/p/".length), digest);
+      }
       if (revision !== current.current) { URL.revokeObjectURL(url); return; }
       const initialStart = requestedStart !== null && requestedStart < length ? requestedStart : 0;
       setSource(url); setFile(next); setDuration(length); setStart(initialStart); setEnd(Math.min(length, initialStart + MAX_CLIP_SECONDS));
       setLoadedHandoff(fromHandoff);
+      setPublishedCaptions(reviewedVtt);
       captionRequest.current++; receiptRequest.current++;
       setCaptionDraft(null); setCaptionHistory(EMPTY_CUE_HISTORY); setCaptionOffsetRaw("0"); setCaptionText(""); setCaptionMessage(""); setCaptionLoading(false);
       setCueSearchText("");
@@ -1528,7 +1536,11 @@ function VideoClip() {
       <label>Frame<select value={shape} disabled={busy || importing || receiptLoading} onChange={e => {setShape(e.target.value as Shape);}}><option value="portrait">9:16 · portrait</option><option value="landscape">16:9 · landscape</option><option value="square">1:1 · square</option></select></label><label>Quality<select value={quality} disabled={busy || importing || receiptLoading} onChange={e => {setQuality(e.target.value as Quality);}}><option value="standard">Standard</option><option value="hd">HD · 720p</option></select></label><label>Fit<select value={fit} disabled={busy || importing || receiptLoading} onChange={e => {setFit(e.target.value as Fit);}}><option value="contain">Fit entire picture (bars)</option><option value="cover">Fill frame (crop)</option></select></label>
       {fit === "cover" && <label>Crop position<select value={cropAnchor} disabled={busy || importing || receiptLoading} onChange={e => {setCropAnchor(e.target.value as CropAnchor);}}><option value="center">Center</option><option value="topLeft">Top left</option><option value="bottomRight">Bottom right</option></select></label>}</div>
       <details ref={captionDetails} className="trim-caption-entry">
-        <summary>Use your own captions</summary>
+        <summary>{publishedCaptions ? "Captions" : "Use your own captions"}</summary>
+        {publishedCaptions && !captionDraft && <button type="button" className="secondary" disabled={captionActionsBusy} onClick={() => {
+          openCaptionDetails();
+          void chooseCaptions(new File([publishedCaptions], "published-captions.en.vtt", { type: "text/vtt" }));
+        }}>Use published captions</button>}
         <p className="trim-note">Choose a plain SRT or WebVTT file, paste the text below, or add one plain-text cue. Cue times are relative to the original video. Preview them on the original video or the finished clip, or save the draft trim captions without making the MP4. A caption draft JSON also saves the editable cues and timing offset so you can reopen them later.</p>
         <label className="trim-file">Choose captions<input type="file" accept=".srt,.vtt,text/vtt" disabled={busy || checking || importing || receiptLoading || captionFileLoading} onChange={event => {
           const input = event.currentTarget;

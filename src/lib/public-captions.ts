@@ -4,7 +4,8 @@ export const PUBLIC_CAPTION_ROUTE = "/captions.vtt";
 const filmSlug = "PbvQYtyGG-YlF0Dh";
 const filmSha256 = "187134b76dc0687d95e263d7b3bb2b7cf6507affb4204e61c2badaeff567d046";
 /** The one public Watch path whose clip tool may reuse these captions. */
-const filmWatch = `https://media.loftwah.com/p/${filmSlug}`;
+export const REVIEWED_CAPTION_WATCH_PATH = `/p/${filmSlug}`;
+const filmWatch = `https://media.loftwah.com${REVIEWED_CAPTION_WATCH_PATH}`;
 /** Composer #915: guarded, versioned HTML + React downloads for this reviewed film. */
 export const FILM_EMBED_URL = "https://composer.loftwah.com/widgets#take-it-with-you-film";
 
