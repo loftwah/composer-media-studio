@@ -183,13 +183,24 @@ impl State {
                 media.pause()
             } else {
                 media.set_muted(false);
-                media.play()
+                media.play();
+                if let Some(source) = &self.media_source
+                    && source.preview_start > 0.0
+                    && (media.time() - source.preview_start).abs() < f64::EPSILON
+                {
+                    media.seek(0.0);
+                }
             }
         }
     }
     fn seek_media(&mut self, seconds: f64) {
         if let Some(media) = &self.media {
-            media.seek((media.time() + seconds).max(0.0));
+            let floor = if media.is_playing() {
+                0.0
+            } else {
+                self.media_source.as_ref().map_or(0.0, |source| source.preview_start)
+            };
+            media.seek((media.time() + seconds).max(floor));
         }
     }
     #[cfg(target_os = "macos")]
@@ -785,6 +796,9 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
                         local_media::Kind::Audio => Player::audio(item.path.clone()),
                         local_media::Kind::Video => Player::new(item.path.clone().into()),
                     };
+                    if item.preview_start > 0.0 {
+                        player.seek(item.preview_start);
+                    }
                     if let Some(waker) = s.waker.clone() {
                         player.set_waker(waker);
                     }
