@@ -210,3 +210,22 @@ test("listed work search reads a bounded literal phrase and quotes public metada
   const literalMiss = await get(env, "/.well-known/search?scope=works&q=100__");
   assert.match(await literalMiss.text(), /No matching listed work/);
 });
+
+test("portfolio feed only counts listed work and dates eligible public films", async () => {
+  const {env,project}=await setup();
+  const path="/api/portfolio-analytics?from=2026-10-01&to=2026-10-07";
+  for (const options of [{id:"poster"}, {id:"film"}, {id:"no_date"}, {id:"private",listed:0},{id:"hidden",hidden:1},{id:"gone",revoked:1},{id:"deleted",deleted:1}]) {
+    await publishedAsset(env,project,{...options,slug:options.id});
+  }
+  await env.DB.prepare("UPDATE assets SET kind='video', mime='video/mp4' WHERE id!='poster'").run();
+  await env.DB.prepare("UPDATE publications SET poster_asset_id=CASE WHEN asset_id='no_date' THEN NULL ELSE 'poster' END, created_at=?1 WHERE asset_id!='poster'").bind(Date.parse("2026-10-07")).run();
+  const response=await get(env,path);
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.deepEqual(data.gallery,{image:1,video:2,audio:0});
+  assert.deepEqual(data.metrics[0].daily.map(d=>d.value),[0,0,0,0,0,0,1]);
+  assert.doesNotMatch(JSON.stringify(data), /PRIVATE|asset_id|project_id|slug|r2_key/);
+  await env.DB.prepare("UPDATE publications SET listed=0 WHERE asset_id='film'").run();
+  assert.equal((await (await get(env,path)).json()).metrics[0].value,0);
+  for(const suffix of ["&to=2026-10-07","&days=7","&project=private"]) assert.equal((await get(env,path+suffix)).status,400);
+});

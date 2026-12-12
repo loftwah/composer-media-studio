@@ -99,6 +99,7 @@ import { shareRoutesResponse } from "./lib/public-share-routes.ts";
 import { deleteAssetPreviews, readAssetPreview, storeAssetPreview, storeAssetPreviewUpload } from "./lib/asset-previews.ts";
 import { createStudioMcpHandler } from "./mcp/tools.mjs";
 import { assetUsageReport, findDuplicateOriginal, projectStorageReport } from "./lib/storage-doctor.ts";
+import { galleryAnalytics } from "./lib/gallery-analytics.ts";
 import { parseOutcomeWindow, readCreatorOutcomes } from "./lib/creator-outcomes.ts";
 import { readCapabilityManifest, readCapabilityState, refreshCapabilities } from "./lib/capabilities.ts";
 import { authorizeMcp, oauthRoute, pruneMcpRecords, reserveMcpSpend } from "./mcp/oauth.mjs";
@@ -335,6 +336,8 @@ async function handleReviewApi(request, env, path) {
 async function handleApi(request, env, url, ctx, scopedAgent = null) {
   const path = url.pathname.replace(/\/+$/, "");
   const method = request.method;
+
+  if (path === "/api/portfolio-analytics" && method === "GET") return galleryAnalytics(env, url, BUILD.revision);
 
   if (path === "/api/login") return handleLogin(request, env);
 
