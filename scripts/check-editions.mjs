@@ -85,6 +85,32 @@ try {
     await click('save');
     await click('mine');
     await shot('mine');
+    const saved = await p.locator('.counter').innerText();
+    await click('picks');
+    await shot('picks');
+    await click('choose');
+    await click('undo');
+    for (let i = 0; i < 4; i++) await click('choose');
+    await shot('result');
+    await click('share');
+    const four = new URL(await p.locator('#share input').inputValue());
+    assert.equal(new Set(four.searchParams.get('pick').split('.')).size, 4);
+    await p.keyboard.press('Escape');
+    await click('challenge');
+    const friend = await browser.newPage({ viewport: { width, height: 844 } });
+    await friend.goto(await p.locator('#share input').inputValue());
+    for (let i = 0; i < 4; i++)
+      await friend
+        .locator('[data-do=choose]')
+        .nth(i === 2 ? 1 : 0)
+        .click();
+    assert.match(await friend.locator('.game p').innerText(), /matched on 3 of 4/);
+    assert.equal(await friend.locator('.counter').innerText(), '0');
+    await friend.close();
+    await p.keyboard.press('Escape');
+    await click('shuffle');
+    assert.equal(await p.locator('.counter').innerText(), saved);
+    assert.equal(await p.locator('.duo button').count(), 2);
     assert.deepEqual(errors, []);
     console.log(width, 'passed');
     await p.close();

@@ -145,11 +145,61 @@ function toggle(key) {
   if (player.open) player.querySelector('[role=status]').textContent = msg;
   else notify(msg);
 }
+const available = works.filter((w) => w.cover).map((w) => w.key);
+const programs = sets.filter((s) => s.id !== 'shared').flatMap((s) => s.entries);
+function entry(key) {
+  return programs.find((e) => e.key === key) || { key, name: work(key).title };
+}
+const ordered = [0, 5, 10, 3, 2, 11, 7, 4]
+  .map((i) => programs[i]?.key)
+  .filter((k) => available.includes(k));
+let deck = [...new Set([...ordered, ...available])].slice(0, 8),
+  rival = '',
+  answers = [];
+if (initial.get('play') === 'picks' && !initial.has('pick')) {
+  const pairs = (initial.get('pairs') || '').split('.');
+  const vs = new URLSearchParams(initialHash.slice(1)).get('vs');
+  if (deck.length === 8) view = 'picks';
+  if (pairs.length === 8 && new Set(pairs).size === 8 && pairs.every((k) => available.includes(k))) {
+    deck = pairs;
+    if (/^[01]{4}$/.test(vs)) rival = vs;
+  } else if (initial.has('pairs')) notify('Some choices are unavailable. This round is independent.');
+}
+const winners = () => answers.map((a, i) => entry(deck[i * 2 + a]));
+function game() {
+  const n = answers.length;
+  const done = n === 4;
+  const matches = answers.filter((a, i) => String(a) === rival[i]).length;
+  return `<main class="game"><div class="row"><div class="kicker">${done ? 'Your edition' : 'Pair ' + num(n + 1) + ' / 04'}</div><div class="steps">${deck
+    .slice(0, 4)
+    .map((_, i) => '<i class="' + (i < n ? 'picked' : '') + '"></i>')
+    .join('')}</div></div>
+ <h1 tabindex="-1">${done ? 'Your' : 'Pick'} <em>four</em><span class="sr">${done ? ' picks' : ' · Pair ' + (n + 1) + ' of 4'}</span></h1>
+ <p>${done ? (rival ? 'You matched on ' + matches + ' of 4. The dots mark your matches.' : 'Play your edition or challenge a friend to pick from the same pairs.') : rival ? 'Pick one from each pair to see how many you agree on.' : 'Pick one from each pair to make your own edition.'}</p>
+ ${
+   done
+     ? `<div class="grid">${winners()
+         .map((e, i) =>
+           tile({ ...e, name: (rival && String(answers[i]) === rival[i] ? '● ' : '') + e.name }, i),
+         )
+         .join('')}</div>
+ <div class="actions"><button class="primary" data-do="play">${icon('play')}Play four</button><button class="secondary" data-do="share">Share picks</button><button class="secondary" data-do="challenge">Challenge a friend</button></div>`
+     : `<div class="duo">${deck
+         .slice(n * 2, n * 2 + 2)
+         .map(
+           (key, i) =>
+             `<button data-do="choose" data-i="${i}">${cover(work(key), true)}<strong><b>${i ? 'B' : 'A'}</b>${esc(entry(key).name)}</strong></button>`,
+         )
+         .join('')}</div>`
+ }
+ <div class="row"><button class="quiet" data-do="undo" ${!n ? 'disabled' : ''}>${icon('prev')}Undo</button><button class="quiet" data-do="shuffle">New pairs ${icon('next')}</button></div></main>`;
+}
 function header() {
   return `<header><a class="brand" href="/editions" aria-label="Media Studio Editions"><span class="symbol"><i></i><i></i><i></i></span>Media Studio</a>
  <nav aria-label="Browse editions">${[
    ['featured', 'Editions'],
    ['explore', 'Explore'],
+   ...(deck.length === 8 ? [['picks', 'Pick four']] : []),
    ['mine', 'My edit <b class="counter">' + chosen.length + '</b>'],
  ]
    .map(
@@ -221,12 +271,32 @@ function mine() {
 function render() {
   stage.innerHTML =
     header() +
-    (view === 'featured' ? featured() : view === 'explore' ? explore() : mine()) +
+    (view === 'picks'
+      ? game()
+      : view === 'featured'
+        ? featured()
+        : view === 'explore'
+          ? explore()
+          : mine()) +
     '<footer><a href="/gallery">Gallery</a><a href="/studio">Open Studio ' +
     icon('open') +
     '</a></footer>';
 }
 function go(next) {
+  if (next === 'picks' || view === 'picks') {
+    const selected =
+      set.id === 'shared'
+        ? '/editions?pick=' + initial.get('pick') + initialHash
+        : '/editions?show=' + set.id;
+    history.replaceState(
+      null,
+      '',
+      next === 'picks'
+        ? '/editions?play=picks&pairs=' + deck.join('.') + (rival ? '#vs=' + rival : '')
+        : selected,
+    );
+    document.title = (next === 'picks' ? 'Pick four' : set.title) + ' · Media Studio Editions';
+  }
   view = next;
   render();
   window.scrollTo(0, 0);
@@ -302,18 +372,33 @@ player.addEventListener('close', () => {
   player.querySelector('video,audio')?.pause();
   player.replaceChildren();
 });
-function shareOpen() {
-  const entries = view === 'featured' ? set?.entries : own();
+function shareOpen(challenge = false) {
+  const playing = view === 'picks';
+  const invite = playing && (challenge || answers.length < 4);
+
+  const entries = invite
+    ? deck.map(entry)
+    : playing
+      ? winners()
+      : view === 'featured'
+        ? set?.entries
+        : own();
   if (!entries?.length) {
     notify('Choose a work first with the + button.');
     return;
   }
-  const link =
-    view === 'featured' && set.id !== 'shared'
-      ? location.origin + '/editions?show=' + set.id
-      : pathFor(entries, view === 'featured' ? guestTitle : editTitle);
-  share.innerHTML = `<div class="row"><h2>Share ${entries.length} ${entries.length === 1 ? 'work' : 'works'}</h2>${control('close', 'close', 'Close share')}</div>
- <p>Anyone with this link can open the selection in this order. Later changes to your edit stay here.</p>
+  const link = invite
+    ? location.origin +
+      '/editions?play=picks&pairs=' +
+      deck.join('.') +
+      (answers.length === 4 ? '#vs=' + answers.join('') : '')
+    : playing
+      ? pathFor(entries, 'My four')
+      : view === 'featured' && set.id !== 'shared'
+        ? location.origin + '/editions?show=' + set.id
+        : pathFor(entries, view === 'featured' ? guestTitle : editTitle);
+  share.innerHTML = `<div class="row"><h2>${invite ? 'Pick four' : 'Share ' + entries.length + (entries.length === 1 ? ' work' : ' works')}</h2>${control('close', 'close', 'Close share')}</div>
+ <p>${invite ? (answers.length === 4 ? 'This link includes your four choices. Friends see how many matched after they pick.' : 'Anyone with the link can try these pairs. Your picks stay here.') : 'Anyone with this link can open the selection in this order. Later changes to your edit stay here.'}</p>
  <div class="mini">${entries.map((e) => cover(work(e.key))).join('')}</div><input aria-label="Edition link" readonly value="${esc(link)}">
  <div class="actions"><button class="primary" data-do="copy">Copy link</button>${navigator.share ? '<button class="secondary" data-do="send">Share via…</button>' : ''}<a href="${esc(link)}" target="_blank" rel="noopener">Preview ${icon('open')}</a></div><p role="status"></p>`;
   share.showModal();
@@ -358,6 +443,21 @@ document.addEventListener('click', async (e) => {
     }
     return;
   }
+  if (action === 'challenge') return shareOpen(true);
+  if (['choose', 'undo', 'shuffle'].includes(action)) {
+    if (action === 'shuffle') {
+      const pool = available.slice();
+      deck = Array.from({ length: 8 }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      answers = [];
+      rival = '';
+      history.replaceState(null, '', '/editions?play=picks&pairs=' + deck.join('.'));
+    } else if (action === 'undo') answers.pop();
+    else answers.push(Number(i));
+    render();
+    stage.querySelector('.game h1').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    return;
+  }
   if (action === 'share') return shareOpen();
   if (action === 'save') return toggle(key);
   if (action === 'remix') {
@@ -394,7 +494,14 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (action === 'open' || action === 'play') {
-    lineup = view === 'featured' ? set.entries : view === 'explore' ? filtered() : own();
+    lineup =
+      view === 'picks'
+        ? winners()
+        : view === 'featured'
+          ? set.entries
+          : view === 'explore'
+            ? filtered()
+            : own();
     advance = action === 'play';
     return openItem(key ? lineup.findIndex((e) => e.key === key) : 0);
   }
@@ -417,7 +524,7 @@ document.addEventListener('click', async (e) => {
     stage.querySelector('[data-kind=' + k + ']').focus({ preventScroll: true });
     return;
   }
-  if (['featured', 'mine', 'explore'].includes(action)) go(action);
+  if (['featured', 'mine', 'explore', 'picks'].includes(action)) go(action);
 });
 function move(direction) {
   if (share.open) return;
@@ -477,3 +584,6 @@ if (initial.has('add')) {
   history.replaceState(null, '', '/editions');
 }
 render();
+window.addEventListener('hashchange', () => {
+  if (new URL(location.href).searchParams.get('play') === 'picks') location.reload();
+});

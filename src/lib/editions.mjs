@@ -127,7 +127,9 @@ export async function editions(request, env, url, origin) {
   }
   const chosen = selection ? data.sets[0] : (data.sets.find((s) => s.id === edition) ?? data.sets[0]);
   const first = data.works.find((w) => w.key === chosen?.entries[0]?.key);
-  const title = (chosen?.title || 'Editions') + ' · Media Studio Editions';
+  const game =
+    !selection && url.searchParams.get('play') === 'picks' && data.works.filter((w) => w.cover).length >= 8;
+  const title = (game ? 'Pick four' : chosen?.title || 'Editions') + ' · Media Studio Editions';
   const link =
     origin + '/editions' + (selection ? '?pick=' + selection : chosen ? '?show=' + chosen.id : '');
   if (url.pathname === '/editions.json')
@@ -144,9 +146,9 @@ export async function editions(request, env, url, origin) {
   const page = `<!doctype html><html lang="en"><head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <title>${esc(title)}</title><meta name="theme-color" content="#101012">
- <meta property="og:title" content="${esc(title)}"><meta property="og:type" content="website"><meta property="og:url" content="${esc(link)}">
- <meta name="description" content="${esc(chosen?.intro || 'Explore public work from Media Studio.')}">
- <meta property="og:description" content="${esc(chosen?.intro || 'Explore public work from Media Studio.')}">
+ <meta property="og:title" content="${esc(title)}"><meta property="og:type" content="website"><meta property="og:url" content="${esc(game ? origin + '/editions?play=picks' : link)}">
+ <meta name="description" content="${esc(game ? 'Choose from four pairs of public works and compare picks with a friend.' : chosen?.intro || 'Explore public work from Media Studio.')}">
+ <meta property="og:description" content="${esc(game ? 'Choose from four pairs of public works and compare picks with a friend.' : chosen?.intro || 'Explore public work from Media Studio.')}">
  ${first?.cover ? `<meta property="og:image" content="${esc(origin + first.cover)}"><meta property="og:image:alt" content="${esc(first.title)}"><meta name="twitter:card" content="summary_large_image"><link rel="preload" as="image" href="${esc(first.cover)}">` : ''}
  ${selection ? '<meta name="robots" content="noindex">' : ''}
  <link rel="icon" href="/brand/composer-icon-tile.svg"><link rel="preload" as="font" type="font/woff2" href="/brand/space-grotesk.woff2" crossorigin>

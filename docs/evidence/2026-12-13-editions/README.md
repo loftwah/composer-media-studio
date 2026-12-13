@@ -7,3 +7,7 @@ For agents, GET `/editions.json` returns up to 500 recent listed works and featu
 Codex used the local Impeccable 4.9.1 launcher in .agents/skills/impeccable with the gallery target, PRODUCT.md, DESIGN.md, the new work, audit and craft guidance. The existing poster gallery supplied the visual material. The initial desktop crop cut into the portrait and a phone caption split the number. Reframed the cover, protected numbering and increased the phone contrast. Headless Chrome checked 1366, 768, 390 and 320 layouts including saved selections, reorder and sharing. Visibility tests cover hidden, revoked, deleted and unlisted records. scripts/check-editions.mjs exercises the public experience with an isolated second visitor. Physical devices, social preview caches, native share destinations and hook execution remain unverified.
 
 The routine edit clock exceeded its budget during design and interaction testing. Keep the four-width check for repeat verification.
+
+Open /editions?play=picks for Pick four. Choose one work from each pair. Share picks opens the four as an edition. Challenge a friend includes the eight public keys in order and the four choices in a URL fragment. Anyone with that link can read the choices. A missing or repeated key disables comparison. New pairs clears the comparison. No answers are submitted or added to My edit automatically.
+
+Local Chrome checked all four widths and a four-match replay. The deployed check also exercises undo, reshuffling and a second visitor who disagrees on one pair.

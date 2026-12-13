@@ -928,3 +928,132 @@ body:has(dialog[open]) {
     height: 34px;
   }
 }
+.game {
+  margin: clamp(24px, 4vh, 52px) var(--g);
+}
+.game h1 {
+  font-size: clamp(3rem, 6.4vw, 7rem);
+  letter-spacing: -0.065em;
+  line-height: 1.1;
+  margin: 12px 0;
+  outline: none;
+}
+.game h1 em {
+  font-family: Georgia, serif;
+  color: var(--accent);
+  font-weight: 400;
+}
+.game p {
+  color: var(--dim);
+  line-height: 1.4;
+  margin-bottom: 22px;
+}
+.game .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.steps {
+  display: flex;
+  gap: 5px;
+}
+.steps i {
+  background: #464549;
+  width: clamp(18px, 4vw, 68px);
+  height: 4px;
+}
+.steps .picked {
+  background: var(--accent);
+}
+.duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.duo button {
+  position: relative;
+  overflow: hidden;
+  background: #202022;
+  min-width: 0;
+  aspect-ratio: 1.46;
+  max-height: 53vh;
+  border-radius: 14px;
+}
+.duo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+}
+.duo strong {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 64px 5% 5%;
+  background: linear-gradient(transparent, #000e);
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(1rem, 1.7vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.duo b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  width: 2em;
+  height: 2em;
+  color: #101012;
+  background: white;
+}
+.duo button:is(:hover, :focus-visible) b {
+  background: var(--accent);
+}
+.game .row:last-child {
+  margin-top: 12px;
+}
+.game .actions {
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+.game button:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 850px) {
+  nav button {
+    font-size: 0.84rem;
+  }
+  nav {
+    gap: 10px;
+  }
+}
+@media (max-width: 680px) {
+  nav {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .duo {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .duo button {
+    width: 100%;
+    aspect-ratio: auto;
+    height: clamp(160px, 27svh, 295px);
+  }
+  .game .actions button {
+    flex: auto;
+  }
+  .game h1 {
+    margin: 6px 0;
+  }
+  .game p {
+    margin-bottom: 14px;
+  }
+}
