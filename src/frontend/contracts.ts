@@ -2,7 +2,7 @@
 export interface ProjectSummaryV1 {
   id: string;
   name: string;
-  attention?: {kind:"work"|"jobs"|"notes";title:string|number;due:string;stage:string;id:string}[];
+  attention?: {assigned:string;outcome:string;kind:"work"|"jobs"|"notes";title:string|number;due:string;stage:string;id:string}[];
   productions?: { kind: "song" | "footage" | "promo"; id: string; title: string; revision: number; updatedAt: string; scenes: number; picked: number; outputs: number }[];
   creativeDirection: string;
   cover: string | null;
@@ -55,6 +55,7 @@ export interface LibraryProps {
   compareIds: string[];
 }
 export interface ViewerProps {
+  task?:{id:string;title:string};
   projectId: string;
   asset: MediaAssetV1 | null;
   still: MediaAssetV1 | null;

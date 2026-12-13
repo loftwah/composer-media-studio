@@ -636,7 +636,7 @@ function render() {
       const asset = state.project?.assets.find((item) => item.id === state.assetId) ?? null;
       const still = asset?.reuseStillId ? state.project.assets.find((item) => item.id === asset.reuseStillId) ?? null : null;
       creativeHome.renderViewer(app.querySelector("#creative-media"), {
-        projectId: state.projectId, asset, still, launchKitUrl: state.destinations?.launchKitUrl ?? null, reentryUrl: studioReentry(state.session),
+        projectId: state.projectId, task:taskReturn.get(state.projectId), asset, still, launchKitUrl: state.destinations?.launchKitUrl ?? null, reentryUrl: studioReentry(state.session),
       });
       mediaMounted = true;
     } else app.innerHTML = assetView();
@@ -661,9 +661,12 @@ function render() {
       creativeHome.renderWork(app.querySelector("#creative-media"), {
         project: state.project, workId: parseHash().workId,
         canEdit: Boolean(state.session?.actions.includes("edit")),
+        remember:(project,id,title)=>taskReturn.set(project,{id,title}),
+        seed:reviewTask && reviewTask.project===state.projectId && reviewTask.asset===parseHash().workAsset ? reviewTask : undefined,
         active: parseHash().workAsset ? {kind:"asset",id:parseHash().workAsset} : workingOn.get(state.projectId),
         productions: state.projects.find(p=>p.id===state.projectId)?.productions ?? [],
       });
+      reviewTask=undefined;
       mediaMounted = true;
     }
     if (creativeHome && state.tab === "settings" && state.project?.id === state.projectId) {
@@ -1001,6 +1004,12 @@ function explainProjectSection(tab) {
 }
 
 const workingOn = new Map();
+const taskReturn = new Map();
+let reviewTask;
+function taskLink(projectId){
+  const item=taskReturn.get(projectId);
+  return item ? `<p><a href="#/p/${esc(projectId)}/work/${esc(item.id)}">← Return to task · ${esc(item.title)}</a></p>`:"";
+}
 function productionReturn(project) {
   const target = parseHash().production;
   if (target) workingOn.set(project.id, target);
@@ -1013,7 +1022,7 @@ function productionReturn(project) {
 function projectView() {
   const project = state.project;
   if (!project || project.id !== state.projectId) return `<p class="notice">Loading…</p>`;
-  const focused = Boolean(parseHash().production);
+  const focused = Boolean(parseHash().production) || state.tab === "work";
   return `
     ${focused ? `<details><summary>${esc(project.name)} · Studio details and budget</summary>` : ""}
     <div class="spread">
@@ -1034,6 +1043,7 @@ function projectView() {
         .map((tab) => `<button type="button" role="tab" id="project-tab-${tab}" data-action="tab" data-tab="${tab}" aria-selected="${state.tab === tab}" aria-controls="project-panel" tabindex="${state.tab === tab ? 0 : -1}">${tab[0].toUpperCase() + tab.slice(1)}${tab === "history" && project.generations.some(isPending) ? " ·" : ""}</button>`)
         .join("")}
     </nav>
+    ${state.tab!=="work"?taskLink(project.id):""}
     ${productionReturn(project)}
     <section class="project-panel" id="project-panel" role="tabpanel" aria-labelledby="project-tab-${state.tab}" tabindex="0">
       ${explainProjectSection(state.tab)}
@@ -1164,6 +1174,7 @@ function reviewFeedbackItems(room) {
           ? `<span class="review-point">Point ${Math.round(Number(item.region.x) * 100)}% across, ${Math.round(Number(item.region.y) * 100)}% down</span>`
           : ""}
       <p>${esc(item.body)}</p>
+      ${!item.resolvedAt && state.session?.actions.includes("edit") ? `<button type="button" class="secondary" data-action="review-task" data-room="${esc(room.id)}" data-id="${esc(item.id)}">Draft task from note</button>` : ""}
       <button type="button" class="quiet" data-action="review-resolve" data-room="${esc(room.id)}" data-id="${esc(item.id)}" data-resolved="${item.resolvedAt ? "1" : "0"}">${item.resolvedAt ? "Reopen note" : "Mark resolved"}</button>
     </li>`).join("")}</ul>`;
 }
@@ -2248,6 +2259,15 @@ async function handleAction(action, element, keyboard = false) {
       state.reviewLinks.delete(result.room.id);
       render();
       notify("Review link revoked. Media and feedback are no longer served through it.");
+      return;
+    }
+    case "review-task": {
+      const room=state.reviewRooms?.find(r=>r.id===element.dataset.room);
+      const note=room?.feedback?.find(n=>n.id===id);
+      if(!note||note.resolvedAt||!state.project.assets.some(a=>a.id===room.assetId&&a.sha256===room.sha256))return notify("Reopen the saved version before drafting work.","bad");
+      reviewTask={project:state.projectId,asset:room.assetId,title:(`Review ${room.versionLabel}` + (Number.isFinite(note.atMs)?' at '+reviewTimecode(note.atMs):'')).slice(0,120),
+        note:('Reviewer note · '+note.body).slice(0,1200)};
+      location.hash=`#/p/${state.projectId}/work/asset/${room.assetId}`;
       return;
     }
     case "review-resolve": {

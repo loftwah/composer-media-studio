@@ -88,3 +88,59 @@
   max-width: 100%;
   width: min(100%, 19rem);
 }
+.work-response {
+  display: grid;
+  gap: 0.8rem;
+  background: var(--paper-deep);
+  padding: 1rem;
+  min-width: 0;
+}
+.project-work > button,
+.work-response > button {
+  justify-self: start;
+}
+.work-columns > .work-list:only-child {
+  grid-column: 1/-1;
+}
+.project-work .task-detail summary {
+  font-weight: 600;
+}
+.studio-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: center;
+}
+.studio-search input {
+  width: min(100%, 42rem);
+  min-width: 0;
+  padding: 0.9rem 1rem;
+}
+.studio-search a {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.work-queue .work-row {
+  text-decoration: none;
+  align-items: center;
+  color: var(--ink);
+}
+.work-row small {
+  display: block;
+  color: var(--ink-soft);
+  margin-top: 0.22rem;
+}
+.work-row b {
+  color: var(--teal);
+}
+.work-row:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+}
+.work-row .work-reply {
+  background: var(--surface);
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.45rem;
+}
+.creative-home:has(.studio-search) {
+  gap: clamp(1.25rem, 2.3vw, 2.1rem);
+}

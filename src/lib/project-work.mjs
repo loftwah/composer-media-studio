@@ -9,24 +9,100 @@ const tables = {
   page: 'publications',
 };
 const current = `NOT EXISTS (SELECT 1 FROM project_work newer WHERE newer.project_id=w.project_id AND newer.id=w.id AND newer.revision>w.revision)`;
-const fields = 'id, revision, title, note, stage, target, due, source, updated_at AS updatedAt';
+const fields =
+  'id, revision, title, note, stage, target, due, source, assigned, outcome, reply, updated_at AS updatedAt';
 
-export async function projectWork(env, project, workId) {
+async function destination(env, project, target) {
+  if (sections.includes(target)) return { section: target, available: true };
+  const [kind, key] = target.split(':');
+  if (!Object.hasOwn(tables, kind)) return { available: false };
+  const projection =
+    kind === 'asset'
+      ? 'title,kind,sha256'
+      : kind === 'page'
+        ? 'title,listed,asset_id AS assetId'
+        : "json_extract(spec_json,'$.title') AS title,revision";
+  const live =
+    kind === 'asset'
+      ? ' AND deleted_at IS NULL'
+      : kind === 'page'
+        ? ' AND hidden=0 AND revoked_at IS NULL'
+        : '';
+  const record = await env.DB.prepare(
+    `SELECT id,${projection} FROM ${tables[kind]} WHERE id=?1 AND project_id=?2${live}`,
+  )
+    .bind(key, project.id)
+    .first();
+  return { type: kind, available: !!record, ...record };
+}
+
+export async function projectWork(env, project, workId, inbox = false) {
   if (workId) {
     const result = await env.DB.prepare(
       `SELECT ${fields} FROM project_work WHERE project_id=?1 AND id=?2 ORDER BY revision DESC LIMIT 100`,
     )
       .bind(project.id, workId)
       .all();
-    return { history: result.results };
+    const task = result.results[0];
+    if (!task) return { history: [] };
+    return {
+      history: result.results,
+      task,
+      destination: await destination(env, project, task.target),
+      project: { id: project.id, name: project.name },
+      next:
+        task.assigned === 'agent' && task.stage !== 'done'
+          ? {
+              tool: 'studio_report_work',
+              projectId: project.id,
+              workId: task.id,
+              expectedRevision: task.revision,
+            }
+          : null,
+    };
   }
   const result = await env.DB.prepare(
     `SELECT ${fields} FROM project_work w WHERE project_id=?1 AND ${current}
-    ORDER BY stage='done',due='',due,updated_at DESC LIMIT 201`,
+    ${inbox ? "AND assigned='agent' AND stage!='done'" : ''}
+    ORDER BY stage='done',outcome IN ('ready','blocked') DESC,due='',due,updated_at DESC LIMIT 201`,
   )
     .bind(project.id)
     .all();
   return { items: result.results.slice(0, 200), more: result.results.length > 200 };
+}
+
+export async function reportWork(env, project, workId, input) {
+  const { outcome, expectedRevision } = input ?? {};
+  if (
+    !Number.isSafeInteger(expectedRevision) ||
+    expectedRevision < 1 ||
+    !['working', 'ready', 'blocked'].includes(outcome)
+  )
+    throw new HttpError(400, 'Choose a result and provide the revision you opened.');
+  const reply = text(input.reply, 1200, 'Agent report');
+  const row = await env.DB.prepare(
+    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,outcome,reply)
+    SELECT project_id,id,revision+1,title,note,'waiting',target,due,'agent',?4,?5,?6,?7 FROM project_work w
+    WHERE project_id=?1 AND id=?2 AND revision=?3 AND stage!='done' AND assigned='agent' AND ${current}
+    RETURNING ${fields}`,
+  )
+    .bind(
+      project.id,
+      workId,
+      expectedRevision,
+      now(),
+      outcome === 'working' ? 'agent' : 'studio',
+      outcome,
+      reply,
+    )
+    .first();
+  if (!row)
+    throw new HttpError(
+      409,
+      'Read the task again. Only the latest revision assigned to an agent can receive a report.',
+      'revision_conflict',
+    );
+  return { item: row };
 }
 
 export async function saveWork(env, project, input, agent) {
@@ -38,7 +114,7 @@ export async function saveWork(env, project, input, agent) {
     typeof input !== 'object' ||
     Array.isArray(input) ||
     Object.keys(input).some(
-      (k) => !['title', 'note', 'stage', 'target', 'due', 'id', 'expectedRevision'].includes(k),
+      (k) => !['title', 'note', 'stage', 'target', 'due', 'id', 'expectedRevision', 'assigned'].includes(k),
     )
   )
     fail('Provide a project task.');
@@ -81,9 +157,27 @@ export async function saveWork(env, project, input, agent) {
   )
     fail('Provide the work item and revision you opened.');
   const key = input.id ?? id('work');
+  const assigned = input.assigned ?? 'studio';
+  if (!['studio', 'agent'].includes(assigned) || (agent && input.assigned !== undefined))
+    fail('Choose an assignee in Studio.');
+  if (agent && stage === 'done')
+    fail('Return the result with studio_report_work. Only a Studio editor can close a task.');
+  if (agent && input.id) {
+    const previous = await env.DB.prepare(
+      'SELECT source,assigned,outcome FROM project_work WHERE project_id=?1 AND id=?2 AND revision=?3',
+    )
+      .bind(project.id, key, expectedRevision)
+      .first();
+    if (previous?.source !== 'agent' || previous.assigned === 'agent' || previous.outcome)
+      throw new HttpError(
+        409,
+        'Use studio_report_work for delegated work. Only Studio editors can change this request.',
+        'revision_conflict',
+      );
+  }
   const saved = await env.DB.prepare(
-    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at)
-    SELECT ?1,?2,?3+1,?4,?5,?6,?7,?8,?9,?10 WHERE ?3=COALESCE((SELECT MAX(revision) FROM project_work WHERE project_id=?1 AND id=?2),0) RETURNING ${fields}`,
+    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned)
+    SELECT ?1,?2,?3+1,?4,?5,?6,?7,?8,?9,?10,?11 WHERE ?3=COALESCE((SELECT MAX(revision) FROM project_work WHERE project_id=?1 AND id=?2),0) RETURNING ${fields}`,
   )
     .bind(
       project.id,
@@ -96,6 +190,7 @@ export async function saveWork(env, project, input, agent) {
       due,
       agent ? 'agent' : 'studio',
       now(),
+      stage === 'done' ? 'studio' : assigned,
     )
     .first();
   if (!saved)
@@ -111,10 +206,10 @@ export async function attentionIndex(env, projects) {
   if (!projects.length) return new Map();
   const result = await env.DB.prepare(
     `WITH visible AS (SELECT value FROM json_each(?1)), queue AS (
-    SELECT project_id,'work' kind,title,due,stage,id FROM project_work w WHERE project_id IN visible AND stage!='done' AND ${current}
-    UNION ALL SELECT project_id,'notes',count(*),'','','' FROM review_feedback WHERE project_id IN visible AND resolved_at IS NULL GROUP BY project_id
-    UNION ALL SELECT project_id,'jobs',count(*),'','','' FROM generations WHERE project_id IN visible AND status IN ('admitted','submitting','submitted','running','provider_complete','saving','cancel_requested','unknown') GROUP BY project_id
-     ) SELECT * FROM queue ORDER BY due='',due,project_id LIMIT 300`,
+    SELECT project_id,'work' kind,title,due,stage,id,assigned,outcome FROM project_work w WHERE project_id IN visible AND stage!='done' AND ${current}
+    UNION ALL SELECT project_id,'notes',count(*),'','','','studio','' FROM review_feedback WHERE project_id IN visible AND resolved_at IS NULL GROUP BY project_id
+    UNION ALL SELECT project_id,'jobs',count(*),'','','','studio','' FROM generations WHERE project_id IN visible AND status IN ('admitted','submitting','submitted','running','provider_complete','saving','cancel_requested','unknown') GROUP BY project_id
+     ) SELECT * FROM queue ORDER BY outcome IN ('ready','blocked') DESC,due='',due,project_id LIMIT 300`,
   )
     .bind(JSON.stringify(projects.map((p) => p.id)))
     .all();

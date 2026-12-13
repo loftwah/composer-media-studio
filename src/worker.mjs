@@ -45,7 +45,7 @@ import {
 import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/footage-plans.ts";
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
-import { projectWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
+import { projectWork, reportWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
 import { productionIndex } from "./lib/productions.mjs";
 import { alternateSongPlan, songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
 import { createLocalRenderReceipt } from "./lib/local-render-receipts.ts";
@@ -705,6 +705,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
 
     if (rest === "work" && method === "GET") return json(await projectWork(env,project));
     if (rest === "work" && method === "POST") return json(await saveWork(env,project,await body(request,8192),Boolean(scopedAgent)));
+    if(rest==="work/inbox" && method==="GET")return json(await projectWork(env,project,null,true));
+    const report=rest?.match(/^work\/(work_[a-f0-9]{32})\/report$/);
+    if(report && method==='POST'){
+      if(!scopedAgent)throw new HttpError(403,'Use a connected agent to report work.','forbidden');
+      return json(await reportWork(env,project,report[1],await body(request,8192)));
+    }
     const history = rest?.match(/^work\/(work_[a-f0-9]{32})$/);
     if(history && method === "GET")return json(await projectWork(env,project,history[1]));
     if (rest === "reference-catalogues" || rest?.startsWith("reference-catalogues/")) {

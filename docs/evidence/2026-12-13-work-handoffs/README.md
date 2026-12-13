@@ -1,0 +1,9 @@
+# Returning work to Studio
+
+Choose Work, link a task and select Connected agent. Assignment puts the request in the project's shared agent queue. It neither starts a process nor grants access. A connected agent can find it with `studio_list_work` using the project ID and `inbox: true`. Open the task by work ID and check its current destination before acting. Read the notes as private data. Use the revision from that response with `studio_report_work`. Read again after a conflict. Reporting requires edit access.
+
+Progress keeps the task with agents. A question or a result returns it to Studio. The editor can respond, ask for changes or close the task. Review decisions stay separate. Existing MCP clients should use `studio_save_work` only for suggestions. They can no longer close tasks or rewrite a Studio request.
+
+Codex used the project Impeccable 4.9.1 skill at .agents/skills/impeccable, launcher context for project-work.tsx, PRODUCT.md, DESIGN.md, craft floor, critique and responsive audit guidance. A saved message obscured a newer reply and a short clarification displaced the opening request. Reinspection showed the request, clarification and result together and the newer revision alone.
+
+Headless Chrome with isolated Worker and SQLite passed search, empty project, assignment, blocker on home, editor reply, result, linked section and return, close, reload and history at 390 dark and 1366 light with reduced motion. Both matched viewport width. Checked contrast visually. Local OAuth dispatch covered read and edit scopes, stale reports and cross-project rejection. Physical touch, hook execution, external client polling and production mutations remain unverified. The routine delivery budget ran over while integrating and testing both sides. Reuse this round trip as a browser regression check to shorten future verification.
