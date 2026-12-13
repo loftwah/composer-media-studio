@@ -241,6 +241,7 @@ SOFTWARE.`)}</pre><p><a href="https://github.com/tabler/tabler-icons/blob/main/L
     </div>
     <figcaption class="caption">
       <span>${escapeHtml(facts)}</span>
+      ${listed?`<a href="/editions?add=${encodeURIComponent(slug)}">View in Editions</a>`:""}
       <span class="row">
         <button type="button" class="button secondary" data-copy-link data-copy-url="${escapeHtml(url)}" hidden>Copy link</button>
         ${isVideo ? '<button type="button" class="button secondary" data-copy-moment hidden>Copy moment link</button>' : ""}

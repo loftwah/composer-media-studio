@@ -93,6 +93,7 @@ import { publicOrigin, publicDiscoveryResponse } from "./lib/sitemap.ts";
 import { checkPublicImage } from "./lib/public-image-privacy.ts";
 import { securityHeaders, studioResponseHeaders } from "./lib/response-headers.ts";
 import { deletePublicationDerivatives, MAX_DERIVATIVE_BYTES, storeDerivative, storePosterDerivative, storePosterUpload } from "./lib/publication-derivatives.ts";
+import { editions } from "./lib/editions.mjs";
 import { handleGallery, homeShowcase } from "./lib/gallery-showcase.ts";
 import { publicHelpResponse, publicHomeResponse } from "./lib/public-home.ts";
 import { parseRange, rangeHeaders, servePublished } from "./lib/public-media.ts";
@@ -2207,6 +2208,7 @@ async function handlePublic(request, env, url, ctx) {
   if (discovery) return discovery;
   // The pure filter parsing, catalogue/featured reads and public response for
   // /gallery live in gallery-showcase.ts under strict TypeScript.
+  if (path === "/editions" || path === "/editions.json") return editions(request,env,url,publicOrigin(env,request.url));
   if (path === "/gallery") return handleGallery(env, url.searchParams, env.PUBLIC_ORIGIN || url.origin);
   // The signed-out help response assembly lives in public-home.ts under strict
   // TypeScript; the renderer, body and one-hour public cache are unchanged.

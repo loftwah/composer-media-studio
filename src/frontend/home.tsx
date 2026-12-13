@@ -132,11 +132,12 @@ function Home({
           <h1>Your studios</h1>
           <p>{hasWork ? "Check replies, pick up a production or open a studio." : "Open a studio to pick up your images, films and sound."}</p>
         </div>
+        <div className="row"><a className="button secondary" href="/editions">View Editions ↗</a>
         {canEdit && projects.length > 0 && (
           <button type="button" className="button" data-action="new-project">
             New studio
           </button>
-        )}
+        )}</div>
       </header>
       {projects.length>0&&<div className="studio-search">
         <input type="search" aria-label="Search studios, tasks and productions" placeholder="Search studios, tasks and productions" value={term} onChange={e=>search(e.target.value)}/>

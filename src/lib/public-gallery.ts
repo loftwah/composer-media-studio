@@ -103,6 +103,7 @@ function publicStudioHeader({ sourceArtwork = false, active }: { sourceArtwork?:
   return `<header class="site-header">
     <a class="wordmark" href="/" aria-label="Media Studio home">${mark}<span>Media Studio</span></a>
     <nav class="header-nav" aria-label="Main navigation">
+      <a href="/editions">Editions</a>
       <a href="/gallery"${active === "gallery" ? ' aria-current="page"' : ""}>Gallery</a>
       ${sourceArtwork ? `<a href="${composerShare}">Source artwork</a>` : ""}
       <a class="button secondary" href="/studio">Open Studio</a>
