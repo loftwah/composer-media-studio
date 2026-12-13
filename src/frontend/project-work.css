@@ -144,3 +144,73 @@
 .creative-home:has(.studio-search) {
   gap: clamp(1.25rem, 2.3vw, 2.1rem);
 }
+.brief-sheet {
+  display: grid;
+  min-width: 0;
+  gap: 0.8rem;
+  background: var(--surface);
+  padding: clamp(0.95rem, 2vw, 1.55rem);
+}
+.brief-sheet .brief-goal {
+  font-size: clamp(1.06rem, 1.6vw, 1.34rem);
+  line-height: 1.4;
+  max-width: 64ch;
+  text-wrap: pretty;
+}
+.brief-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin: 0.6rem 0;
+}
+.brief-fields dt {
+  font-weight: 700;
+  color: var(--teal);
+}
+.brief-fields dd {
+  margin: 0.3rem 0 0;
+  white-space: pre-wrap;
+  max-width: 68ch;
+}
+.brief-sheet .row:empty {
+  display: none;
+}
+.brief-sheet summary {
+  cursor: pointer;
+  padding: 0.5rem 0;
+}
+.brief-sheet :is(button, textarea, summary):focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 3px;
+}
+.plan-step {
+  display: grid;
+  grid-template-columns: minmax(10rem, 2fr) repeat(3, minmax(8rem, 1fr)) auto;
+  gap: 0.8rem;
+  align-items: end;
+  padding: 1rem;
+  background: var(--paper-deep);
+  min-width: 0;
+}
+.brief-sheet :is(form, details, .row, div) {
+  min-width: 0;
+}
+.brief-sheet details {
+  max-width: 100%;
+}
+@media (max-width: 1050px) {
+  .plan-step {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .plan-step label:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 360px) {
+  .plan-step {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.brief-sheet {
+  scroll-margin-top: 7rem;
+}

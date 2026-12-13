@@ -45,7 +45,8 @@ import {
 import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/footage-plans.ts";
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
-import { projectWork, reportWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
+import { projectBrief,changeBrief } from "./lib/project-brief.mjs";
+import { planWork,projectWork, reportWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
 import { productionIndex } from "./lib/productions.mjs";
 import { alternateSongPlan, songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
 import { createLocalRenderReceipt } from "./lib/local-render-receipts.ts";
@@ -209,7 +210,7 @@ async function currentProject(env, session) {
   // A bridged workspace session without a project claim gets nothing rather than
   // another workspace's work.
   if (session?.mode !== "owner") return null;
-  const newest = await env.DB.prepare("SELECT * FROM projects ORDER BY updated_at DESC LIMIT 1").first();
+  const newest = await env.DB.prepare("SELECT p.*, (SELECT json_extract(brief,'$.goal') FROM project_briefs b WHERE b.project_id=p.id AND action IN ('save','accept') ORDER BY revision DESC LIMIT 1) AS brief_goal FROM projects p ORDER BY updated_at DESC LIMIT 1").first();
   return newest ?? null;
 }
 
@@ -526,12 +527,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     return json({ manifest: await readCapabilityManifest(env), state: await readCapabilityState(env) });
 
   if (path === "/api/state" && method === "GET") {
-    const { results } = await env.DB.prepare("SELECT * FROM projects ORDER BY updated_at DESC").all();
+    const { results } = await env.DB.prepare("SELECT p.*, (SELECT json_extract(brief,'$.goal') FROM project_briefs b WHERE b.project_id=p.id AND action IN ('save','accept') ORDER BY revision DESC LIMIT 1) AS brief_goal FROM projects p ORDER BY updated_at DESC").all();
     const visible = results.filter((project) => projectAccessible(session, project));
     const [index,attention] = await Promise.all([productionIndex(env,visible),attentionIndex(env,visible)]);
     return json({
       projects: await Promise.all(visible.map(async project => ({
-        ...await projectSummary(env, project), productions: index.get(project.id) ?? [], attention:attention.get(project.id) ?? [],
+        ...await projectSummary(env, project), productions: index.get(project.id) ?? [], attention:attention.get(project.id) ?? [],goal:project.brief_goal??"",
       }))),
       showcase: await homeShowcase(env),
       models: publicModels(),
@@ -703,6 +704,9 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     const [, projectId, rest] = projectMatch;
     const project = await loadProject(env, projectId);
 
+    if (rest === "work/plan" && method === "POST") return json(await planWork(env,project,await body(request,24576),Boolean(scopedAgent)));
+    if (rest === "work/brief" && method === "GET") return json(await projectBrief(env,project,true));
+    if (rest === "work/brief" && method === "POST") return json(await changeBrief(env,project,await body(request,24576),Boolean(scopedAgent)));
     if (rest === "work" && method === "GET") return json(await projectWork(env,project));
     if (rest === "work" && method === "POST") return json(await saveWork(env,project,await body(request,8192),Boolean(scopedAgent)));
     if(rest==="work/inbox" && method==="GET")return json(await projectWork(env,project,null,true));
@@ -819,7 +823,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         rendersByComposition.set(row.composition_id, list);
       }
       return json({
-        project: await projectSummary(env, project),
+        project: {...await projectSummary(env, project),direction:await projectBrief(env,project)},
         assets: assetRows.map((asset) =>
           assetView(asset, {
             ...(asset.cut_plan ? { songOutput: { planId: asset.cut_plan, revision: asset.cut_revision, format: asset.cut_format } } : {}),

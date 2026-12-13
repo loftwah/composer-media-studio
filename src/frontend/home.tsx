@@ -56,9 +56,9 @@ function WorkQueue({projects,query}:{projects:ProjectSummaryV1[];query:string}) 
   const today=new Date();
   const localDay=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
   const all=projects.flatMap(project=>(project.attention??[]).map(row=>{
-    const returned=row.outcome==='ready'||row.outcome==='blocked';
+    const returned=row.kind==='brief'||row.outcome==='ready'||row.outcome==='blocked';
     const group=returned?'Replies':row.assigned==='agent'?'With agents':row.kind==='work'?'My tasks':row.kind==='notes'?'Review':'Jobs';
-    const label=row.outcome==='ready'?'Review result':row.outcome==='blocked'?'Answer agent':row.outcome==='working'?'In progress':row.assigned==='agent'?'Assigned':row.kind==='notes'?'Review':row.kind==='jobs'?'Check jobs':row.stage==='waiting'?'Waiting':'Next';
+    const label=row.kind==='brief'?'Decide':row.outcome==='ready'?'Review result':row.outcome==='blocked'?'Answer agent':row.outcome==='working'?'In progress':row.assigned==='agent'?'Assigned':row.kind==='notes'?'Review':row.kind==='jobs'?'Check jobs':row.stage==='waiting'?'Waiting':'Next';
     const title=row.kind==='notes'?count(Number(row.title),'open review note'):row.kind==='jobs'?count(Number(row.title),'job')+' to check':String(row.title);
     return {project,row,group,label,title,returned};
   })).filter(({project,row,group,label,title})=>[project.name,title,row.stage,row.due,group,label].join(" ").toLowerCase().includes(query))
@@ -76,7 +76,7 @@ function WorkQueue({projects,query}:{projects:ProjectSummaryV1[];query:string}) 
     </div>
     {!query && groups.length>2 && <div className="row" role="group" aria-label="Filter work">{groups.map(g=><button type="button" key={g} className={current===g?"secondary":"quiet"} aria-pressed={current===g} onClick={()=>{choose(g);expand(false)}}>{g} · {g==='All'?all.length:all.filter(a=>a.group===g).length}</button>)}</div>}
     {shown.length ? shown.slice(0,expanded||query?undefined:4).map(({project:p,row,label,title,returned})=>
-      <a className="work-row" key={p.id+row.kind+row.id} href={path(p,row.kind==="work"?"work/"+row.id:row.kind==="jobs"?"history":"review")}>
+      <a className="work-row" key={p.id+row.kind+row.id} href={path(p,row.kind==="brief"?"work":row.kind==="work"?"work/"+row.id:row.kind==="jobs"?"history":"review")}>
         <span><strong>{title}</strong><small>{p.name}{row.due?' · '+(row.due===localDay?'Due today':row.due<localDay?'Overdue · '+row.due:'Due '+row.due):''}</small></span>
         <b className={returned?'work-reply':''}>{label} →</b>
       </a>) : <span role="status">{query?'No open tasks, reviews or jobs match.':'You’re caught up. Choose a studio to plan the next step.'}</span>}
@@ -121,7 +121,7 @@ function Home({
 }: HomeProps) {
   const [term,search]=useState('');
   const query=term.trim().toLowerCase();
-  const matching=projects.filter(p=>p.name.toLowerCase().includes(query));
+  const matching=projects.filter(p=>[p.name,p.goal,p.creativeDirection].join(" ").toLowerCase().includes(query));
   const hasWork = projects.some(p => p.productions?.length);
   const recent = !query && !hasWork && projects.find((project) => project.id === resumeProjectId);
   return (
@@ -140,7 +140,7 @@ function Home({
       {projects.length>0&&<div className="studio-search">
         <input type="search" aria-label="Search studios, tasks and productions" placeholder="Search studios, tasks and productions" value={term} onChange={e=>search(e.target.value)}/>
         {query&&<button className="quiet" onClick={()=>search('')}>Clear search</button>}
-        {query&&matching.map(p=><a key={p.id} href={path(p,'work')}>{p.name} · Open work →</a>)}
+        {query&&matching.map(p=><a key={p.id} href={path(p,'work')}>{p.name} · Open work →{p.goal&&<small> · {p.goal}</small>}</a>)}
       </div>}
       <WorkQueue projects={projects} query={query}/>
       <Productions projects={projects} query={query} />

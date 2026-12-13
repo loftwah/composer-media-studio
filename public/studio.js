@@ -661,6 +661,9 @@ function render() {
       creativeHome.renderWork(app.querySelector("#creative-media"), {
         project: state.project, workId: parseHash().workId,
         canEdit: Boolean(state.session?.actions.includes("edit")),
+        onDirection:(id,direction)=>{
+          if(state.project?.id===id && direction.revision>=(state.project.direction?.revision??0))state.project.direction=direction;
+        },
         remember:(project,id,title)=>taskReturn.set(project,{id,title}),
         seed:reviewTask && reviewTask.project===state.projectId && reviewTask.asset===parseHash().workAsset ? reviewTask : undefined,
         active: parseHash().workAsset ? {kind:"asset",id:parseHash().workAsset} : workingOn.get(state.projectId),
@@ -1029,7 +1032,7 @@ function projectView() {
       <div>
         <p class="eyebrow">${esc(project.visibility === "unlisted" ? "Unlisted studio" : "Private studio")}</p>
         <h1 style="margin-bottom:0.2rem">${esc(project.name)}</h1>
-        <p class="small" style="margin:0">${esc(project.creativeDirection || "No creative direction saved yet.")}</p>
+        <p class="small" style="margin:0">${esc(project.creativeDirection || (project.direction?.current ? "" : "No creative direction saved yet."))}</p>
       </div>
       <div class="row">
         <div><a class="button secondary" href="/api/projects/${esc(project.id)}/export" download>Export project</a><p class="small">Includes private lyrics and subject history; not a restore.</p></div>
@@ -1044,6 +1047,9 @@ function projectView() {
         .join("")}
     </nav>
     ${state.tab!=="work"?taskLink(project.id):""}
+    ${state.tab!=="work"&&project.direction?.current ? `<details class="project-direction"><summary>Project brief · ${esc(project.direction.current.brief.goal.slice(0,96))}</summary>
+      ${Object.entries({goal:"Goal",audience:"Audience",deliverables:"Deliverables",criteria:"Success criteria",avoid:"Avoid"}).map(([key,label])=>project.direction.current.brief[key]?`<p style="white-space:pre-wrap;overflow-wrap:anywhere"><strong>${label}</strong> · ${esc(project.direction.current.brief[key])}</p>`:"").join("")}
+      <a href="#/p/${esc(project.id)}/work">Open brief and tasks →</a></details>`:""}
     ${productionReturn(project)}
     <section class="project-panel" id="project-panel" role="tabpanel" aria-labelledby="project-tab-${state.tab}" tabindex="0">
       ${explainProjectSection(state.tab)}

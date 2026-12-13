@@ -1,3 +1,4 @@
+import { projectBrief } from './project-brief.mjs';
 import { HttpError, id, now, text } from './util.mjs';
 
 const sections = ['library', 'create', 'assemble', 'history', 'review', 'publish', 'settings'];
@@ -10,7 +11,7 @@ const tables = {
 };
 const current = `NOT EXISTS (SELECT 1 FROM project_work newer WHERE newer.project_id=w.project_id AND newer.id=w.id AND newer.revision>w.revision)`;
 const fields =
-  'id, revision, title, note, stage, target, due, source, assigned, outcome, reply, updated_at AS updatedAt';
+  'id, revision, title, note, stage, target, due, source, assigned, outcome, reply, brief_revision AS briefRevision, updated_at AS updatedAt';
 
 async function destination(env, project, target) {
   if (sections.includes(target)) return { section: target, available: true };
@@ -45,7 +46,22 @@ export async function projectWork(env, project, workId, inbox = false) {
       .all();
     const task = result.results[0];
     if (!task) return { history: [] };
+    const direction = await projectBrief(env, project);
     return {
+      direction,
+      previousBrief:
+        task.briefRevision && task.briefRevision !== direction.current?.revision
+          ? JSON.parse(
+              (
+                await env.DB.prepare(
+                  "SELECT brief FROM project_briefs WHERE project_id=?1 AND revision=?2 AND action IN ('save','accept')",
+                )
+                  .bind(project.id, task.briefRevision)
+                  .first()
+              )?.brief ?? 'null',
+            )
+          : null,
+      briefChanged: task.briefRevision !== (direction.current?.revision ?? 0),
       history: result.results,
       task,
       destination: await destination(env, project, task.target),
@@ -57,6 +73,7 @@ export async function projectWork(env, project, workId, inbox = false) {
               projectId: project.id,
               workId: task.id,
               expectedRevision: task.revision,
+              expectedBriefRevision: direction.current?.revision ?? 0,
             }
           : null,
     };
@@ -68,7 +85,11 @@ export async function projectWork(env, project, workId, inbox = false) {
   )
     .bind(project.id)
     .all();
-  return { items: result.results.slice(0, 200), more: result.results.length > 200 };
+  return {
+    direction: await projectBrief(env, project),
+    items: result.results.slice(0, 200),
+    more: result.results.length > 200,
+  };
 }
 
 export async function reportWork(env, project, workId, input) {
@@ -81,9 +102,9 @@ export async function reportWork(env, project, workId, input) {
     throw new HttpError(400, 'Choose a result and provide the revision you opened.');
   const reply = text(input.reply, 1200, 'Agent report');
   const row = await env.DB.prepare(
-    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,outcome,reply)
-    SELECT project_id,id,revision+1,title,note,'waiting',target,due,'agent',?4,?5,?6,?7 FROM project_work w
-    WHERE project_id=?1 AND id=?2 AND revision=?3 AND stage!='done' AND assigned='agent' AND ${current}
+    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,outcome,reply,brief_revision)
+    SELECT project_id,id,revision+1,title,note,'waiting',target,due,'agent',?4,?5,?6,?7,?8 FROM project_work w
+    WHERE project_id=?1 AND id=?2 AND revision=?3 AND stage!='done' AND assigned='agent' AND ${current} AND ?8=COALESCE((SELECT MAX(revision) FROM project_briefs WHERE project_id=?1 AND action IN ('save','accept')),0)
     RETURNING ${fields}`,
   )
     .bind(
@@ -94,12 +115,13 @@ export async function reportWork(env, project, workId, input) {
       outcome === 'working' ? 'agent' : 'studio',
       outcome,
       reply,
+      input.expectedBriefRevision ?? 0,
     )
     .first();
   if (!row)
     throw new HttpError(
       409,
-      'Read the task again. Only the latest revision assigned to an agent can receive a report.',
+      'Read the task and brief again. Only a current assignment can receive a report.',
       'revision_conflict',
     );
   return { item: row };
@@ -114,7 +136,18 @@ export async function saveWork(env, project, input, agent) {
     typeof input !== 'object' ||
     Array.isArray(input) ||
     Object.keys(input).some(
-      (k) => !['title', 'note', 'stage', 'target', 'due', 'id', 'expectedRevision', 'assigned'].includes(k),
+      (k) =>
+        ![
+          'title',
+          'note',
+          'stage',
+          'target',
+          'due',
+          'id',
+          'expectedRevision',
+          'assigned',
+          'expectedBriefRevision',
+        ].includes(k),
     )
   )
     fail('Provide a project task.');
@@ -176,8 +209,8 @@ export async function saveWork(env, project, input, agent) {
       );
   }
   const saved = await env.DB.prepare(
-    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned)
-    SELECT ?1,?2,?3+1,?4,?5,?6,?7,?8,?9,?10,?11 WHERE ?3=COALESCE((SELECT MAX(revision) FROM project_work WHERE project_id=?1 AND id=?2),0) RETURNING ${fields}`,
+    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,brief_revision)
+    SELECT ?1,?2,?3+1,?4,?5,?6,?7,?8,?9,?10,?11,COALESCE((SELECT MAX(revision) FROM project_briefs WHERE project_id=?1 AND action IN ('save','accept')),0) WHERE ?3=COALESCE((SELECT MAX(revision) FROM project_work WHERE project_id=?1 AND id=?2),0) AND (?12 IS NULL OR ?12=COALESCE((SELECT MAX(revision) FROM project_briefs WHERE project_id=?1 AND action IN ('save','accept')),0)) RETURNING ${fields}`,
   )
     .bind(
       project.id,
@@ -191,12 +224,13 @@ export async function saveWork(env, project, input, agent) {
       agent ? 'agent' : 'studio',
       now(),
       stage === 'done' ? 'studio' : assigned,
+      input.expectedBriefRevision ?? null,
     )
     .first();
   if (!saved)
     throw new HttpError(
       409,
-      'Someone updated this task. Check its history before saving again.',
+      'This task or its brief changed. Check the latest version before saving again.',
       'revision_conflict',
     );
   return { item: saved };
@@ -207,9 +241,10 @@ export async function attentionIndex(env, projects) {
   const result = await env.DB.prepare(
     `WITH visible AS (SELECT value FROM json_each(?1)), queue AS (
     SELECT project_id,'work' kind,title,due,stage,id,assigned,outcome FROM project_work w WHERE project_id IN visible AND stage!='done' AND ${current}
+    UNION ALL SELECT project_id,'brief','Review proposed brief','','waiting','','studio','proposal' FROM project_briefs b WHERE project_id IN visible AND action='propose' AND revision=(SELECT MAX(revision) FROM project_briefs WHERE project_id=b.project_id)
     UNION ALL SELECT project_id,'notes',count(*),'','','','studio','' FROM review_feedback WHERE project_id IN visible AND resolved_at IS NULL GROUP BY project_id
     UNION ALL SELECT project_id,'jobs',count(*),'','','','studio','' FROM generations WHERE project_id IN visible AND status IN ('admitted','submitting','submitted','running','provider_complete','saving','cancel_requested','unknown') GROUP BY project_id
-     ) SELECT * FROM queue ORDER BY outcome IN ('ready','blocked') DESC,due='',due,project_id LIMIT 300`,
+     ) SELECT * FROM queue ORDER BY outcome IN ('ready','blocked','proposal') DESC,due='',due,project_id LIMIT 300`,
   )
     .bind(JSON.stringify(projects.map((p) => p.id)))
     .all();
@@ -219,4 +254,61 @@ export async function attentionIndex(env, projects) {
     index.get(project_id).push(row);
   }
   return index;
+}
+
+// One atomic insert. The client keeps its batch id when retrying a failed connection.
+export async function planWork(env, project, input, agent) {
+  const { batchId, expectedBriefRevision, tasks } = input ?? {};
+  if (
+    !/^[a-f0-9]{32}$/.test(String(batchId)) ||
+    typeof batchId !== 'string' ||
+    !Number.isSafeInteger(expectedBriefRevision) ||
+    expectedBriefRevision < 1 ||
+    !Array.isArray(tasks) ||
+    tasks.length < 1 ||
+    tasks.length > 16
+  )
+    throw new HttpError(400, 'Plan between 1 and 16 tasks from a saved brief.');
+  const rows = tasks.map((t) => {
+    const { target, due, assigned = 'studio' } = t ?? {};
+    if (
+      !sections.includes(target) ||
+      typeof due !== 'string' ||
+      (due &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(due) ||
+          !Number.isFinite(Date.parse(due)) ||
+          new Date(due).toISOString().slice(0, 10) !== due)) ||
+      !['studio', 'agent'].includes(assigned) ||
+      (agent && assigned !== 'studio')
+    )
+      throw new HttpError(400, 'Check the date, destination and assignee for each task.');
+    return { title: text(t.title, 120, 'Task'), due, target, assigned };
+  });
+  if (new Set(rows.map((r) => r.title.toLowerCase())).size !== rows.length)
+    throw new HttpError(400, 'Give each task a distinct name.');
+  const result = await env.DB.prepare(
+    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,brief_revision,batch_id)
+ SELECT ?1,'work_'||lower(hex(randomblob(16))),1,json_extract(j.value,'$.title'),'','next',json_extract(j.value,'$.target'),json_extract(j.value,'$.due'),?2,?3,json_extract(j.value,'$.assigned'),?4,?6
+ FROM json_each(?5) j
+ WHERE ?4=(SELECT MAX(revision) FROM project_briefs WHERE project_id=?1 AND action IN ('save','accept'))
+ AND NOT EXISTS (SELECT 1 FROM project_work w WHERE w.project_id=?1 AND w.stage!='done' AND ${current} AND lower(w.title) IN (SELECT lower(json_extract(value,'$.title')) FROM json_each(?5)))
+ AND NOT EXISTS (SELECT 1 FROM project_work WHERE project_id=?1 AND batch_id=?6)
+ RETURNING ${fields}`,
+  )
+    .bind(
+      project.id,
+      agent ? 'agent' : 'studio',
+      now(),
+      expectedBriefRevision,
+      JSON.stringify(rows),
+      batchId,
+    )
+    .all();
+  if (!result.results.length)
+    throw new HttpError(
+      409,
+      'Check the latest brief and existing tasks. This plan may already be saved or share an open task title.',
+      'revision_conflict',
+    );
+  return { items: result.results };
 }

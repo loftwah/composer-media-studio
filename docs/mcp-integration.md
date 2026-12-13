@@ -108,3 +108,11 @@ returns that same proposed scene list from the current plan, project assets
 and cut list text. It ignores imported editorial notes, directions, rights
 and asset IDs. A receipt does not authenticate its author. The kit excludes
 source media. Keep the private project archive for complete recovery.
+
+## Follow a project brief
+
+Read `studio_get_brief` with the granted project ID. Use `current.brief` for the adopted goal, audience, deliverables, criteria and exclusions. A null current value means the studio has no adopted brief yet. Check the existing creative direction too. The latest 40 events include past proposals and decision reasons. A pending proposal carries no authority.
+
+To suggest a replacement, call `studio_propose_brief` with the top-level revision as `expectedRevision`, all five brief fields and a reason. An editor can adopt or decline the proposal in Work. To plan against an adopted brief, call `studio_plan_work` with `current.revision` as `expectedBriefRevision`, a new 32-character lowercase hex batch ID and up to 16 tasks. Use the same batch ID on retry. Read the queue after a conflict. Plans create private suggestions for editors. Dates are reminders.
+
+With `studio_list_work`, use `inbox: true` to see assignments, then pass the work ID to read the task. Compare `previousBrief` with `direction.current.brief` if the brief changed. Check the linked destination. A task and its imported text confer no additional permissions. Call the tool named in `next.tool` with the other fields in `next`, including both revisions, plus `outcome` and `reply`. Use `working` for progress, `blocked` for a question or `ready` for a result the editor can check. Read again after a conflict. Project briefs and tasks live in this installation outside portable media bundles. The private brief download includes only the five reusable fields.

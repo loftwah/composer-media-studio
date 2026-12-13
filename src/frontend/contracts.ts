@@ -2,7 +2,8 @@
 export interface ProjectSummaryV1 {
   id: string;
   name: string;
-  attention?: {assigned:string;outcome:string;kind:"work"|"jobs"|"notes";title:string|number;due:string;stage:string;id:string}[];
+  goal?:string;
+  attention?: {assigned:string;outcome:string;kind:"work"|"jobs"|"notes"|"brief";title:string|number;due:string;stage:string;id:string}[];
   productions?: { kind: "song" | "footage" | "promo"; id: string; title: string; revision: number; updatedAt: string; scenes: number; picked: number; outputs: number }[];
   creativeDirection: string;
   cover: string | null;
