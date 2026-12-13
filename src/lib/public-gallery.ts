@@ -1,8 +1,7 @@
 // MIT. The authored public gallery page renderer: the home showcase, the
 // browse catalogue with its project/creation facets, the curated film strip
-// and pagination. Runtime stays byte-identical to the former ui.mjs
-// implementation; this module only makes that render path a checked source
-// file. The Worker owns route validation, listed-only data selection and the
+// and pagination.
+// The Worker owns route validation, listed-only data selection and the
 // response headers; gallery-query.ts and gallery-cards.ts stay the shared
 // contracts, and page-head.ts owns the document chrome every page reuses.
 
@@ -12,6 +11,23 @@ import { composerShare, composerShowcase } from "./composer-share.ts";
 import { galleryPageHref, galleryHasFilters, galleryResultCount, galleryAudioEmpty, galleryActiveFilters, galleryCapabilityLabel, galleryKindLabel, type GalleryQueryState } from "./gallery-query.ts";
 import { galleryCards, galleryDimensions, type GalleryCardItem, type GalleryCardsOptions } from "./gallery-cards.ts";
 import { head, brandMark as mark, type PageHeadOptions } from "./page-head.ts";
+
+// Static geometry is shared across requests. Each stroke describes one
+// strand of the same ribbon, with tighter spacing as it crosses the film.
+const studioRibbon = `<svg class="studio-ribbon" aria-hidden="true" focusable="false" viewBox="0 0 1440 620" preserveAspectRatio="none">
+  <defs><linearGradient id="studio-spectrum" x2="1" y2=".18">
+    <stop stop-color="#ff4395"/><stop offset=".26" stop-color="#9449ff"/>
+    <stop offset=".48" stop-color="#18faff"/><stop offset=".7" stop-color="#6f58ff"/>
+    <stop offset=".87" stop-color="#ff26af"/><stop offset="1" stop-color="#ff9645"/>
+  </linearGradient></defs>
+  <g stroke="url(#studio-spectrum)" fill="none">
+    ${Array.from({ length: 21 }, (_, i) =>
+      `<path stroke-width="${i % 5 ? 1 : 3}" d="M-80 ${475 - i * 9} C330 ${730 - i * 12} 502 ${600 - i * 21} 690 ${190 + i * 5} S1030 ${-110 + i * 32} 1530 ${285 - i * 12}"/>`
+    ).join("")}
+  </g>
+</svg>`;
+
+const toolMark = (paths: string) => `<svg class="studio-tool-mark" aria-hidden="true" focusable="false" viewBox="0 0 52 52" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 
 /** The committed, inspected case-study poster for the signed-out discovery
  *  pages. Its query string is an explicit cache version: crawlers that saw an
@@ -172,6 +188,7 @@ export function publicGallery({
 <body><a class="skip" href="#main">Skip to content</a>${publicStudioHeader({ sourceArtwork: woodhouseShare, active: home ? undefined : "gallery" })}
 <main id="main" class="public-gallery${home ? " public-gallery--home" : " public-gallery--catalogue"}">
 <section class="gallery-intro${home ? " gallery-intro--tools" : heroArtwork ? " gallery-intro--art" : ""}">
+  ${home ? studioRibbon : ""}
   <div class="gallery-intro-copy">
     <h1>${home ? "Make the next cut." : "Media Studio gallery"}</h1>
     <p>${home ? "Edit an image, cut a clip or trim a track in your browser." : "Watch films, see images and listen to audio published from Media Studio."}</p>
@@ -179,12 +196,12 @@ export function publicGallery({
       <a class="button" href="/gallery">Explore the gallery</a>
       <a class="button secondary" href="/studio">Open Studio</a>
     </div>` : ""}
-    ${home ? `<nav class="studio-workbench-links" aria-label="Start editing">
-    <a href="/tools/images"><strong>Edit an image</strong><span>Crop, resize or export a social kit.</span><b aria-hidden="true">↗</b></a>
-    <a href="/tools/video-clip"><strong>Cut a clip</strong><span>Trim footage, add captions or save a frame.</span><b aria-hidden="true">↗</b></a>
-    <a href="/tools/audio-trim"><strong>Trim audio</strong><span>Keep the part of the track you need.</span><b aria-hidden="true">↗</b></a>
-    </nav>` : ""}
   </div>
+  ${home ? `<nav class="studio-workbench-links" aria-label="Start editing">
+    <a href="/tools/images"><strong>Edit an image</strong>${toolMark('<rect x="10" y="10" width="32" height="32" rx="6"/><path d="M10 34l9-10 8 8 6-6 9 9"/><circle cx="31" cy="19" r="3"/>')}<span>Crop, resize or export a social kit.</span><b aria-hidden="true">↗</b></a>
+    <a href="/tools/video-clip"><strong>Cut a clip</strong>${toolMark('<rect x="6" y="10" width="40" height="32" rx="5"/><path d="M6 17h40M6 35h40M16 10v7m10-7v7m10-7v7M16 35v7m10-7v7m10-7v7"/><path fill="currentColor" d="M22 22v8l8-4z"/>')}<span>Trim footage, add captions or save a frame.</span><b aria-hidden="true">↗</b></a>
+    <a href="/tools/audio-trim"><strong>Trim audio</strong>${toolMark('<path d="M6 22v8m6-14v20m7-26v32m7-22v12m7-18v24m7-21v18m6-11v4"/>')}<span>Keep the part of the track you need.</span><b aria-hidden="true">↗</b></a>
+  </nav>` : ""}
   ${studioShowcase || heroArtwork}
 </section>
 ${home ? `<nav class="gallery-tool-links" aria-label="Media Studio tools">
