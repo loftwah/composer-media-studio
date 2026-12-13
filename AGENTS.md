@@ -39,3 +39,7 @@ Apply the [shared ambition guidance](https://github.com/loftwah/app-composer/blo
 For [#14](https://github.com/loftwah/composer-media-studio/issues/14), complete and inspect the authorised song-led film within the current product's supported scope. [#697](https://github.com/loftwah/composer-media-studio/issues/697) owns shot-specific context and real compiled inputs. Retain accepted takes, improve the weak part, reopen the same work and watch and listen to the complete exported result. Correct request construction or a valid MP4 does not establish artistic quality. Human feedback remains separate from model assessment.
 
 Choose focused evidence for the actual changed behaviour and preserve existing publication/spending authority. Keep at most two implementation units; documentation-only changes finish on main with a diff/link/contract check. This guidance does not activate unrelated backlog, add a recurring process or require a new approval/benchmark gate. The local summary remains usable without fetching the shared reference.
+
+## Preparing video assets
+
+Follow [the video production guide](https://github.com/loftwah/app-composer/blob/main/docs/video-production.md#choose-the-tool-for-the-shot). Use local HyperFrames for timed graphics and Baku for Blender shots. Keep the HTML, assets and Blender source with the edit. Bring the rendered media into Studio through its existing import flow. Verify the cue timing, crop and audio in the exported cut.
