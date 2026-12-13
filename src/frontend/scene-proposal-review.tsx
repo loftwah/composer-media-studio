@@ -312,6 +312,12 @@ export function SceneProposalReview({ projectId, plan, images, assets, changed, 
         {lastRequest && directorProposal && <div className="director-message"><strong>You</strong><p>{lastRequest}</p></div>}
         {origin === 'director' && proposalView}
         {askInfo && <p className="director-live" role="status">{askInfo}</p>}
+        {canEdit && !review && !ask.trim() && <button type="button" className="secondary" disabled={asking || busy || changed}
+          onClick={() => {
+            selectScenes(plan.scenes.map(s => s.id));
+            setAsk("Make the whole film readable with the sound off. Establish who or what we follow. Give each scene one visible change and connect its last image to the next opening. Show the consequence in the final shot. Keep the treatment, subjects and lyric timing intact.");
+            setAskInfo("All scenes selected. Edit the request below before sending it.");
+          }}>Plan the whole sequence</button>}
         <form className="director-ask" onSubmit={event => { event.preventDefault(); void askDirector(); }}>
           <label>{directorProposal ? 'Refine this proposal' : 'What should change?'}
             <textarea value={ask} maxLength={1200} disabled={!canEdit || asking || changed} aria-describedby="director-ask-cost"
@@ -341,7 +347,7 @@ export function SceneProposalReview({ projectId, plan, images, assets, changed, 
               }} /> Scene {index + 1}</label>)}</div>
           </fieldset>
           {directorProposal && <p className="small">Apply or discard this proposal before changing the scene selection.</p>}
-          <p className="director-read">Saved timing, directions, reference and take titles, and overlapping caption text are included. {readDigest && <>Revision <code>{readDigest.slice(0, 12)}</code>.</>}</p>
+          <p className="director-read">The treatment, saved timing, directions, reference and take titles, and overlapping caption text are included. {readDigest && <>Revision <code>{readDigest.slice(0, 12)}</code>.</>}</p>
         </details>
       </section>
     </div>

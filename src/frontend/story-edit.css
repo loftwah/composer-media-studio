@@ -1,0 +1,65 @@
+.story-edit {
+  min-width: 0;
+  margin-block: 0.8rem;
+}
+.story-edit summary {
+  cursor: pointer;
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding-block: 0.6rem;
+}
+.story-body,
+.story-grid,
+.story-grid li,
+.story-body label,
+.story-pair {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.story-body {
+  padding-block: 1rem;
+}
+.story-body p {
+  margin: 0;
+  max-width: 74ch;
+}
+.story-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  list-style: none;
+  padding: 0;
+  gap: 1.4rem;
+}
+.story-grid li {
+  align-content: start;
+  overflow-wrap: anywhere;
+}
+.story-grid :is(canvas, img) {
+  width: 100%;
+  aspect-ratio: 32/9;
+  object-fit: contain;
+  background: #121118;
+}
+.story-pair small {
+  color: var(--ink-soft);
+}
+.story-body textarea {
+  resize: vertical;
+  width: 100%;
+}
+.story-grid .row {
+  gap: 0.45rem;
+}
+.story-grid button {
+  font-size: 0.88rem;
+}
+.story-body > button {
+  justify-self: start;
+}
+.film-idea {
+  max-width: 68ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  line-height: 1.5;
+}

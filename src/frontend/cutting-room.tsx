@@ -20,7 +20,7 @@ import './cutting-room.css';
 const clock = (ms: number) => (ms / 1000).toFixed(3) + 's';
 type Props = {
   delivery: Delivery;
-  jump: { planId:string; revision:number; ms:number } | null;
+  jump: { planId:string; revision:number; ms:number; watch?:boolean } | null;
   generations: GenerationV1[];
   plan: CutPlan;
   song: MediaAssetV1;
@@ -110,9 +110,13 @@ function Stage({
 
   const playhead = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!jump || jump.planId !== plan.id || jump.revision !== plan.revision || dirty) return;
+    if (!jump || jump.planId !== plan.id || jump.revision !== plan.revision || (dirty && !jump.watch)) return;
     pause();
     seek(startMs + jump.ms);
+    if (jump.watch) {
+      setLoop(false);
+      void audio.current?.play().catch(()=>setMessage('Press Play cut to watch this transition.'));
+    }
     playhead.current?.focus();
     playhead.current?.scrollIntoView({block: 'center'});
   }, [jump]);

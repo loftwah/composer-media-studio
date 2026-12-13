@@ -246,6 +246,31 @@ export async function importSongPlan(env: SongPlanEnv, project: SongPlanProject,
   if(!saved) throw new HttpError(409,'The selected song changed. Review the import again.','song_changed');
   return songPlanView(saved);
 }
+// Save an alternate edit without touching the source, its review rooms or outputs.
+export async function alternateSongPlan(env: SongPlanEnv, project: SongPlanProject, sourceId: string, input: UpdateSongPlanInput): Promise<SongPlanRevisionView> {
+  const source = await env.DB.prepare('SELECT * FROM song_plans WHERE project_id=?1 AND id=?2').bind(project.id, sourceId).first<SongPlanRow>();
+  if (!source) throw new HttpError(404, 'Song plan not found', 'not_found');
+  if (!input || input.expectedRevision !== source.revision) throw new HttpError(409, 'The source changed. Reload before making another cut.', 'revision_conflict');
+  const song = await asset(env, project, source.song_asset_id, 'audio');
+  const previous = safeJson(source.spec_json, {}) as SongPlanSpec;
+  const spec = await validateSpec(env, project, song, input, previous.scenes);
+  if (!previous.rightsConfirmed || song.sha256 !== source.song_sha256 || spec.startMs < previous.startMs || spec.endMs > previous.endMs)
+    fail('Keep the alternate within the original song segment');
+  if (previous.captions) {
+    const cues = previous.captions.cues.filter(c => c.startMs < spec.endMs && c.endMs > spec.startMs);
+    if (cues.some(c => c.startMs < spec.startMs || c.endMs > spec.endMs)) fail('The edit cuts through a caption. Move the boundary between lines.');
+    if (cues.length) spec.captions = validateCaptions({ ...previous.captions, cues }, spec.startMs, spec.endMs);
+  }
+  spec.scenes = spec.scenes.map(scene => ({ ...scene, id: id('scn') }));
+  const result = await env.DB.prepare(`INSERT INTO song_plans(id,project_id,song_asset_id,song_sha256,spec_json,revision,created_at,updated_at)
+    SELECT ?1,s.project_id,s.song_asset_id,s.song_sha256,?2,1,?3,?3 FROM song_plans s
+    JOIN assets a ON a.id=s.song_asset_id AND a.project_id=s.project_id AND a.sha256=s.song_sha256 AND a.deleted_at IS NULL
+    WHERE s.id=?4 AND s.project_id=?5 AND s.revision=?6 RETURNING *`)
+    .bind(id('plan'),JSON.stringify(spec),now(),sourceId,project.id,source.revision).first<SongPlanRow>();
+  if (!result) throw new HttpError(409,'Source changed. No new cut was saved.','revision_conflict');
+  return songPlanView(result);
+}
+
 export async function listSongPlans(env: SongPlanEnv, project: SongPlanProject): Promise<SongPlanRevisionView[]> {
   const rows = await env.DB.prepare('SELECT * FROM song_plans WHERE project_id=?1 ORDER BY updated_at DESC').bind(project.id).all<SongPlanRow>();
   return Promise.all(rows.results.map(songPlanView));

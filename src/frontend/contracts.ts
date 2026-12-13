@@ -22,6 +22,7 @@ export interface HomeProps {
 
 /** Read-only media contract returned by GET /api/projects/:id. */
 export interface MediaAssetV1 {
+  songOutput?: { planId: string; revision: number; format: string };
   id: string;
   kind: "image" | "video" | "audio";
   title: string;

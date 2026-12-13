@@ -46,7 +46,7 @@ import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/fo
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
 import { productionIndex } from "./lib/productions.mjs";
-import { songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
+import { alternateSongPlan, songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
 import { createLocalRenderReceipt } from "./lib/local-render-receipts.ts";
 import { createFootageExportReceipt } from "./lib/footage-export-receipts.ts";
 import {
@@ -1019,6 +1019,9 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     const footagePlanEdit = rest && rest.match(/^footage-plans\/([a-z0-9_]+)$/);
     if (footagePlanEdit && method === "PATCH") return json({ plan: await updateFootagePlan(env, project, footagePlanEdit[1], await body(request)) });
 
+    const alternate = rest && rest.match(/^song-plans\/(plan_[a-f0-9]{32})\/alternate$/);
+    if (alternate && method === "POST")
+      return json({ plan: await alternateSongPlan(env, project, alternate[1], await body(request)) }, 201);
     if (rest === "song-plans/import" && method === "POST") {
       const binding=request.headers.get("x-studio-local-import-binding") ?? "";
       if (!/^[a-f0-9]{64}$/.test(binding) || !constantTimeEqual(binding,(await sessionBinding(env,session)) ?? "")) throw new HttpError(409,"Your Studio session changed. Review the import again.","session_changed");
