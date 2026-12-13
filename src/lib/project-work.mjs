@@ -11,7 +11,7 @@ const tables = {
 };
 const current = `NOT EXISTS (SELECT 1 FROM project_work newer WHERE newer.project_id=w.project_id AND newer.id=w.id AND newer.revision>w.revision)`;
 const fields =
-  'id, revision, title, note, stage, target, due, source, assigned, outcome, reply, brief_revision AS briefRevision, updated_at AS updatedAt';
+  'id, revision, title, note, stage, target, due, source, assigned, outcome, reply, claim_until AS claimUntil, brief_revision AS briefRevision, updated_at AS updatedAt';
 
 async function destination(env, project, target) {
   if (sections.includes(target)) return { section: target, available: true };
@@ -37,17 +37,19 @@ async function destination(env, project, target) {
   return { type: kind, available: !!record, ...record };
 }
 
-export async function projectWork(env, project, workId, inbox = false) {
+export async function projectWork(env, project, workId, inbox = false, owner = '') {
   if (workId) {
     const result = await env.DB.prepare(
-      `SELECT ${fields} FROM project_work WHERE project_id=?1 AND id=?2 ORDER BY revision DESC LIMIT 100`,
+      `SELECT ${fields},CASE WHEN claim_owner=?3 THEN 1 ELSE 0 END AS mine FROM project_work WHERE project_id=?1 AND id=?2 ORDER BY revision DESC LIMIT 100`,
     )
-      .bind(project.id, workId)
+      .bind(project.id, workId, owner)
       .all();
     const task = result.results[0];
     if (!task) return { history: [] };
+    const active = task.claimUntil > now();
     const direction = await projectBrief(env, project);
     return {
+      claim: active ? (task.mine ? 'yours' : 'busy') : task.claimUntil ? 'expired' : 'available',
       direction,
       previousBrief:
         task.briefRevision && task.briefRevision !== direction.current?.revision
@@ -67,7 +69,7 @@ export async function projectWork(env, project, workId, inbox = false) {
       destination: await destination(env, project, task.target),
       project: { id: project.id, name: project.name },
       next:
-        task.assigned === 'agent' && task.stage !== 'done'
+        task.assigned === 'agent' && task.stage !== 'done' && (!active || task.mine)
           ? {
               tool: 'studio_report_work',
               projectId: project.id,
@@ -79,11 +81,11 @@ export async function projectWork(env, project, workId, inbox = false) {
     };
   }
   const result = await env.DB.prepare(
-    `SELECT ${fields} FROM project_work w WHERE project_id=?1 AND ${current}
-    ${inbox ? "AND assigned='agent' AND stage!='done'" : ''}
+    `SELECT ${fields},CASE WHEN claim_owner=?2 THEN 1 ELSE 0 END AS mine FROM project_work w WHERE project_id=?1 AND ${current}
+    ${inbox ? "AND assigned='agent' AND stage!='done' AND (claim_until<=?3 OR claim_owner=?2)" : ''}
     ORDER BY stage='done',outcome IN ('ready','blocked') DESC,due='',due,updated_at DESC LIMIT 201`,
   )
-    .bind(project.id)
+    .bind(project.id, owner, ...(inbox ? [now()] : []))
     .all();
   return {
     direction: await projectBrief(env, project),
@@ -92,7 +94,7 @@ export async function projectWork(env, project, workId, inbox = false) {
   };
 }
 
-export async function reportWork(env, project, workId, input) {
+export async function reportWork(env, project, workId, input, owner) {
   const { outcome, expectedRevision } = input ?? {};
   if (
     !Number.isSafeInteger(expectedRevision) ||
@@ -100,28 +102,33 @@ export async function reportWork(env, project, workId, input) {
     !['working', 'ready', 'blocked'].includes(outcome)
   )
     throw new HttpError(400, 'Choose a result and provide the revision you opened.');
+  if (!owner) throw new HttpError(403, 'Connect an agent to report work.');
+  const time = now();
   const reply = text(input.reply, 1200, 'Agent report');
   const row = await env.DB.prepare(
-    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,outcome,reply,brief_revision)
-    SELECT project_id,id,revision+1,title,note,'waiting',target,due,'agent',?4,?5,?6,?7,?8 FROM project_work w
-    WHERE project_id=?1 AND id=?2 AND revision=?3 AND stage!='done' AND assigned='agent' AND ${current} AND ?8=COALESCE((SELECT MAX(revision) FROM project_briefs WHERE project_id=?1 AND action IN ('save','accept')),0)
+    `INSERT INTO project_work(project_id,id,revision,title,note,stage,target,due,source,updated_at,assigned,outcome,reply,brief_revision,claim_owner,claim_until)
+    SELECT project_id,id,revision+1,title,note,'waiting',target,due,'agent',?4,?5,?6,?7,?8,CASE WHEN ?6='working' THEN ?9 END,CASE WHEN ?6='working' THEN ?4+600000 ELSE 0 END FROM project_work w
+    WHERE project_id=?1 AND id=?2 AND revision=?3 AND stage!='done' AND assigned='agent' AND ${current}
+    AND ((claim_until>?4 AND claim_owner=?9) OR (claim_until<=?4 AND ?6 IN ('working','blocked')))
+    AND ?8=COALESCE((SELECT MAX(revision) FROM project_briefs WHERE project_id=?1 AND action IN ('save','accept')),0)
     RETURNING ${fields}`,
   )
     .bind(
       project.id,
       workId,
       expectedRevision,
-      now(),
+      time,
       outcome === 'working' ? 'agent' : 'studio',
       outcome,
       reply,
       input.expectedBriefRevision ?? 0,
+      owner,
     )
     .first();
   if (!row)
     throw new HttpError(
       409,
-      'Read the task and brief again. Only a current assignment can receive a report.',
+      'Read the task and brief again. Claim available work with working before returning a result. Another connection may hold the task.',
       'revision_conflict',
     );
   return { item: row };
@@ -240,13 +247,13 @@ export async function attentionIndex(env, projects) {
   if (!projects.length) return new Map();
   const result = await env.DB.prepare(
     `WITH visible AS (SELECT value FROM json_each(?1)), queue AS (
-    SELECT project_id,'work' kind,title,due,stage,id,assigned,outcome FROM project_work w WHERE project_id IN visible AND stage!='done' AND ${current}
+    SELECT project_id,'work' kind,title,due,stage,id,assigned,CASE WHEN outcome='working' AND claim_until<=?2 THEN 'expired' ELSE outcome END AS outcome FROM project_work w WHERE project_id IN visible AND stage!='done' AND ${current}
     UNION ALL SELECT project_id,'brief','Review proposed brief','','waiting','','studio','proposal' FROM project_briefs b WHERE project_id IN visible AND action='propose' AND revision=(SELECT MAX(revision) FROM project_briefs WHERE project_id=b.project_id)
     UNION ALL SELECT project_id,'notes',count(*),'','','','studio','' FROM review_feedback WHERE project_id IN visible AND resolved_at IS NULL GROUP BY project_id
     UNION ALL SELECT project_id,'jobs',count(*),'','','','studio','' FROM generations WHERE project_id IN visible AND status IN ('admitted','submitting','submitted','running','provider_complete','saving','cancel_requested','unknown') GROUP BY project_id
      ) SELECT * FROM queue ORDER BY outcome IN ('ready','blocked','proposal') DESC,due='',due,project_id LIMIT 300`,
   )
-    .bind(JSON.stringify(projects.map((p) => p.id)))
+    .bind(JSON.stringify(projects.map((p) => p.id)), now())
     .all();
   const index = new Map();
   for (const { project_id, ...row } of result.results) {

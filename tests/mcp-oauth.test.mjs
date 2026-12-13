@@ -175,8 +175,37 @@ test('edit and publish grants are explicit, project scoped and use existing Stud
   await addAsset(env, project, { id: 'asset_demo', kind: 'image' });
   const published = await client.callTool({ name: 'studio_publish_asset', arguments: { assetId: 'asset_demo', title: 'Example' } });
   assert.ok(published.structuredContent.publication.id);
+  const campaign=(name,extra={})=>client.callTool({name:'studio_'+name,arguments:{projectId:project.id,...extra}});
+  const args={publicationId:published.structuredContent.publication.id,label:'Private launch label',channel:'profile'};
+  assert.equal((await campaign('create_release_link',{...args,projectId:'prj_wrong'})).isError,true);
+  const created=await campaign('create_release_link',args);
+  assert.equal(created.isError,undefined,JSON.stringify(created));
+  assert.equal((await campaign('create_release_link',args)).isError,true);
+  const link=created.structuredContent.links[0];
+  const stats=async()=> (await campaign('list_release_links')).structuredContent.links.find(l=>l.id===link.id);
+  assert.equal(link.total,0);
+  assert.ok(link.path.startsWith(published.structuredContent.publication.path+'?via=via_'));
+  const page=await call(env,link.path);
+  assert.equal(page.status,200);
+  assert.doesNotMatch(await page.text(),/Private launch label/);
+  await call(env,link.path,{method:'HEAD'});
+  for(const headers of [{'Sec-GPC':'1'},{'DNT':'1'},{'Sec-Purpose':'prefetch'}])await call(env,link.path,{headers});
+  await call(env,link.path+'&via='+link.id);
+  assert.equal((await stats()).total,1);
+  assert.equal((await stats()).hits.at(-1),1);
+  const totals=async()=> (await client.callTool({name:'studio_list_projects',arguments:{}})).structuredContent.projects[0].releaseTotals;
+  assert.deepEqual(await totals(),{links:1,requests:1});
+  const other=await campaign('create_release_link',{...args,label:'Alternative'});
+  const otherId=other.structuredContent.links.find(l=>l.id!==link.id).id;
+  assert.equal((await campaign('retire_release_link',{retire:otherId})).isError,undefined);
+  await call(env,link.path.replace(link.id,otherId));
+  assert.equal((await campaign('list_release_links')).structuredContent.links.find(l=>l.id===otherId).total,0);
   const withdrawal = await client.callTool({ name: 'studio_withdraw_publication', arguments: { publicationId: published.structuredContent.publication.id } });
   assert.equal(withdrawal.structuredContent.revoked, true);
+  assert.equal((await call(env,link.path)).status,404);
+  assert.equal((await stats()).path,null);
+  assert.equal(await totals(),undefined);
+  assert.equal((await stats()).total,1);
   await client.close();
 });
 
@@ -439,7 +468,7 @@ test('project work follows current OAuth scope and rejects stale edits and outsi
    await client.connect(new StreamableHTTPClientTransport(new URL(resource),{requestInit:{headers:{authorization:'Bearer '+token}},fetch:(url,init)=>worker.fetch(new Request(url,init),env)}));
    return client;
  };
- const reader=await connectWork('studio.read'),editor=await connectWork('studio.read studio.edit');
+ const reader=await connectWork('studio.read'),editor=await connectWork('studio.read studio.edit'),second=await connectWork('studio.read studio.edit');
  try{
    const args={projectId:project.id,title:'Check workspace',note:'Private reason',stage:'next',target:'settings',due:'2027-01-02'};
    const save=(client,patch={})=>client.callTool({name:'studio_save_work',arguments:{...args,...patch}});
@@ -471,20 +500,34 @@ test('project work follows current OAuth scope and rejects stale edits and outsi
    assert.equal((await result(editor,{projectId:'wrong'})).isError,true);
    assert.equal((await result(editor)).structuredContent.item.revision,3);
    assert.equal((await result(editor)).isError,true);
+   const lookup=(client,patch)=>client.callTool({name:'studio_list_work',arguments:{projectId,...patch}});
+   assert.equal((await lookup(editor,{workId:item.id})).structuredContent.claim,'yours');
+   assert.equal((await lookup(second,{workId:item.id})).structuredContent.next,null);
+   assert.deepEqual((await lookup(second,{inbox:true})).structuredContent.items,[]);
+   assert.equal((await result(second,{expectedRevision:3})).isError,true);
+   assert.equal((await result(second,{expectedRevision:3,outcome:'ready'})).isError,true);
    assert.equal((await result(editor,{expectedRevision:3,outcome:'blocked',reply:'Which workspace?'})).structuredContent.item.assigned,'studio');
    assert.equal((await state())[0].outcome,'blocked');
    assert.equal((await result(editor,{expectedRevision:4})).isError,true);
    assert.equal((await studio({...assign,expectedRevision:4,note:'The linked one'})).status,200);
-   const returned=(await result(editor,{expectedRevision:5,outcome:'ready',reply:'Checked'})).structuredContent.item;
+   assert.equal((await result(editor,{expectedRevision:5,outcome:'ready'})).isError,true);
+   assert.equal((await result(editor,{expectedRevision:5})).structuredContent.item.revision,6);
+   await env.DB.prepare('UPDATE project_work SET claim_until=1 WHERE id=?1 AND revision=6').bind(item.id).run();
+   assert.equal((await state())[0].outcome,'expired');
+   assert.equal((await lookup(second,{workId:item.id})).structuredContent.claim,'expired');
+   assert.equal((await result(editor,{expectedRevision:6,outcome:'ready'})).isError,true);
+   assert.equal((await result(second,{expectedRevision:6})).structuredContent.item.revision,7);
+   assert.equal((await result(editor,{expectedRevision:7})).isError,true);
+   const returned=(await result(second,{expectedRevision:7,outcome:'ready',reply:'Checked'})).structuredContent.item;
    assert.equal(returned.note,'The linked one');
    assert.equal(returned.reply,'Checked');
    assert.equal((await state())[0].outcome,'ready');
    assert.deepEqual((await read({inbox:true})).structuredContent.items,[]);
    assert.equal((await studio({...assign,stage:'done',expectedRevision:5})).status,409);
-   assert.equal((await studio({...assign,stage:'done',expectedRevision:6})).status,200);
+   assert.equal((await studio({...assign,stage:'done',expectedRevision:8})).status,200);
    assert.deepEqual(await state(),[]);
    const history=(await read({workId:item.id})).structuredContent.history;
-   assert.equal(history.length,7);
+   assert.equal(history.length,9);
    const brief={goal:'Explain the change',audience:'Editors',deliverables:'Checklist',criteria:'Every step verified',avoid:'No external edits'};
    const propose=(client,patch={})=>client.callTool({name:'studio_propose_brief',arguments:{projectId,expectedRevision:0,brief,reason:'Make the test explicit',...patch}});
    const direction=async()=> (await reader.callTool({name:'studio_get_brief',arguments:{projectId}})).structuredContent;
@@ -500,7 +543,7 @@ test('project work follows current OAuth scope and rejects stale edits and outsi
    assert.equal((await decide('accept',1)).status,200);
    assert.deepEqual((await direction()).current.brief,brief);
    assert.deepEqual(await state(),[]);
-   assert.equal((await studio({...assign,expectedRevision:7})).status,200);
+   assert.equal((await studio({...assign,expectedRevision:9})).status,200);
    const before=(await read({workId:item.id})).structuredContent;
    assert.equal(before.next.expectedBriefRevision,2);
    assert.equal(before.briefChanged,false);
@@ -508,13 +551,13 @@ test('project work follows current OAuth scope and rejects stale edits and outsi
    assert.equal((await decide('decline',3)).status,200);
    assert.equal((await direction()).current.revision,2);
    assert.equal((await decide('save',4)).status,200);
-   assert.equal((await result(editor,{expectedRevision:8,expectedBriefRevision:2})).isError,true);
+   assert.equal((await result(editor,{expectedRevision:10,expectedBriefRevision:2})).isError,true);
    const after=(await read({workId:item.id})).structuredContent;
    assert.equal(after.briefChanged,true);
    assert.deepEqual(after.previousBrief,brief);
-   assert.equal((await studio({...assign,expectedRevision:8,expectedBriefRevision:2})).status,409);
+   assert.equal((await studio({...assign,expectedRevision:10,expectedBriefRevision:2})).status,409);
    assert.equal(after.next.expectedBriefRevision,5);
-   assert.equal((await result(editor,{expectedRevision:8,expectedBriefRevision:5})).structuredContent.item.briefRevision,5);
+   assert.equal((await result(editor,{expectedRevision:10,expectedBriefRevision:5})).structuredContent.item.briefRevision,5);
 
    const tasks=[{title:'Confirm settings',due:'2027-01-01',target:'settings'},{title:'Check handoff',due:'',target:'review'}];
    const plan=(client,patch={})=>client.callTool({name:'studio_plan_work',arguments:{projectId,batchId:'a'.repeat(32),expectedBriefRevision:5,tasks,...patch}});
@@ -531,5 +574,5 @@ test('project work follows current OAuth scope and rejects stale edits and outsi
    assert.equal((await state()).length,3);
    assert.equal(history.at(-1).note,'Private reason');
    for(const table of ['generations','publications','review_rooms'])assert.equal((await env.DB.prepare('SELECT count(*) n FROM '+table).first()).n,0);
- }finally{await reader.close();await editor.close()}
+ }finally{await reader.close();await editor.close();await second.close()}
 });

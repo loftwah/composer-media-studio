@@ -1,0 +1,9 @@
+# From assignment to follow-up
+
+Open Work and select a task. Save a lesson in your own words as a draft criterion or exclusion. Another studio with access to that source can selectively copy these preferences into its own brief. The destination keeps its goal. Review and save deliberately since the readers of the two studios may differ.
+
+Publish can prepare labelled links to existing pages. Copy the public link or HTML snippet for use with permission. The caption link counts page requests. Embedded media loads do not count. A follow-up opens a private draft attached to the published page. No scheduled sending or automatic execution runs.
+
+Codex used the local Impeccable 4.9.1 launcher in .agents/skills/impeccable for project-work.tsx with PRODUCT.md, DESIGN.md, critique, audit and craft guidance. Phone and desktop inspection caught a singular count and a long list without search. Adjusted the label, added filtering and limited initial results. The chart includes a daily table and the previous period. The automated browser check in scripts/check-brief.mjs passed at 390 dark, 768 light and 1366 light in reduced motion. It covers keyboard entry, reuse across isolated studios, the published page selector, HTML generation, one request, follow-up and retirement. Checked viewport width and inspected focus and contrast visually.
+
+The local OAuth test in tests/mcp-oauth.test.mjs uses two edit connections, a read connection, expiry, resumption, stale returns, withdrawal and excluded request types. No physical device, third-party host, unattended agent or live project mutation was tested. Hook execution and upstream parity remain unverified. The routine budget ran over while integrating and exercising both sides. Keep the combined browser and OAuth checks to shorten the next verification pass.

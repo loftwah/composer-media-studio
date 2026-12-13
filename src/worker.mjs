@@ -46,6 +46,7 @@ import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/fo
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
 import { projectBrief,changeBrief } from "./lib/project-brief.mjs";
+import { releaseIndex,releases,updateRelease,recordRelease } from "./lib/release-links.mjs";
 import { planWork,projectWork, reportWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
 import { productionIndex } from "./lib/productions.mjs";
 import { alternateSongPlan, songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
@@ -529,10 +530,10 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (path === "/api/state" && method === "GET") {
     const { results } = await env.DB.prepare("SELECT p.*, (SELECT json_extract(brief,'$.goal') FROM project_briefs b WHERE b.project_id=p.id AND action IN ('save','accept') ORDER BY revision DESC LIMIT 1) AS brief_goal FROM projects p ORDER BY updated_at DESC").all();
     const visible = results.filter((project) => projectAccessible(session, project));
-    const [index,attention] = await Promise.all([productionIndex(env,visible),attentionIndex(env,visible)]);
+    const [index,attention,releaseTotals] = await Promise.all([productionIndex(env,visible),attentionIndex(env,visible),releaseIndex(env,visible)]);
     return json({
       projects: await Promise.all(visible.map(async project => ({
-        ...await projectSummary(env, project), productions: index.get(project.id) ?? [], attention:attention.get(project.id) ?? [],goal:project.brief_goal??"",
+        ...await projectSummary(env, project), productions: index.get(project.id) ?? [], attention:attention.get(project.id) ?? [],goal:project.brief_goal??"",releaseTotals:releaseTotals.get(project.id),
       }))),
       showcase: await homeShowcase(env),
       models: publicModels(),
@@ -704,19 +705,25 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     const [, projectId, rest] = projectMatch;
     const project = await loadProject(env, projectId);
 
+    if (rest === "release-links" && method === "GET") return json(await releases(env,project));
+    if (rest === "release-links" && method === "POST") return json(await updateRelease(env,project,await body(request,2048)));
+    if (rest === "work/preferences" && method === "GET") {
+      const {current}=await projectBrief(env,project);
+      return json({revision:current?.revision??0,criteria:current?.brief.criteria??"",avoid:current?.brief.avoid??""});
+    }
     if (rest === "work/plan" && method === "POST") return json(await planWork(env,project,await body(request,24576),Boolean(scopedAgent)));
     if (rest === "work/brief" && method === "GET") return json(await projectBrief(env,project,true));
     if (rest === "work/brief" && method === "POST") return json(await changeBrief(env,project,await body(request,24576),Boolean(scopedAgent)));
     if (rest === "work" && method === "GET") return json(await projectWork(env,project));
     if (rest === "work" && method === "POST") return json(await saveWork(env,project,await body(request,8192),Boolean(scopedAgent)));
-    if(rest==="work/inbox" && method==="GET")return json(await projectWork(env,project,null,true));
+    if(rest==="work/inbox" && method==="GET")return json(await projectWork(env,project,null,true,scopedAgent?.agentTokenId));
     const report=rest?.match(/^work\/(work_[a-f0-9]{32})\/report$/);
     if(report && method==='POST'){
       if(!scopedAgent)throw new HttpError(403,'Use a connected agent to report work.','forbidden');
-      return json(await reportWork(env,project,report[1],await body(request,8192)));
+      return json(await reportWork(env,project,report[1],await body(request,8192),scopedAgent.agentTokenId));
     }
     const history = rest?.match(/^work\/(work_[a-f0-9]{32})$/);
-    if(history && method === "GET")return json(await projectWork(env,project,history[1]));
+    if(history && method === "GET")return json(await projectWork(env,project,history[1],false,scopedAgent?.agentTokenId));
     if (rest === "reference-catalogues" || rest?.startsWith("reference-catalogues/")) {
       // Project membership or publish authority does not share the owner's
       // private references. This check also applies to reading a known digest.
@@ -1903,7 +1910,7 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
   return json({ asset: assetView(asset, { hasLocalRenderReceipt: localReceipt, ...(cut ? { songOutput: cut } : {}) }) }, asset.r2_key === key ? 201 : 200);
 }
 
-async function handlePublic(request, env, url) {
+async function handlePublic(request, env, url, ctx) {
   const path = url.pathname;
   if (path === agentSearchPath) return publicAgentSearch(request, url, publicOrigin(env, request.url), env);
 
@@ -2125,7 +2132,13 @@ async function handlePublic(request, env, url) {
   // The whole /p/<slug> branch, including slug resolution and the privacy
   // boundary, lives in public-publication.ts. It returns null for other paths.
   const publicationResponse = await handlePublicPublication(request, env, url);
-  if (publicationResponse) return publicationResponse;
+  if (publicationResponse) {
+    if(publicationResponse.status===200 && url.searchParams.has("via")){
+      const count=recordRelease(env,url,request).catch(()=>console.warn("Release counter unavailable"));
+      if(ctx?.waitUntil)ctx.waitUntil(count);else await count;
+    }
+    return publicationResponse;
+  }
 
   const shareMatch = path.match(/^\/s\/([A-Za-z0-9_-]+)$/);
   if (shareMatch) {
@@ -2452,7 +2465,7 @@ export default {
       }
       const response = url.pathname.startsWith("/api/")
         ? await handleApi(request, env, url, ctx)
-        : await handlePublic(request, env, url);
+        : await handlePublic(request, env, url, ctx);
       return studioResponseHeaders(response, url.pathname, env);
     } catch (error) {
       if (error instanceof PortableError)

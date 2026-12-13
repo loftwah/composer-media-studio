@@ -58,7 +58,7 @@ function WorkQueue({projects,query}:{projects:ProjectSummaryV1[];query:string}) 
   const all=projects.flatMap(project=>(project.attention??[]).map(row=>{
     const returned=row.kind==='brief'||row.outcome==='ready'||row.outcome==='blocked';
     const group=returned?'Replies':row.assigned==='agent'?'With agents':row.kind==='work'?'My tasks':row.kind==='notes'?'Review':'Jobs';
-    const label=row.kind==='brief'?'Decide':row.outcome==='ready'?'Review result':row.outcome==='blocked'?'Answer agent':row.outcome==='working'?'In progress':row.assigned==='agent'?'Assigned':row.kind==='notes'?'Review':row.kind==='jobs'?'Check jobs':row.stage==='waiting'?'Waiting':'Next';
+    const label=row.kind==='brief'?'Decide':row.outcome==='ready'?'Review result':row.outcome==='blocked'?'Answer agent':row.outcome==='expired'?'Resume':row.outcome==='working'?'In progress':row.assigned==='agent'?'Assigned':row.kind==='notes'?'Review':row.kind==='jobs'?'Check jobs':row.stage==='waiting'?'Waiting':'Next';
     const title=row.kind==='notes'?count(Number(row.title),'open review note'):row.kind==='jobs'?count(Number(row.title),'job')+' to check':String(row.title);
     return {project,row,group,label,title,returned};
   })).filter(({project,row,group,label,title})=>[project.name,title,row.stage,row.due,group,label].join(" ").toLowerCase().includes(query))
@@ -122,6 +122,7 @@ function Home({
   const [term,search]=useState('');
   const query=term.trim().toLowerCase();
   const matching=projects.filter(p=>[p.name,p.goal,p.creativeDirection].join(" ").toLowerCase().includes(query));
+  const campaigns=matching.filter(p=>p.releaseTotals).sort((a,b)=>b.releaseTotals!.requests-a.releaseTotals!.requests);
   const hasWork = projects.some(p => p.productions?.length);
   const recent = !query && !hasWork && projects.find((project) => project.id === resumeProjectId);
   return (
@@ -143,6 +144,10 @@ function Home({
         {query&&matching.map(p=><a key={p.id} href={path(p,'work')}>{p.name} · Open work →{p.goal&&<small> · {p.goal}</small>}</a>)}
       </div>}
       <WorkQueue projects={projects} query={query}/>
+      {campaigns.length>0&&<details className="work-queue">
+        <summary>Release links · {count(campaigns.reduce((n,p)=>n+p.releaseTotals!.requests,0),"page request")} over 7 days</summary>
+        {campaigns.map(p=><a key={p.id} className="work-row" href={path(p,'publish')}><span><strong>{p.name}</strong><small>{count(p.releaseTotals!.links,'active link')}</small></span><b>{count(p.releaseTotals!.requests,'request')} →</b></a>)}
+      </details>}
       <Productions projects={projects} query={query} />
       <nav className="creative-local-tools" aria-label="Edit files on this device">
         <a href="/tools/images">Edit images</a>

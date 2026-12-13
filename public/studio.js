@@ -660,13 +660,14 @@ function render() {
     if (creativeHome && state.tab === "work" && state.project?.id === state.projectId) {
       creativeHome.renderWork(app.querySelector("#creative-media"), {
         project: state.project, workId: parseHash().workId,
+        sources:state.projects.filter(p=>p.id!==state.projectId&&p.goal).map(({id,name})=>({id,name})),
         canEdit: Boolean(state.session?.actions.includes("edit")),
         onDirection:(id,direction)=>{
           if(state.project?.id===id && direction.revision>=(state.project.direction?.revision??0))state.project.direction=direction;
         },
         remember:(project,id,title)=>taskReturn.set(project,{id,title}),
         seed:reviewTask && reviewTask.project===state.projectId && reviewTask.asset===parseHash().workAsset ? reviewTask : undefined,
-        active: parseHash().workAsset ? {kind:"asset",id:parseHash().workAsset} : workingOn.get(state.projectId),
+        active:reviewTask?.page&&reviewTask.project===state.projectId&&!parseHash().workAsset?{kind:"page",id:reviewTask.page}:parseHash().workAsset ? {kind:"asset",id:parseHash().workAsset} : workingOn.get(state.projectId),
         productions: state.projects.find(p=>p.id===state.projectId)?.productions ?? [],
       });
       reviewTask=undefined;
@@ -681,7 +682,14 @@ function render() {
       mediaMounted = true;
     }
     if (creativeHome && state.tab === "publish" && state.project?.id === state.projectId) {
-      creativeHome.renderPublish(app.querySelector("#creative-media"), { publications: state.project.publications, origin: location.origin });
+      creativeHome.renderPublish(app.querySelector("#creative-media"), {
+        projectId:state.projectId,publications:state.project.publications,origin:location.origin,
+        canEdit:Boolean(state.session?.actions.includes("edit")),
+        onFollowUp:(page,title,note)=>{
+          reviewTask={project:state.projectId,page,title,note};
+          location.hash=`#/p/${state.projectId}/work`;
+        }
+      });
       mediaMounted = true;
     }
     attachDropzone();

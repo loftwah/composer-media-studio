@@ -1,3 +1,4 @@
+import {ReleaseLinks} from './release-links';
 import type {
   GenerationV1,
   HistoryProps,
@@ -219,7 +220,8 @@ export function History({ generations, assets, models }: HistoryProps) {
   );
 }
 
-export function Publish({ publications, origin }: PublishProps) {
+export function Publish(props: PublishProps) {
+  const {publications,origin}=props;
   return (
     <section className="publish-workspace">
       <div className="spread">
@@ -238,6 +240,7 @@ export function Publish({ publications, origin }: PublishProps) {
         <button type="button" className="secondary" data-action="publication-policy">First-party publishing settings</button>
         <button type="button" className="secondary" data-action="publication-inventory">Review publication inventory</button>
       </div>
+      {props.projectId&&<ReleaseLinks key={props.projectId} {...props}/>}
       {publications.length > 0 && (
         <div className="stack" data-bulk-publications>
           <p className="small">

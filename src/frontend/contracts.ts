@@ -3,6 +3,7 @@ export interface ProjectSummaryV1 {
   id: string;
   name: string;
   goal?:string;
+  releaseTotals?:{links:number;requests:number};
   attention?: {assigned:string;outcome:string;kind:"work"|"jobs"|"notes"|"brief";title:string|number;due:string;stage:string;id:string}[];
   productions?: { kind: "song" | "footage" | "promo"; id: string; title: string; revision: number; updatedAt: string; scenes: number; picked: number; outputs: number }[];
   creativeDirection: string;
@@ -93,7 +94,7 @@ export interface GenerationV1 {
 }
 export interface PublicationV1 { id: string; title: string; path: string; createdAt: string | number; listed: boolean; hidden: boolean; hasThumb?: boolean }
 export interface HistoryProps { generations: GenerationV1[]; assets: MediaAssetV1[]; models: ModelV1[] }
-export interface PublishProps { publications: PublicationV1[]; origin: string }
+export interface PublishProps { projectId?:string;canEdit?:boolean;onFollowUp?:(page:string,title:string,note:string)=>void; publications: PublicationV1[]; origin: string }
 
 export interface AudioTrackV1 { assetId: string; role: string; startMs: number; trimStartMs: number; trimEndMs: number; gainDb: number; fadeInMs: number; fadeOutMs: number }
 export interface ShotV1 { assetId: string; trimStartMs?: number; trimEndMs?: number; durationMs?: number }

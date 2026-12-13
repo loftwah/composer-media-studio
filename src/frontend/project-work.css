@@ -214,3 +214,15 @@
 .brief-sheet {
   scroll-margin-top: 7rem;
 }
+.brief-sheet .lesson blockquote {
+  margin: 0.7rem 0;
+  background: var(--paper-deep);
+  padding: 1rem;
+  white-space: pre-wrap;
+}
+.brief-sheet .lesson .row {
+  margin-block: 0.8rem;
+}
+.brief-sheet details[open] > :is(label, p, div) {
+  margin-block: 0.7rem;
+}

@@ -54,7 +54,11 @@ export function ProjectBrief({
   request,
   update,
   plan,
+  sources = [],
+  task,
 }: {
+  sources?: { id: string; name: string }[];
+  task?: { title: string; reply: string; note: string; revision: number; id: string };
   data: Direction;
   endpoint: string;
   canEdit: boolean;
@@ -62,6 +66,27 @@ export function ProjectBrief({
   update: (d: Direction) => void;
   plan?: () => void;
 }) {
+  const [reference, preview] = useState<{ criteria: string; avoid: string; revision: number }>();
+  const [lesson, remember] = useState('');
+  useEffect(() => remember(''), [task?.id, task?.revision]);
+  async function loadReference(id: string) {
+    preview(undefined);
+    fail('');
+    if (!id) return;
+    lock(true);
+    try {
+      const response = await fetch('/api/projects/' + id + '/work/preferences');
+      if (!response.ok) throw Error('Reopen Studio to check access to this brief.');
+      const result = await response.json();
+      if (!result.criteria && !result.avoid)
+        throw Error('There are no saved criteria or exclusions in this brief.');
+      preview(result);
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
   const [planning, prepare] = useState<Entry | undefined>(plans.get(endpoint)?.entry);
   const [draft, set] = useState(drafts.get(endpoint));
   const [reason, explain] = useState({ revision: data.revision, value: '' });
@@ -131,6 +156,23 @@ export function ProjectBrief({
       fail('Choose a project brief JSON file downloaded from Studio.');
     }
   }
+  function append(key: 'criteria' | 'avoid', value: string, reason: string) {
+    const brief = draft?.brief ?? current?.brief ?? empty;
+    const combined = [brief[key], value.trim()].filter(Boolean).join('\n');
+    if (combined.length > 600) {
+      fail(
+        'Shorten the text or edit the existing field before combining it. Each field holds 600 characters.',
+      );
+      return;
+    }
+    edit({
+      brief: { ...brief, [key]: combined },
+      revision: draft?.revision ?? revision,
+      reason: draft?.reason || reason,
+    });
+    remember('');
+    requestAnimationFrame(() => document.getElementById('brief-' + key)?.focus());
+  }
   const start = (brief: Brief = empty) => edit({ brief, revision, reason: '' });
   return (
     <section className="brief-sheet" aria-label="Project brief">
@@ -198,6 +240,33 @@ export function ProjectBrief({
           )}
         </section>
       )}
+      {task && canEdit && !pending && !planning && (
+        <details key={task.id} className="lesson">
+          <summary>Keep a lesson from this task</summary>
+          <p>{task.title}</p>
+          {(task.reply || task.note) && <blockquote>{task.reply || task.note}</blockquote>}
+          <label>
+            What should carry forward?
+            <textarea value={lesson} rows={2} maxLength={600} onChange={(e) => remember(e.target.value)} />
+          </label>
+          <div className="row">
+            {(['criteria', 'avoid'] as const).map((key) => (
+              <button
+                type="button"
+                key={key}
+                className="secondary"
+                disabled={busy || !lesson.trim()}
+                onClick={() =>
+                  append(key, lesson, 'From ' + task.title + ' · task revision ' + task.revision)
+                }
+              >
+                {key === 'criteria' ? 'Add to draft criteria' : 'Add to draft exclusions'}
+              </button>
+            ))}
+          </div>
+          <small>Only the words you enter go into the draft. Review the brief before saving.</small>
+        </details>
+      )}
       {draft && canEdit && (
         <form
           onSubmit={(e) => {
@@ -207,12 +276,53 @@ export function ProjectBrief({
         >
           <fieldset disabled={busy}>
             <legend>Direction for this studio</legend>
+            {sources.length > 0 && (
+              <details>
+                <summary>Reuse preferences from another studio</summary>
+                <label>
+                  Source studio
+                  <select defaultValue="" onChange={(e) => void loadReference(e.target.value)}>
+                    <option value="">Choose a studio…</option>
+                    {sources.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {reference && (
+                  <>
+                    <p>
+                      From brief {reference.revision}. Choose the fields to copy. Everyone with access here
+                      can read them once saved.
+                    </p>
+                    {(['criteria', 'avoid'] as const).map(
+                      (key) =>
+                        reference[key] && (
+                          <div key={key}>
+                            <p>{reference[key]}</p>
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={draft.brief[key].includes(reference[key])}
+                              onClick={() => append(key, reference[key], 'Reused project preferences')}
+                            >
+                              {key === 'criteria' ? 'Append criteria' : 'Append exclusions'}
+                            </button>
+                          </div>
+                        ),
+                    )}
+                  </>
+                )}
+              </details>
+            )}
             <div className="brief-fields">
               {keys.map((key) => (
                 <label key={key}>
                   {labels[key]}
                   <textarea
                     maxLength={600}
+                    id={'brief-' + key}
                     required={key === 'goal'}
                     rows={3}
                     placeholder={key === 'deliverables' ? 'One deliverable per line' : undefined}
