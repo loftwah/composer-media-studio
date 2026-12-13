@@ -1,3 +1,4 @@
+import type { OwnerReviewRoomView } from "../lib/review-rooms";
 import { captionPlayheadProposal } from './caption-playhead';
 import { parseSongTime } from './song-time';
 import { useEffect, useRef, useState } from 'react';
@@ -112,7 +113,7 @@ function SceneCaptionContext({ scene, cues, changed, index }: { scene: Scene; cu
     <button type="button" className="quiet" onClick={() => { const heading = document.getElementById('song-captions-heading'); heading?.scrollIntoView({ block:'start' }); heading?.focus({ preventScroll:true }); }}>Go to captions</button>
   </details>;
 }
-export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSaved, onSceneTakeDraft, generations }: {
+export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit, onStoryboard, onAssetSaved, onSceneTakeDraft, generations }: { canPublish?: boolean; requestedId?: string;
   projectId: string;
   assets: MediaAssetV1[];
   canEdit: boolean;
@@ -125,6 +126,19 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
   const songs = assets.filter(a => a.kind === 'audio' && a.durationMs && a.durationMs >= 2000);
   const images = assets.filter(a => a.kind === 'image');
   const videos = assets.filter(a => a.kind === 'video');
+  const [reviews, setReviews] = useState<OwnerReviewRoomView[]>([]);
+  const [reviewError, setReviewError] = useState(false);
+  const [jump, setJump] = useState<{planId:string; revision:number; ms:number} | null>(null);
+  const [outputs, setOutputs] = useState<{planId:string;assetId:string;revision:number;format:string}[]>([]);
+  const hasOutputs = outputs.length > 0;
+  useEffect(() => {
+    if (!hasOutputs) return;
+    let active = true;
+    request(`/api/projects/${encodeURIComponent(projectId)}/review-rooms`)
+      .then(data => { if (active) { setReviews(data.rooms); setReviewError(false); } })
+      .catch(() => { if (active) setReviewError(true); });
+    return () => { active = false; };
+  }, [projectId, hasOutputs]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const cached = draftCache.get(projectId);
   const [saved, setSaved] = useState<Plan | null>(cached?.saved ?? null);
@@ -177,7 +191,17 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
   useEffect(() => { if (!(changedPlan || changedCues || changedDirection || changedReference)) return; const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [changedPlan, changedCues, changedDirection, changedReference]);
   const open = (plan: Plan) => { setPlayheadCapture(null); setCaptureError(null); setSaved(copy(plan)); setDraft(copy(plan)); setCues(copy(plan.captions?.cues ?? [])); setCaptionOffset(''); setShowCaptionShift(false); setCaptionRights(Boolean(plan.captions)); setConflict(false); setStoryboardId(null); setAudioRole(''); setShowFitPreview(false); setDirectionDraft(emptyDirectionDraft()); setShowDirectionPreview(false); setReferenceDraft(emptyReferenceDraft()); setShowReferencePreview(false); };
   const refresh = async (selectId?: string) => { const data = await request(base); const list: Plan[] = data.plans; setPlans(list); if (selectId) { const found = list.find(p => p.id === selectId); if (found) open(found); } };
-  useEffect(() => { let alive = true; setLoading(true); request(base).then(data => { if (alive) setPlans(data.plans); }).catch(e => { if (alive) setError(e.message); }).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, [base]);
+  useEffect(() => { let alive = true; setLoading(true); request(base).then(data => { if (!alive) return;
+      setPlans(data.plans);
+      setOutputs(data.outputs ?? []);
+      if (!requestedId) return;
+      const target = (data.plans as Plan[]).find(p => p.id === requestedId);
+      if (!target) { setError('This production is unavailable. Check the link or return to your studios.'); return; }
+      if (changedPlan || changedCues || changedDirection || changedReference) {
+        if (saved?.id !== requestedId) setError('Another draft has unsaved edits. Save it before opening this production.');
+        return;
+      }
+      open(target); }).catch(e => { if (alive) setError(e.message); }).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, [base]);
   const run = async (operation: () => Promise<void>) => { setBusy(true); setError(''); setMessage(''); try { await operation(); } catch (e) { const err = e as Error & { status?: number; code?: string }; setError(['storyboard_changed', 'take_changed'].includes(err.code ?? '') ? err.message : err.status === 409 ? 'This plan changed elsewhere. Your edits are still here; reload the saved plan to review the latest version.' : err.message); setConflict(err.status === 409 && !['storyboard_changed', 'take_changed'].includes(err.code ?? '')); } finally { setBusy(false); } };
   const savedScenes = (updated: Plan) => { setStoryboardId(null); setPlans(current => current.map(p => p.id === updated.id ? updated : p)); setSaved(copy(updated)); setDraft(copy(updated)); };
   const savePlan = () => {
@@ -288,13 +312,17 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
       }
     }
   };
-  return <section className="song-plans" aria-labelledby="song-plans-title" onPlayCapture={event=>{const target=event.target;if(!(target instanceof HTMLMediaElement))return;if(target.hasAttribute('data-cut-picture'))return;if(!target.hasAttribute('data-song-cut-audition'))setCutInterrupt(value=>value+1);if(target!==captionAudio.current)captionListen.current?.abort();event.currentTarget.querySelectorAll<HTMLMediaElement>('audio,video').forEach(media=>{if(media!==target && !media.paused)media.pause();});}}>
-    <div className="song-plans-heading"><div><h2 id="song-plans-title">Plan a music video</h2><p>Choose a song, shape its scenes and prepare captions. Planning is free; it does not generate or render video.</p></div></div>
+  if (requestedId && loading) return <p role="status">Opening production…</p>;
+  if (requestedId && (saved?.id !== requestedId || !plans.some(plan => plan.id === requestedId))) {
+    return <p role="alert">{error || 'This production could not be opened.'} <a href={`#/p/${projectId}/assemble`}>Open saved work and drafts</a></p>;
+  }
+  return <section className="song-plans" aria-labelledby={requestedId ? "song-plan-active" : "song-plans-title"} onPlayCapture={event=>{const target=event.target;if(!(target instanceof HTMLMediaElement))return;if(target.hasAttribute('data-cut-picture'))return;if(!target.hasAttribute('data-song-cut-audition'))setCutInterrupt(value=>value+1);if(target!==captionAudio.current)captionListen.current?.abort();event.currentTarget.querySelectorAll<HTMLMediaElement>('audio,video').forEach(media=>{if(media!==target && !media.paused)media.pause();});}}>
+    {!requestedId && <div className="song-plans-heading"><div><h2 id="song-plans-title">Plan a music video</h2><p>Choose a song, shape its scenes and prepare captions. Planning is free; it does not generate or render video.</p></div></div>}
     {error && <p className="notice" role="alert">{error} {conflict && saved && <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm('Discard unsaved edits and load the latest saved plan?')) void run(async () => { await refresh(saved.id); setMessage('Loaded the latest saved plan.'); }); }}>Reload saved plan</button>}</p>}
     {message && <p className="notice calm" role="status">{message}</p>}
     {loading ? <p>Loading saved plans…</p> : <>
       {!canEdit && <p className="small">This connection can view and download plans; editing requires project edit access.</p>}
-      <div className="song-plan-columns">
+      {(!requestedId || requestedId !== saved?.id) && <div className="song-plan-columns">
         <details className="song-plan-setup" open={!saved}><summary>Start with a song</summary>
         {canEdit && <details className="song-plan-portability">
           <summary>Import a LoftwahFM track</summary>
@@ -324,11 +352,40 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
           <p className="small">Choose 2–60 seconds. The even scene divisions are suggestions, not beat or lyric detection.</p><label className="song-check"><input type="checkbox" checked={rights} required onChange={e => setRights(e.target.checked)} /> I own this song or have permission to use it.</label><button type="submit" disabled={!rights || !songId}>Create plan</button></fieldset>
         </form>}</details>
         <div><h3>Saved plans</h3>{plans.length === 0 ? <p>No saved song plans yet.</p> : <ul className="song-plan-list">{plans.map(plan => <li key={plan.id}><button type="button" className="secondary" aria-pressed={saved?.id === plan.id} onClick={() => { if (mayLeave()) { open(plan); setError(''); setMessage(''); requestAnimationFrame(() => document.getElementById('song-plan-active')?.focus()); } }}><strong>{plan.title}</strong><span>{plan.scenes.length} scenes · revision {plan.revision}</span></button></li>)}</ul>}</div>
-      </div>
+      </div>}
+      <details open={!requestedId}><summary>Import a plan or manage subjects</summary>
       <SongPlanImport key={projectId} projectId={projectId} assets={assets} canEdit={canEdit && !busy} onImported={value=>{const plan=value as Plan;setPlans(current=>[plan,...current.filter(item=>item.id!==plan.id)]);}} />
       <SubjectLibrary projectId={projectId} planId={draft?.id ?? null} scenes={draft?.scenes ?? []} images={images} canEdit={canEdit} conflict={conflict} onApply={(subject, proposal) => setDraft(current => { if (!current) return current; const result = previewSubjectChanges(current.scenes, subject, proposal, images); if (result.error) return current; const edits = new Map(result.edits.map(edit => [edit.id, edit])); return { ...current, scenes: current.scenes.map(scene => { const edit = edits.get(scene.id); return edit ? { ...scene, direction: edit.after, referenceAssetId: edit.afterRef, subjectOrigin: {subjectId: subject.id, revision: subject.revision, name: subject.name} } : scene; }) }; })}/>
-      {draft && saved && <div className="song-editor"><div className="song-editor-heading"><div><h3 id="song-plan-active" tabIndex={-1}>{saved.title}</h3><p className="small">Revision {saved.revision}{saved.revisionDigest ? <> · revision identity <code>{saved.revisionDigest.slice(0,12)}</code></> : null} · source times are measured from the beginning of the song.</p></div><span className="small">{changedPlan || changedCues || changedDirection || changedReference ? 'Unsaved changes' : 'Saved'}</span></div>
-        {planSong && <CuttingRoom key={draft.id} plan={draft} generations={generations} song={planSong} assets={assets} cues={cues}
+      </details>
+      {draft && saved && <div className="song-editor"><div className="song-editor-heading"><div><h3 id="song-plan-active" tabIndex={-1} className={requestedId ? "production-title" : undefined}>{saved.title}</h3><p className="small">Revision {saved.revision}{saved.revisionDigest ? <> · revision identity <code>{saved.revisionDigest.slice(0,12)}</code></> : null} · source times are measured from the beginning of the song.</p></div><span className="small">{changedPlan || changedCues || changedDirection || changedReference ? 'Unsaved changes' : 'Saved'}</span></div>
+        {!requestedId && <a href={`#/p/${projectId}/assemble/song/${saved.id}`}>Open this production</a>}
+        {outputs.some(o => o.planId === saved.id) && <div className="song-outputs">
+          <h4>Saved videos</h4>
+          {reviewError && <p role="alert">Could not load feedback. Open Review to try again.</p>}
+          {outputs.filter(o => o.planId === saved.id).map(o => <div key={o.assetId}><div className="row">
+            <a href={`#/a/${projectId}/${o.assetId}`}>{assets.find(a=>a.id===o.assetId)?.title || o.format}</a>
+            <span>Revision {o.revision}{o.revision !== saved.revision ? ' · earlier cut' : ''}</span>
+            {canEdit && <button type="button" className="secondary" data-action="review-asset" data-id={o.assetId}>Prepare review</button>}
+            {canPublish && <button type="button" className="secondary" data-action="publish-asset" data-id={o.assetId}>Prepare public page</button>}
+          </div>
+          {reviews.filter(room => room.assetId === o.assetId && room.sha256 === assets.find(a=>a.id===o.assetId)?.sha256).map(room =>
+            <details key={room.id}>
+              <summary>{room.versionLabel} · {room.decision.replaceAll('_',' ')} · {room.unresolvedCount} open {room.unresolvedCount === 1 ? "note" : "notes"}{room.status !== 'open' && ' · ' + room.status}</summary>
+              {room.decisionNote && <p>{room.decisionNote}</p>}
+              {room.feedback.map(note => <p key={note.id}>
+                <strong>{note.author}</strong> {note.resolvedAt ? ' · resolved' : ''} {note.body}{' '}
+                {note.atMs !== null && (o.format === 'film' && o.revision === saved.revision && !changedPlan && planSong ?
+                  <button type="button" className="secondary" onClick={()=>setJump({planId:saved.id,revision:saved.revision,ms:note.atMs!})}>Go to {note.atMs / 1000}s in cut</button>
+                  : <span> · {note.atMs/1000}s in saved video</span>)}
+              </p>)}
+              <a href={`#/p/${projectId}/review`}>Manage review</a>
+            </details>)}
+          </div>)}
+        </div>}
+        {planSong && <CuttingRoom jump={jump} delivery={{projectId,canEdit,onSaved:(asset,format)=>{
+          onAssetSaved(asset);
+          setOutputs(old=>[{planId:saved.id,assetId:asset.id,revision:saved.revision,format},...old.filter(o=>o.assetId!==asset.id)]);
+        }}} key={draft.id} plan={draft} generations={generations} song={planSong} assets={assets} cues={cues}
           disabled={!canEdit || busy || conflict} dirty={changedPlan} exportBlocked={changedPlan || changedCues || busy || conflict}
           save={savePlan} apply={scenes => setDraft({ ...draft, scenes })} />}
         <SceneProposalReview key={`${saved.id}:${saved.revision}`} projectId={projectId} plan={saved} images={images} assets={assets} changed={changedPlan} canEdit={canEdit && !busy && !conflict} onApply={(review,acceptSceneIds)=>{const current=latestDraft.current;if(!current || current.id!==saved.id || current.revision!==review.proposal.expectedRevision || scenePlanChanged(current,saved)) return false;const accepted=new Set(acceptSceneIds), snapshot=JSON.stringify(current), edits=new Map(review.proposal.changes.filter(change=>accepted.has(change.sceneId)).map(change=>[change.sceneId,change.after]));setDraft(previous=>!previous || JSON.stringify(previous)!==snapshot ? previous : {...previous,scenes:previous.scenes.map(scene=>edits.has(scene.id)?{...scene,...edits.get(scene.id)!}:scene)});setMessage(`${acceptSceneIds.length} of ${review.proposal.changes.length} reviewed changes applied to your draft. Save the scene plan when ready.`);return true;}} />

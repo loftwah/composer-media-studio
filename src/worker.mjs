@@ -45,7 +45,8 @@ import {
 import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/footage-plans.ts";
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
-import { createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
+import { productionIndex } from "./lib/productions.mjs";
+import { songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
 import { createLocalRenderReceipt } from "./lib/local-render-receipts.ts";
 import { createFootageExportReceipt } from "./lib/footage-export-receipts.ts";
 import {
@@ -526,8 +527,11 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (path === "/api/state" && method === "GET") {
     const { results } = await env.DB.prepare("SELECT * FROM projects ORDER BY updated_at DESC").all();
     const visible = results.filter((project) => projectAccessible(session, project));
+    const index = await productionIndex(env, visible);
     return json({
-      projects: await Promise.all(visible.map((project) => projectSummary(env, project))),
+      projects: await Promise.all(visible.map(async project => ({
+        ...await projectSummary(env, project), productions: index.get(project.id) ?? [],
+      }))),
       showcase: await homeShowcase(env),
       models: publicModels(),
       retiredModels: publicRetiredModels(),
@@ -735,7 +739,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     }
 
     if (!rest && method === "GET") {
-      const assets = await env.DB.prepare("SELECT * FROM assets WHERE project_id=?1 AND deleted_at IS NULL ORDER BY created_at DESC")
+      const assets = await env.DB.prepare("SELECT a.*,o.plan_id AS cut_plan,o.revision AS cut_revision,o.format AS cut_format FROM assets a LEFT JOIN song_outputs o ON o.asset_id=a.id AND o.project_id=a.project_id WHERE a.project_id=?1 AND a.deleted_at IS NULL ORDER BY a.created_at DESC")
         .bind(project.id)
         .all();
       const previewRows = await env.DB.prepare("SELECT asset_id,source_sha256 FROM asset_previews WHERE project_id=?1")
@@ -807,6 +811,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         project: await projectSummary(env, project),
         assets: assetRows.map((asset) =>
           assetView(asset, {
+            ...(asset.cut_plan ? { songOutput: { planId: asset.cut_plan, revision: asset.cut_revision, format: asset.cut_format } } : {}),
             reuseStillId: reuseById.get(asset.id)?.id ?? null,
             hasLocalRenderReceipt: receiptAssetIds.has(asset.id),
             hasPreview: previewSource.get(asset.id) === asset.sha256,
@@ -1019,7 +1024,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       if (!/^[a-f0-9]{64}$/.test(binding) || !constantTimeEqual(binding,(await sessionBinding(env,session)) ?? "")) throw new HttpError(409,"Your Studio session changed. Review the import again.","session_changed");
       return json({ plan: await importSongPlan(env, project, await body(request)) }, 201);
     }
-    if (rest === "song-plans" && method === "GET") return json({ plans: await listSongPlans(env, project) });
+    if (rest === "song-plans" && method === "GET") {
+      const outputs = await env.DB.prepare(`SELECT o.plan_id AS planId,o.asset_id AS assetId,o.revision,o.format
+        FROM song_outputs o JOIN assets a ON a.id=o.asset_id AND a.project_id=o.project_id
+        WHERE o.project_id=?1 AND a.deleted_at IS NULL ORDER BY a.created_at DESC`).bind(project.id).all();
+      return json({ plans: await listSongPlans(env, project), outputs: outputs.results });
+    }
     if (rest === "song-plans" && method === "POST") return json({ plan: await createSongPlan(env, project, await body(request)) }, 201);
     const sceneProposal = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/scene-proposal\/(preview|apply)$/);
     const directorProposal = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/director$/);
@@ -1730,7 +1740,18 @@ async function uploadAsset(request, env, project) {
     footageReceipt = await env.DB.prepare("SELECT * FROM footage_export_receipts WHERE id=?1 AND project_id=?2").bind(footageId,project.id).first();
     if (!footageReceipt) throw new HttpError(404, "Footage receipt not found", "not_found");
   }
+  let cut = null;
+  if (form.has("songPlanId")) {
+    const planId = form.get("songPlanId"), format = form.get("songFormat");
+    if (receipt || footageReceipt || typeof planId !== "string" || !["film","vertical","landscape","square"].includes(format))
+      throw new HttpError(400, "Choose a saved film or social cut.");
+    const plan = await env.DB.prepare("SELECT * FROM song_plans WHERE project_id=?1 AND id=?2").bind(project.id, planId).first();
+    if (!plan || await songPlanRevisionDigest(plan) !== form.get("songDigest"))
+      throw new HttpError(409, "The song plan has changed. Download this version before reloading.");
+    cut = { planId, format, revision: plan.revision };
+  }
   return storeAsset(env, project, new Uint8Array(await file.arrayBuffer()), {
+    cut,
     mime: file.type, title, caption: String(form.get("caption") ?? ""),
     parent: form.get("parentAssetId") ? String(form.get("parentAssetId")) : null,
     ...(receipt ? { importId: receipt.output_asset_id, localReceipt: true, caption: "", parent: null } : {}),
@@ -1767,7 +1788,7 @@ async function importWoodhouseAsset(env, project, shareId) {
   });
 }
 
-async function storeAsset(env, project, bytes, { mime, title, caption, parent = null, importId, hash, localReceipt = false, footageReceipt = null }) {
+async function storeAsset(env, project, bytes, { mime, title, caption, parent = null, importId, hash, localReceipt = false, footageReceipt = null, cut = null }) {
   const sniffed = sniffMedia(bytes, mime);
   if (!sniffed.kind)
     throw new HttpError(
@@ -1802,6 +1823,14 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
     if (size.width !== snap.framing?.width || size.height !== snap.framing?.height || !Number.isFinite(size.durationMs) || Math.abs(size.durationMs - snap.totalMs) > 150) throw new HttpError(400, "The MP4 dimensions or duration differ from the saved export.", "invalid_output");
   }
   hash ??= await sha256Hex(bytes);
+  if (cut) {
+    if (sniffed.mime !== "video/mp4" || !size.width || !size.height || !size.durationMs)
+      throw new HttpError(415, "Choose a playable MP4.");
+    const identity = JSON.stringify(["song-output", project.id, cut.planId, cut.revision, cut.format, hash]);
+    importId = "asset_" + (await sha256Hex(new TextEncoder().encode(identity))).slice(0,32);
+    caption = "";
+    parent = null;
+  }
   const assetId = importId ?? id("asset");
   const storageId = importId ? id("asset") : assetId;
   const key = `projects/${project.id}/assets/${storageId}/original.${extensionFor(sniffed.mime)}`;
@@ -1812,7 +1841,7 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
   const timestamp = now();
 
   try {
-    await env.DB.prepare(
+    const insert = env.DB.prepare(
       `INSERT INTO assets(id,project_id,kind,r2_key,mime,bytes,width,height,duration_ms,sample_rate,channels,sha256,title,caption,source,parent_asset_id,created_at,updated_at)
        ${localReceipt || footageReceipt ? "SELECT" : "VALUES("}?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,'upload',?15,?16,?16${localReceipt ? " WHERE EXISTS (SELECT 1 FROM local_render_receipts WHERE output_asset_id=?1 AND project_id=?2 AND expires_at>=?16)" : footageReceipt ? " WHERE EXISTS (SELECT 1 FROM footage_export_receipts r JOIN footage_plans p ON p.id=r.plan_id AND p.project_id=r.project_id AND p.revision=r.plan_revision JOIN assets source ON source.id=r.source_asset_id AND source.project_id=r.project_id AND source.sha256=r.source_sha256 AND source.deleted_at IS NULL WHERE r.output_asset_id=?1 AND r.project_id=?2 AND r.expires_at>=?16)" : ")"}${importId ? " ON CONFLICT(id) DO NOTHING" : ""}`,
     )
@@ -1833,8 +1862,11 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
         text(caption, 400, "Caption", { required: false }),
         parent,
         timestamp,
-      )
-      .run();
+      );
+    if (cut) {
+      await env.DB.batch([insert, env.DB.prepare(`INSERT INTO song_outputs(asset_id,project_id,plan_id,revision,format)
+        VALUES(?1,?2,?3,?4,?5) ON CONFLICT(asset_id) DO NOTHING`).bind(assetId,project.id,cut.planId,cut.revision,cut.format)]);
+    } else await insert.run();
   } catch (error) {
     // D1 may have committed the row before its reply was lost. Preserve any
     // indexed original and let the normal readback confirm the result.
@@ -1850,7 +1882,7 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
   if (asset.r2_key !== key) await env.MEDIA.delete(key);
   if ((localReceipt || footageReceipt) && asset.sha256 !== hash) throw new HttpError(409, "This receipt is already bound to different output bytes.", "receipt_already_bound");
   if (asset.deleted_at) throw new HttpError(409, "This imported original was previously removed from this project.");
-  return json({ asset: assetView(asset, { hasLocalRenderReceipt: localReceipt }) }, asset.r2_key === key ? 201 : 200);
+  return json({ asset: assetView(asset, { hasLocalRenderReceipt: localReceipt, ...(cut ? { songOutput: cut } : {}) }) }, asset.r2_key === key ? 201 : 200);
 }
 
 async function handlePublic(request, env, url) {

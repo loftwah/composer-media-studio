@@ -13,12 +13,14 @@ import {
   type CutScene,
 } from './cut-clock';
 import { CutRecovery } from './cut-recovery';
-import { CutDelivery } from './cut-delivery';
+import { CutDelivery, type Delivery } from './cut-delivery';
 import { paintMatte } from './cut-matte';
 import './cutting-room.css';
 
 const clock = (ms: number) => (ms / 1000).toFixed(3) + 's';
 type Props = {
+  delivery: Delivery;
+  jump: { planId:string; revision:number; ms:number } | null;
   generations: GenerationV1[];
   plan: CutPlan;
   song: MediaAssetV1;
@@ -40,6 +42,8 @@ export function CuttingRoom(props: Props) {
 }
 
 function Stage({
+  jump,
+  delivery,
   plan,
   generations,
   song,
@@ -103,6 +107,15 @@ function Stage({
       : takes.some((v) => (v?.durationMs ?? 0) > 16000)
         ? 'The renderer accepts source clips of up to 16 seconds.'
         : '';
+
+  const playhead = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!jump || jump.planId !== plan.id || jump.revision !== plan.revision || dirty) return;
+    pause();
+    seek(startMs + jump.ms);
+    playhead.current?.focus();
+    playhead.current?.scrollIntoView({block: 'center'});
+  }, [jump]);
 
   function pause() {
     audio.current?.pause();
@@ -342,6 +355,7 @@ function Stage({
             <i className="cut-head" style={{ left: ((at - startMs) / span) * 100 + '%' }} />
             <input
               type="range"
+              ref={playhead}
               aria-label="Song playhead"
               aria-valuetext={clock(at)}
               min={startMs}
@@ -605,7 +619,7 @@ function Stage({
       )}
       {message && <p role="alert">{message}</p>}
       <CutRecovery plan={plan} assets={assets} disabled={disabled} apply={edit} />
-      <CutDelivery
+      <CutDelivery delivery={delivery}
         key={plan.revision}
         plan={plan}
         assets={assets}

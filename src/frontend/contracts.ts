@@ -2,6 +2,7 @@
 export interface ProjectSummaryV1 {
   id: string;
   name: string;
+  productions?: { kind: "song" | "footage" | "promo"; id: string; title: string; revision: number; updatedAt: string; scenes: number; picked: number; outputs: number }[];
   creativeDirection: string;
   cover: string | null;
   counts: { image: number; video: number; audio: number };
@@ -105,5 +106,5 @@ export interface SceneTakeDraft {
   referenceAssetId: string;
   durationMs: number;
 }
-export interface AssembleProps { projectId: string; canEdit: boolean; onSceneTakeDraft: (scene: SceneTakeDraft) => string | null; onVoiceDraft: (script: string) => string | null; onAssetSaved: (asset: MediaAssetV1) => void; onSongStoryboard: (composition: CompositionV1) => void; compose: ComposeStateV1; assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[]; assemblyCost: number; socialCost: number; desk: PromoDeskDataV1 }
+export interface AssembleProps { canPublish?: boolean; production?: { kind: "song" | "footage" | "promo"; id: string }; projectId: string; canEdit: boolean; onSceneTakeDraft: (scene: SceneTakeDraft) => string | null; onVoiceDraft: (script: string) => string | null; onAssetSaved: (asset: MediaAssetV1) => void; onSongStoryboard: (composition: CompositionV1) => void; compose: ComposeStateV1; assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[]; assemblyCost: number; socialCost: number; desk: PromoDeskDataV1 }
 export interface SettingsProps { project: { id: string; name: string; creativeDirection: string; visibility: string; references?: { id: string; title: string; url: string }[] }; draft?: { name: string; creativeDirection: string; visibility: string; referenceTitle: string; referenceUrl: string } }

@@ -803,7 +803,7 @@ function sceneTakeDraftContext() {
 
 function renderReactAssemble() {
   const projectId = state.projectId;
-  creativeHome.renderAssemble(app.querySelector("#creative-media"), { projectId, onSceneTakeDraft: (scene) => openSceneTakeDraft(projectId, scene), onVoiceDraft: (script) => {
+  creativeHome.renderAssemble(app.querySelector("#creative-media"), { projectId, production: parseHash().production, canPublish: Boolean(state.session?.actions.includes("publish")), onSceneTakeDraft: (scene) => openSceneTakeDraft(projectId, scene), onVoiceDraft: (script) => {
     if (!state.project || state.project.id !== projectId || state.projectId !== projectId || createProjectId !== projectId || state.view !== "project" || state.tab !== "assemble" || !state.session?.actions.includes("edit")) return "Reopen this studio before preparing narration.";
     try {
       const { previous, voice } = prepareVoiceDraft(state.create, script, modelById("studio-voice"));
@@ -987,10 +987,22 @@ function explainProjectSection(tab) {
   </details>`;
 }
 
+const workingOn = new Map();
+function productionReturn(project) {
+  const target = parseHash().production;
+  if (target) workingOn.set(project.id, target);
+  const active = workingOn.get(project.id);
+  if (!active || target) return "";
+  const name = state.projects.find(p=>p.id===project.id)?.productions?.find(p=>p.id===active.id)?.title;
+  return `<p><a href="#/p/${esc(project.id)}/assemble/${active.kind}/${active.id}">← Return to ${esc(name || "production")}</a></p>`;
+}
+
 function projectView() {
   const project = state.project;
   if (!project || project.id !== state.projectId) return `<p class="notice">Loading…</p>`;
+  const focused = Boolean(parseHash().production);
   return `
+    ${focused ? `<details><summary>${esc(project.name)} · Studio details and budget</summary>` : ""}
     <div class="spread">
       <div>
         <p class="eyebrow">${esc(project.visibility === "unlisted" ? "Unlisted studio" : "Private studio")}</p>
@@ -1003,11 +1015,13 @@ function projectView() {
       </div>
     </div>
     ${budgetStrip(project.budget)}
+    ${focused ? "</details>" : ""}
     <nav class="tabs" role="tablist" aria-label="Studio sections" data-project-tabs>
       ${PROJECT_TABS
         .map((tab) => `<button type="button" role="tab" id="project-tab-${tab}" data-action="tab" data-tab="${tab}" aria-selected="${state.tab === tab}" aria-controls="project-panel" tabindex="${state.tab === tab ? 0 : -1}">${tab[0].toUpperCase() + tab.slice(1)}${tab === "history" && project.generations.some(isPending) ? " ·" : ""}</button>`)
         .join("")}
     </nav>
+    ${productionReturn(project)}
     <section class="project-panel" id="project-panel" role="tabpanel" aria-labelledby="project-tab-${state.tab}" tabindex="0">
       ${explainProjectSection(state.tab)}
       ${state.tab === "library" ? (creativeHome ? '<div id="creative-media"></div>' : libraryView()) : ""}
@@ -1140,6 +1154,12 @@ function reviewFeedbackItems(room) {
     </li>`).join("")}</ul>`;
 }
 
+function outputOrigin(asset) {
+  const cut = asset?.songOutput;
+  if (!cut) return "";
+  return `<p class="small">Saved with revision ${esc(cut.revision)} · ${esc(cut.format)} · <a href="#/p/${esc(state.projectId)}/assemble/song/${esc(cut.planId)}">Open current cut</a></p>`;
+}
+
 function reviewRoomCard(room) {
   const link = state.reviewLinks.get(room.id);
   const dimensions = room.width && room.height ? `${room.width} × ${room.height}` : "";
@@ -1149,6 +1169,7 @@ function reviewRoomCard(room) {
     ? `<video controls playsinline preload="metadata" data-review-video="${esc(room.id)}" src="/api/assets/${encodeURIComponent(room.assetId)}/file" aria-label="Saved version: ${esc(room.versionLabel)}"></video>`
     : `<img src="/api/assets/${encodeURIComponent(room.assetId)}/file" alt="Saved version: ${esc(room.versionLabel)}" loading="lazy">`;
   return `<article class="review-room-card" data-review-room="${esc(room.id)}">
+    ${outputOrigin(state.project.assets.find(asset=>asset.id===room.assetId))}
     <div class="review-version-head"><div><h3>${esc(room.versionLabel)}</h3><p class="small" style="margin:0">${esc(room.assetTitle)}</p></div><span class="review-badge ${reviewStatusClass(room)}">${esc(reviewStatusLabel(room))}</span></div>
     <p class="review-version-meta">${esc(meta)}</p>
     ${room.status === "open" ? `<label class="review-compare-choice small"><input type="checkbox" data-review-compare value="${esc(room.id)}" aria-label="Select ${esc(room.versionLabel)} for comparison"> Select for comparison</label>` : ""}
@@ -1625,6 +1646,7 @@ function assetView() {
           <dt>Type</dt><dd>${esc(asset.mime)}</dd>
           <dt>Added</dt><dd>${dateLabel(asset.createdAt)}</dd>
         </dl>
+        ${outputOrigin(asset)}
         <details class="asset-technical"><summary>Technical details</summary><dl class="kv"><dt>SHA-256</dt><dd>${esc(asset.sha256)}</dd></dl>${localRender ? `<p>${esc(asset.caption)}</p>` : ""}${shareProvenance ? `<div><p>${esc(shareProvenance.credit)}</p><p><a href="${esc(shareProvenance.catalogue)}" target="_blank" rel="noopener noreferrer">Share catalogue record</a>${shareProvenance.source ? ` · <a href="${esc(shareProvenance.source)}" target="_blank" rel="noopener noreferrer">Source notes</a>` : ""}</p></div>` : ""}</details>
         <div class="row">
           <a class="button secondary" href="${esc(asset.download)}" download>Download</a>

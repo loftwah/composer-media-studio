@@ -2,6 +2,7 @@ import { composerShare, composerShowcase } from "../lib/composer-share.ts";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import type { HomeProps, ProjectSummaryV1 } from "./contracts";
+import { useState } from "react";
 import { RestorePanel } from "./restore-panel";
 import "./home.css";
 
@@ -49,6 +50,34 @@ function ProjectCard({ project }: { project: ProjectSummaryV1 }) {
     </button>
   );
 }
+function Productions({ projects }: { projects: ProjectSummaryV1[] }) {
+  const [query, search] = useState("");
+  const [showAll, expand] = useState(false);
+  const labels = { song: "Music video", footage: "Footage edit", promo: "Spoken promo" };
+  const all = projects.flatMap(project => (project.productions ?? []).map(item => ({ project, item })))
+    .sort((a,b) => String(b.item.updatedAt).localeCompare(String(a.item.updatedAt)));
+  if (!all.length) return null;
+  const matches = all.filter(({project,item}) =>
+    [project.name,item.title,labels[item.kind]].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  return <section className="production-list" aria-labelledby="productions-title">
+    <div className="creative-section-head">
+      <h2 id="productions-title">Recent productions</h2>
+      {all.length > 3 && <input type="search" aria-label="Find a recent production" placeholder="Title, studio or format" value={query} onChange={event=>search(event.target.value)} />}
+    </div>
+    {matches.slice(0, showAll || query ? undefined : 3).map(({project,item}) =>
+      <a className="production-entry" key={item.id} href={path(project, `assemble/${item.kind}/${item.id}`)}>
+        <span><span className="creative-meta">{project.name} · {labels[item.kind]}</span>
+          <strong>{item.title}</strong></span>
+        <span className="creative-meta">Revision {item.revision} · {item.kind === "promo" ? count(item.scenes,"scene") :
+          item.outputs ? count(item.outputs, "saved video") : `${item.picked} of ${item.scenes} takes picked`}</span>
+        <b>{item.kind === "promo" ? "Edit brief" : item.kind === "footage" ? "Open cut map" :
+          item.outputs ? "View versions" : item.picked === item.scenes ? "Preview cut" : "Choose takes"} →</b>
+      </a>)}
+    {!matches.length && <p role="status">No recent productions match. Try a studio name.</p>}
+    {!query && all.length > 3 && <button className="secondary" aria-expanded={showAll} onClick={()=>expand(!showAll)}>{showAll ? "Show fewer" : `Show all ${all.length} recent productions`}</button>}
+  </section>;
+}
+
 function Home({
   projects,
   resumeProjectId,
@@ -58,13 +87,14 @@ function Home({
   canEdit,
   canRestore,
 }: HomeProps) {
-  const recent = projects.find((project) => project.id === resumeProjectId);
+  const hasWork = projects.some(p => p.productions?.length);
+  const recent = !hasWork && projects.find((project) => project.id === resumeProjectId);
   return (
     <div className="creative-home">
       <header className="creative-intro">
         <div>
           <h1>Your studios</h1>
-          <p>Open a studio to pick up your images, films and sound.</p>
+          <p>{hasWork ? "Pick up a production or open a studio to work with its files." : "Open a studio to pick up your images, films and sound."}</p>
         </div>
         {canEdit && projects.length > 0 && (
           <button type="button" className="button" data-action="new-project">
@@ -72,6 +102,7 @@ function Home({
           </button>
         )}
       </header>
+      <Productions projects={projects} />
       <nav className="creative-local-tools" aria-label="Edit files on this device">
         <a href="/tools/images">Edit images</a>
         <a href="/tools/video-clip">Clip video</a>

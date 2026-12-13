@@ -28,8 +28,9 @@ async function request(path:string, method='GET', body?:unknown) {
   return data;
 }
 
-export function PromoBriefs({projectId,canEdit,onVoiceDraft,desk}:{projectId:string;canEdit:boolean;onVoiceDraft:(script:string)=>string|null;desk:PromoDeskDataV1}) {
+export function PromoBriefs({requestedId,projectId,canEdit,onVoiceDraft,desk}:{requestedId?:string;projectId:string;canEdit:boolean;onVoiceDraft:(script:string)=>string|null;desk:PromoDeskDataV1}) {
   const base=`/api/projects/${encodeURIComponent(projectId)}/promo-briefs`;
+  const [loading,setLoading]=useState(true);
   const cached=cache.get(projectId);
   const [draft,setDraft]=useState<Draft>(()=>copy(cached?.draft ?? empty()));
   const [saved,setSaved]=useState<Saved|null>(()=>copy(cached?.saved ?? null));
@@ -57,7 +58,14 @@ export function PromoBriefs({projectId,canEdit,onVoiceDraft,desk}:{projectId:str
   useEffect(()=>{if(!dirty)return; const warn=(event:BeforeUnloadEvent)=>event.preventDefault(); window.addEventListener('beforeunload',warn); return ()=>window.removeEventListener('beforeunload',warn);},[dirty]);
   useEffect(()=>{if(pendingFocus===null)return; sceneStrip.current?.querySelector<HTMLButtonElement>(`[data-scene-index="${pendingFocus}"]`)?.focus(); setPendingFocus(null);},[pendingFocus,draft.scenes.length]);
   useEffect(()=>{if(!conflict)return; const frame=requestAnimationFrame(()=>{(newest?conflictSummary.current:conflictFallback.current)?.focus();}); return ()=>cancelAnimationFrame(frame);},[conflict,newest?.revision,conflictLoadFailed]);
-  useEffect(()=>{let mounted=true; request(base).then(data=>{if(!mounted)return;setItems(data.briefs);if(!cached&&data.briefs.length){const latest:Saved=data.briefs[0];setSaved(copy(latest));setDraft(copy(content(latest)));setActiveScene(0);}}).catch(e=>{if(mounted)setError(e.message);}); return ()=>{mounted=false;};},[base]);
+  useEffect(()=>{let mounted=true; request(base).then(data=>{if(!mounted)return;setItems(data.briefs);const target:Saved|undefined=requestedId?data.briefs.find((b:Saved)=>b.id===requestedId):data.briefs[0];
+    if(requestedId&&!target){setError('This brief is unavailable. Check the link or return to your studios.');return;}
+    const current=latest.current;
+    if(JSON.stringify(content(current.draft))!==JSON.stringify(current.saved?content(current.saved):empty())){
+      if(requestedId&&current.saved?.id!==requestedId)setError('Save the open draft before switching briefs.');
+      return;
+    }
+    if(target&&(requestedId||!cached))open(target);}).catch(e=>{if(mounted)setError(e.message);}).finally(()=>{if(mounted)setLoading(false);}); return ()=>{mounted=false;};},[base]);
 
   const mayLeave=()=>!dirty||window.confirm('Discard unsaved changes to this brief?');
   const open=(item:Saved|null)=>{setSaved(item?copy(item):null);setDraft(item?copy(content(item)):empty());setActiveScene(0);setPendingFocus(null);setError('');setMessage('');setConflict(false);setConflictLatest(null);setConflictLoadFailed(false);};
@@ -83,6 +91,10 @@ export function PromoBriefs({projectId,canEdit,onVoiceDraft,desk}:{projectId:str
     } catch(e) { const err=e as Error & {status?:number}; if(err.status===409) { setConflict(true);setError('This brief changed elsewhere. Your draft is still here. Choose whether to keep it on the latest saved revision or load the saved version.'); await loadLatest(); } else setError(err.message); } finally {setBusy(false);}
   }
 
+  if (requestedId && loading) return <p role="status">Opening production…</p>;
+  if (requestedId && (saved?.id !== requestedId || !items.some(item => item.id === requestedId))) {
+    return <p role="alert">{error || 'This production could not be opened.'} <a href={`#/p/${projectId}/assemble`}>Open saved work and drafts</a></p>;
+  }
   return <section className="song-plans promo-workbench-section" aria-labelledby="promo-brief-title">
     <div className="song-plans-heading"><div><h2 id="promo-brief-title">Plan a spoken promo</h2><p>Write the brief and direct one scene at a time before making sound. This is a private draft, not a recording, timed storyboard or finished film.</p></div><span className={`promo-save-status ${statusTone}`} role="status">{status}</span></div>
     {!canEdit&&<p className="promo-readonly">Read-only connection: you can review saved briefs and scenes. Editing and saving require project edit access.</p>}
@@ -92,7 +104,7 @@ export function PromoBriefs({projectId,canEdit,onVoiceDraft,desk}:{projectId:str
 
     <div className="promo-workbench">
       <aside className="promo-rail" aria-label="Saved briefs and scenes">
-        <label>
+        {requestedId && saved?.id === requestedId ? <strong>{saved.title}</strong> : <label>
           Saved brief
           <span className="promo-saved-select">
             <select value={saved?.id ?? ''} disabled={busy} onChange={event => {
@@ -107,7 +119,8 @@ export function PromoBriefs({projectId,canEdit,onVoiceDraft,desk}:{projectId:str
               {items.map(item => <option key={item.id} value={item.id}>{item.title} · v{item.revision}</option>)}
             </select>
           </span>
-        </label>
+        </label>}
+        {saved && !requestedId && <a href={`#/p/${projectId}/assemble/promo/${saved.id}`}>Open this production</a>}
         <p className="small">A saved brief does not start a provider request. Open the script in Studio Voice, review the words and estimate, then choose the saved audio in the scene planner.</p>
 
         <nav className="promo-scene-strip" aria-label="Scenes">

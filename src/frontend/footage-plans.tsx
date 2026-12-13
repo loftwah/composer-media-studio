@@ -28,7 +28,7 @@ function SourceRangePreview({ source, scene, index }: { source: MediaAssetV1; sc
   const valid = Number.isSafeInteger(scene.sourceStartMs) && Number.isSafeInteger(scene.sourceEndMs) && scene.sourceStartMs >= 0 && scene.sourceEndMs > scene.sourceStartMs && scene.sourceEndMs <= (source.durationMs ?? 0);
   return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Preview source range for scene {index + 1}</summary>{open && <><TakeRangePreview take={source} index={index} startMs={scene.sourceStartMs} endMs={scene.sourceEndMs} valid={valid} sourceFootage />{!valid && <p className="small">Choose a start and end within the source before previewing.</p>}</>}</details>;
 }
-export function FootagePlans({ projectId, assets, canEdit, onAssetSaved }: { projectId: string; assets: MediaAssetV1[]; canEdit: boolean; onAssetSaved: (asset: MediaAssetV1) => void }) {
+export function FootagePlans({ requestedId, projectId, assets, canEdit, onAssetSaved }: { requestedId?: string; projectId: string; assets: MediaAssetV1[]; canEdit: boolean; onAssetSaved: (asset: MediaAssetV1) => void }) {
   const base = `/api/projects/${encodeURIComponent(projectId)}/footage-plans`;
   const sourceVideos = assets.filter(asset => asset.kind === 'video');
   const videos = sourceVideos.filter(asset => asset.durationMs && asset.durationMs > 0);
@@ -36,7 +36,7 @@ export function FootagePlans({ projectId, assets, canEdit, onAssetSaved }: { pro
   const images = assets.filter(a => a.kind === 'image');
   const [plans, setPlans] = useState<Plan[]>([]);
   const cached = cache.get(projectId);
-  const [workspaceOpen, setWorkspaceOpen] = useState(Boolean(cached?.draft));
+  const [workspaceOpen, setWorkspaceOpen] = useState(Boolean(requestedId || cached?.draft));
   const [saved, setSaved] = useState<Plan | null>(cached?.saved ?? null);
   const [draft, setDraft] = useState<Plan | null>(cached?.draft ?? null);
   const [sourceId, setSourceId] = useState(videos[0]?.id ?? '');
@@ -73,7 +73,17 @@ export function FootagePlans({ projectId, assets, canEdit, onAssetSaved }: { pro
   latest.current = { saved, draft };
   useEffect(() => () => { cache.set(projectId, copy(latest.current)); }, [projectId]);
   useEffect(() => { if (!changed) return; const warn = (event: BeforeUnloadEvent) => event.preventDefault(); window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [changed]);
-  useEffect(() => { let alive = true; setLoading(true); request(base).then(data => { if (alive) setPlans(data.plans); }).catch(e => { if (alive) setError(e.message); }).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, [base]);
+  useEffect(() => { let alive = true; setLoading(true); request(base).then(data => { if (!alive) return;
+      setPlans(data.plans);
+
+      if (!requestedId) return;
+      const target = (data.plans as Plan[]).find(p => p.id === requestedId);
+      if (!target) { setError('This production is unavailable. Check the link or return to your studios.'); return; }
+      if (changed) {
+        if (saved?.id !== requestedId) setError('Another draft has unsaved edits. Save it before opening this production.');
+        return;
+      }
+      open(target); }).catch(e => { if (alive) setError(e.message); }).finally(() => { if (alive) setLoading(false); }); return () => { alive = false; }; }, [base]);
   useEffect(() => {
     cutListCopyRun.current += 1;
     setCutListCopy(null);
@@ -122,13 +132,17 @@ export function FootagePlans({ projectId, assets, canEdit, onAssetSaved }: { pro
     if (edge === 'start') setStart(seconds(point)); else setEnd(seconds(point));
     setMarkStatus(`${edge === 'start' ? 'Start' : 'End'} set to ${seconds(point)} seconds. Check both times before creating the cut map.`);
   };
+  if (requestedId && loading) return <p role="status">Opening production…</p>;
+  if (requestedId && (saved?.id !== requestedId || !plans.some(plan => plan.id === requestedId))) {
+    return <p role="alert">{error || 'This production could not be opened.'} <a href={`#/p/${projectId}/assemble`}>Open saved work and drafts</a></p>;
+  }
   return <section className="footage-workspace" aria-labelledby="footage-title"><details open={workspaceOpen} onToggle={event => setWorkspaceOpen(event.currentTarget.open)}><summary id="footage-title">Plan from existing footage</summary><div className="footage-content">
     <p>Choose a source video and map its cuts. Your original stays untouched. Map an edit and export saved source ranges. It does not detect cuts or restyle footage.</p>
     {error && <p className="notice" role="alert">{error} {conflict && saved && <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm('Discard unsaved edits and load the latest saved cut map?')) void run(async () => { await reload(saved.id); setMessage('Loaded the latest saved cut map.'); }); }}>Reload saved map</button>}</p>}
     {message && <p className="notice calm" role="status">{message}</p>}
     {loading ? <p>Loading saved cut maps…</p> : <>
       {!canEdit && <p className="small">This connection can view cut maps; editing requires project edit access.</p>}
-      <div className="song-plan-columns"><div>
+      {(!requestedId || saved?.id !== requestedId) && <div className="song-plan-columns"><div>
         <h3>Start with a video</h3>
         {hasUnmeasuredVideos && <p className="small">
           Cut maps need a measured duration. Use <a href="/tools/video-clip">Clip and Frame</a> to export an MP4,
@@ -141,7 +155,8 @@ export function FootagePlans({ projectId, assets, canEdit, onAssetSaved }: { pro
         <label>Cut map title<input required maxLength={80} value={title} onChange={e => setTitle(e.target.value)} placeholder="My footage edit" /></label>
         <div className="song-plan-times"><label>Start <span className="small">seconds</span><input required type="number" min="0" step="0.001" value={start} onChange={e => setStart(e.target.value)} /></label><label>End <span className="small">seconds</span><input required type="number" min="0" step="0.001" value={end} onChange={e => setEnd(e.target.value)} /></label><label>Scenes<select value={count} onChange={e => setCount(e.target.value)}>{[1,2,3,4,5,6].map(n => <option key={n}>{n}</option>)}</select></label></div>
         <p className="small">Select up to 60 seconds. Even divisions are starting suggestions, not detected cuts.</p><label className="song-check"><input type="checkbox" checked={rights} required onChange={e => setRights(e.target.checked)} /> I own this footage or have permission to use it.</label><button type="submit" disabled={!rights || !sourceId}>Create cut map</button></fieldset></form>}</div>
-        <div><h3>Saved cut maps</h3>{plans.length === 0 ? <p>No saved cut maps yet.</p> : <ul className="song-plan-list">{plans.map(plan => <li key={plan.id}><button type="button" className="secondary" aria-pressed={saved?.id === plan.id} onClick={() => { if (mayLeave()) { open(plan); setError(''); setMessage(''); } }}><strong>{plan.title}</strong><span>{plan.scenes.length} scenes · revision {plan.revision}</span></button></li>)}</ul>}</div></div>
+        <div><h3>Saved cut maps</h3>{plans.length === 0 ? <p>No saved cut maps yet.</p> : <ul className="song-plan-list">{plans.map(plan => <li key={plan.id}><button type="button" className="secondary" aria-pressed={saved?.id === plan.id} onClick={() => { if (mayLeave()) { open(plan); setError(''); setMessage(''); } }}><strong>{plan.title}</strong><span>{plan.scenes.length} scenes · revision {plan.revision}</span></button></li>)}</ul>}</div></div>}
+      {saved && !requestedId && <a href={`#/p/${projectId}/assemble/footage/${saved.id}`}>Open this production</a>}
       {draft && saved && <div className="song-editor"><div className="song-editor-heading"><div><h3>{saved.title}</h3><p className="small">Revision {saved.revision} · all times refer to the original source video.</p></div><span className="small">{changed ? 'Unsaved changes' : 'Saved'}</span></div>
         {planSource ? <p>Source: <strong>{planSource.title}</strong> · {seconds(planSource.durationMs ?? 0)}s</p> : <p className="notice">The source video is no longer available in this studio.</p>}
         {planSource && !savedSource && <p className="small">The source no longer matches this saved revision. Copy saved cut list is unavailable.</p>}

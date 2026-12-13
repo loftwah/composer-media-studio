@@ -39,6 +39,8 @@ export function normalizeStudioSignInRoute(hash) {
     if (route.view !== "project" || route.unknownTab)
         return "";
     const base = `#/p/${route.projectId}/${route.tab}`;
+    if (route.production)
+        return `${base}/${route.production.kind}/${route.production.id}`;
     if (route.comparisonLink)
         return route.compareIds ? `${base}/compare/${route.compareIds.join("/")}` : "";
     return base;

@@ -33,6 +33,13 @@ export function parseStudioHash(hash = "") {
                 return { view: "project", projectId: id, tab: "library", comparisonLink: true, compareIds };
             return { view: "project", projectId: id, tab: "library", comparisonLink: true };
         }
+        const kind = parts[3], target = parts[4] ?? "";
+        if (tab === "assemble" && parts.length === 5 &&
+            ((kind === "song" && /^plan_[a-f0-9]{32}$/.test(target)) ||
+                (kind === "footage" && /^foot_[a-f0-9]{32}$/.test(target)) ||
+                (kind === "promo" && /^promo_[a-f0-9]{32}$/.test(target)))) {
+            return { view: "project", projectId: id, tab, production: { kind, id: target } };
+        }
         if (parts.length <= 3) {
             if (tab === undefined || tab === "") {
                 return { view: "project", projectId: id, tab: "library" };

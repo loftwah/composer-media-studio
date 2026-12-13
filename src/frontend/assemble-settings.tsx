@@ -258,6 +258,8 @@ function CompositionCard({
 }
 
 export function Assemble({
+  production,
+  canPublish,
   projectId,
   canEdit,
   onSongStoryboard,
@@ -293,12 +295,14 @@ export function Assemble({
     : Boolean(compose.title.trim() || compose.shotIds.length || compose.audioTracks.length || compose.audioAssetId || compose.slateAssetId);
   return (
     <>
-      {/* A returning owner opens Assemble to continue saved work. The music
-          plan and its Director lead the page; creating a promo or a footage
-          cut follows, so an existing plan is not buried under empty forms. */}
-      <SongPlans key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} onSceneTakeDraft={onSceneTakeDraft} generations={generations} />
-      <PromoBriefs key={`promo-${projectId}`} projectId={projectId} canEdit={canEdit} onVoiceDraft={onVoiceDraft} desk={{ assets, compositions, generations }} />
-      <FootagePlans key={`footage-${projectId}`} projectId={projectId} assets={assets} canEdit={canEdit} onAssetSaved={onAssetSaved} />
+      {production && <nav className="row" aria-label="Production">
+        <a href="#/">All productions</a>
+        <a href={`#/p/${projectId}/assemble`}>All assembly tools</a>
+      </nav>}
+      {(!production || production.kind === "song") && <SongPlans canPublish={canPublish} requestedId={production?.id} key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} onSceneTakeDraft={onSceneTakeDraft} generations={generations} />}
+      {(!production || production.kind === "promo") && <PromoBriefs requestedId={production?.id} key={`promo-${projectId}`} projectId={projectId} canEdit={canEdit} onVoiceDraft={onVoiceDraft} desk={{ assets, compositions, generations }} />}
+      {(!production || production.kind === "footage") && <FootagePlans requestedId={production?.id} key={`footage-${projectId}`} projectId={projectId} assets={assets} canEdit={canEdit} onAssetSaved={onAssetSaved} />}
+      {(!production || production.kind === "song") && <>
       <div className="spread">
         <h2 style={{ margin: 0 }}>Storyboard and assembly</h2>
         <span className="small">
@@ -632,6 +636,7 @@ export function Assemble({
           />
         ))}
       </div>
+      </>}
     </>
   );
 }
