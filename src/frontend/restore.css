@@ -33,7 +33,6 @@
   display: grid;
   gap: 0.6rem;
   min-width: 0;
-  border-top: 1px solid var(--line);
   padding-top: 0.9rem;
 }
 .restore-preview .eyebrow {
@@ -58,7 +57,6 @@
 }
 .restore-facts > div {
   min-width: 0;
-  border-top: 1px solid var(--line);
   padding-top: 0.5rem;
 }
 .restore-facts dt {
@@ -87,7 +85,6 @@
   overflow-wrap: anywhere;
 }
 .restore-warnings {
-  border-top: 1px solid var(--line);
   padding-top: 0.6rem;
   font-size: 0.85rem;
 }

@@ -43,7 +43,6 @@
   margin: 0 0 1.4rem;
   padding: clamp(0.8rem, 2vw, 1.2rem);
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
   box-shadow: var(--shadow);
 }
@@ -91,7 +90,6 @@
   margin: 0 0 1.2rem;
   padding: clamp(0.9rem, 2vw, 1.3rem);
   background: var(--surface);
-  border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
 }
 
@@ -99,22 +97,15 @@
   margin: 0 0 0.5rem;
   padding: 0.7rem 0.9rem;
   border-radius: var(--radius);
-  border: 1px solid var(--line);
   background: var(--paper-deep);
 }
 
 .review-verdict.approved {
-  border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
   background: color-mix(in srgb, var(--ok) 10%, var(--surface));
 }
 
 .review-verdict.changes {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-
-.review-verdict.waiting {
-  border-color: var(--line);
 }
 
 .review-form {
@@ -123,7 +114,6 @@
   max-width: 44rem;
   margin-top: 1rem;
   padding-top: 1rem;
-  border-top: 1px solid var(--line);
 }
 
 .review-form label,
@@ -141,7 +131,6 @@
   width: 100%;
   min-height: 42px;
   padding: 0.55rem 0.65rem;
-  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--field);
   color: var(--ink);
@@ -158,7 +147,6 @@
   gap: 0.7rem;
   align-items: end;
   padding: 0.7rem;
-  border: 1px dashed var(--line);
   border-radius: var(--radius);
 }
 
@@ -180,7 +168,6 @@ fieldset.review-anchor {
 
 .review-confirm {
   padding: 0.8rem;
-  border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent-soft);
 }
@@ -195,7 +182,6 @@ fieldset.review-anchor {
 
 .review-feedback-item {
   padding: 0.75rem 0.9rem;
-  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--field);
 }
@@ -224,7 +210,6 @@ fieldset.review-anchor {
   min-height: 32px;
   margin-top: 0.25rem;
   padding: 0.15rem 0.5rem;
-  border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--paper-deep);
   color: var(--teal);
@@ -284,7 +269,6 @@ fieldset.review-anchor {
 .review-compare-side {
   min-width: 0;
   padding: clamp(0.8rem, 2vw, 1.1rem);
-  border: 1px solid var(--line);
   border-radius: calc(var(--radius) + 4px);
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -385,7 +369,6 @@ fieldset.review-anchor {
 
 .review-create {
   padding: 1rem;
-  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -413,7 +396,6 @@ fieldset.review-anchor {
 .review-create select {
   min-height: 42px;
   padding: 0.5rem 0.6rem;
-  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--field);
   color: var(--ink);
@@ -427,7 +409,6 @@ fieldset.review-anchor {
   align-items: center;
   margin: 0.7rem 0 0;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--accent-soft);
 }
@@ -436,7 +417,6 @@ fieldset.review-anchor {
   flex: 1 1 20rem;
   min-height: 38px;
   padding: 0.4rem 0.55rem;
-  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--field);
   color: var(--ink);
@@ -504,7 +484,6 @@ fieldset.review-anchor {
 .review-room-card {
   margin-top: 0.8rem;
   padding: 0.8rem;
-  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--field);
 }
@@ -554,13 +533,11 @@ fieldset.review-anchor {
 
 .review-feedback-owner li {
   padding: 0.55rem 0.65rem;
-  border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--paper);
 }
 
 .review-feedback-owner li.resolved {
-  border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
   opacity: 0.75;
 }
 
@@ -572,7 +549,6 @@ fieldset.review-anchor {
 
 .review-compare {
   padding: 1rem;
-  border: 1px solid var(--accent);
   border-radius: var(--radius);
   background: var(--surface);
 }
@@ -586,7 +562,6 @@ fieldset.review-anchor {
 .review-compare-grid figure {
   margin: 0;
   padding: 0.6rem;
-  border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--field);
 }
@@ -614,7 +589,6 @@ fieldset.review-anchor {
 
 .review-compare-empty {
   padding: 1rem;
-  border: 1px dashed var(--line);
   border-radius: var(--radius);
   color: var(--muted);
 }
