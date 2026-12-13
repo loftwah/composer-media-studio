@@ -1338,7 +1338,7 @@ export async function createStoryboardFromSongPlan(env, project, planId, input) 
     const takeMs = Number(take.duration_ms);
     if (!Number.isSafeInteger(sceneMs) || sceneMs <= 0 || !Number.isSafeInteger(takeMs) || takeMs < sceneMs)
       throw new HttpError(400, `Scene ${index + 1} needs a take at least as long as its timing. Choose a longer take or adjust the scene.`, "take_duration_mismatch");
-    const start = starts.get(scene.id) ?? 0;
+    const start = starts.get(scene.id) ?? scene.inPointMs ?? 0;
     const end = start + sceneMs;
     if (!Number.isSafeInteger(end) || end > takeMs)
       throw new HttpError(400, `Scene ${index + 1} extends past its selected take. Choose an earlier in-point.`, "take_duration_mismatch");
@@ -1355,7 +1355,7 @@ export async function createStoryboardFromSongPlan(env, project, planId, input) 
   if (spec.totalMs !== song.endMs - song.startMs || spec.shots.some((shot, index) => shot.durationMs !== song.scenes[index].endMs - song.scenes[index].startMs))
     throw new HttpError(409, "A take changed while preparing the storyboard. Reload the plan and review the ranges.", "take_changed");
   spec.originSongPlan = { id: plan.id, revision, songSha256: plan.song_sha256, sourceStartMs: song.startMs, sourceEndMs: song.endMs, scenes: originScenes };
-  const orderedStarts = song.scenes.map(scene => starts.get(scene.id) ?? 0);
+  const orderedStarts = song.scenes.map(scene => starts.get(scene.id) ?? scene.inPointMs ?? 0);
   const cutKey = JSON.stringify(audioRole === "music" ? { projectId: project.id, planId: plan.id, revision, orderedStarts } : { projectId: project.id, planId: plan.id, revision, orderedStarts, audioRole });
   const compositionId = audioRole !== "music" || orderedStarts.some(Boolean)
     ? `cmp_song_cut_${(await sha256Hex(new TextEncoder().encode(cutKey))).slice(0, 40)}`

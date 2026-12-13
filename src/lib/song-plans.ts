@@ -49,6 +49,7 @@ export interface SongPlanScene {
   direction: string;
   referenceAssetId: string | null;
   selectedTakeId: string | null;
+  inPointMs?: number;
   takeNotes?: { assetId: string; note: string }[];
   subjectOrigin?: SubjectOrigin;
 }
@@ -176,8 +177,12 @@ async function validateSpec(env: SongPlanEnv, project: SongPlanProject, song: So
     const referenceAssetId = entry.referenceAssetId || null;
     const selectedTakeId = entry.selectedTakeId || null;
     if (referenceAssetId) await asset(env, project, referenceAssetId, 'image');
-    if (selectedTakeId) await asset(env, project, selectedTakeId, 'video');
+    const take = selectedTakeId ? await asset(env, project, selectedTakeId, 'video') : null;
     const prior = previousScenes.find(scene => scene.id === entry.id);
+    const inPointMs = Object.hasOwn(entry, 'inPointMs') ? integer(entry.inPointMs, 'Take in-point')
+      : prior?.selectedTakeId === selectedTakeId ? prior.inPointMs ?? 0 : 0;
+    if (inPointMs < 0 || (inPointMs && (!take?.duration_ms || inPointMs + to - from > take.duration_ms)))
+      fail('Choose an in-point that leaves enough footage for the scene');
     // An older editor can change timing without discarding the shortlist.
     const notes = Object.hasOwn(entry, 'takeNotes') ? entry.takeNotes : prior?.takeNotes ?? [];
     if (!Array.isArray(notes) || notes.length > 6) fail('Keep up to six takes per scene');
@@ -204,7 +209,7 @@ async function validateSpec(env: SongPlanEnv, project: SongPlanProject, song: So
         newOrigins.push(subjectOrigin);
       }
     }
-    scenes.push({ id: entry.id, startMs: from, endMs: to, direction, referenceAssetId, selectedTakeId, ...(takeNotes.length ? {takeNotes} : {}), ...(subjectOrigin ? {subjectOrigin} : {}) });
+    scenes.push({ id: entry.id, startMs: from, endMs: to, direction, referenceAssetId, selectedTakeId, ...(inPointMs ? {inPointMs} : {}), ...(takeNotes.length ? {takeNotes} : {}), ...(subjectOrigin ? {subjectOrigin} : {}) });
     cursor = to;
   }
   if (cursor !== endMs) fail('Scenes must cover the whole chosen segment');

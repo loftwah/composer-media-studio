@@ -107,3 +107,21 @@ test('audio role is explicit, isolated and idempotent without rewriting existing
   await assert.rejects(createStoryboardFromSongPlan(env,project,plan.id,{expectedRevision:2,audioRole:'voice'}),e=>e.code==='storyboard_changed');
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM generations').first()).n,0);
 });
+
+test('saved trim survives old editors, drives storyboard identity and clears on replacement',async()=>{
+ const {env,project,plan}=await fixture();
+ await env.DB.prepare('UPDATE assets SET duration_ms=5600 WHERE id=?1').bind('asset_take01').run();
+ const edit=(inPointMs)=>updateSongPlan(env,project,plan.id,{...plan,expectedRevision:2,scenes:plan.scenes.map((s,i)=>i?s:{...s,inPointMs})});
+ for(const bad of [-1,0.1,601,null])await assert.rejects(edit(bad),e=>e.status===400);
+ const changed=await edit(600);
+ assert.equal(changed.scenes[0].inPointMs,600);
+ const retained=await updateSongPlan(env,project,plan.id,{...plan,expectedRevision:3});
+ assert.equal(retained.scenes[0].inPointMs,600);
+ const args={expectedRevision:4,allowTrim:true};
+ const one=await createStoryboardFromSongPlan(env,project,plan.id,args);
+ assert.equal(one.composition.shots[0].trimStartMs,600);
+ const two=await createStoryboardFromSongPlan(env,project,plan.id,{...args,sceneStarts:plan.scenes.map(s=>({sceneId:s.id,startMs:0}))});
+ assert.notEqual(one.composition.id,two.composition.id);
+ const swapped=await updateSongPlan(env,project,plan.id,{...plan,expectedRevision:4,scenes:plan.scenes.map((s,i)=>i?s:{...s,selectedTakeId:null})});
+ assert.equal(swapped.scenes[0].inPointMs,undefined);
+});

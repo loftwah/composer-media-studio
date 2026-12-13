@@ -86,3 +86,25 @@ For the same timing preview as Assemble, use `beatGrid` in
 milliseconds and the cut number (one-based, zero for all). Inspect the returned
 times before saving. A null result means the clock or cuts need adjustment.
 Only the resulting scene times are saved. The tap history stays in the editor.
+
+## Reopen a rough cut
+
+A saved scene can include `inPointMs`, the first millisecond to use from
+its selected video. The out-point is the in-point plus the scene length.
+In `studio_update_song_plan`, omit the field to keep the current value for
+the same take. A different take starts at zero unless you supply its own
+in-point. Pass zero to reset it. Read back the revision after saving.
+
+`studio_storyboard_from_song_plan` uses those saved times unless you explicitly
+supply the full `sceneStarts` array. Partial takes still require trim consent.
+The local renderer and release kit run in the browser. No MCP export, provider
+job, upload or publication follows a plan edit.
+
+The release kit includes `cut.json`. Use the same source song, segment and
+scene count. The video fingerprints must match files in the current project.
+Review the proposed scene times and trims before restoring to the draft.
+For local agent integrations, `replayCut` in `src/frontend/cut-clock.ts`
+returns that same proposed scene list from the current plan, project assets
+and cut list text. It ignores imported editorial notes, directions, rights
+and asset IDs. A receipt does not authenticate its author. The kit excludes
+source media. Keep the private project archive for complete recovery.

@@ -1,3 +1,4 @@
+import { paintMatte } from './cut-matte.ts';
 // Local-only, bounded H.264/AAC MP4. No provider, uploads or background jobs.
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import type { CompositionV1, MediaAssetV1 } from './contracts';
@@ -10,7 +11,7 @@ const MAX_INPUT = 128 * 1024 * 1024;
 const MAX_OUTPUT = 64 * 1024 * 1024;
 const FPS = 30;
 function checkAbort(signal: AbortSignal) { if (signal.aborted) throw new DOMException('Rendering cancelled', 'AbortError'); }
-async function readAsset(asset: MediaAssetV1, signal: AbortSignal): Promise<Blob> {
+export async function readAsset(asset: MediaAssetV1, signal: AbortSignal): Promise<Blob> {
   const url = new URL(asset.file, location.origin);
   if (url.origin !== location.origin || !/^\/api\/assets\/[a-z0-9_]+\/file$/.test(url.pathname)) throw new Error('An input does not belong to this Studio.');
   const response = await fetch(url, { credentials: 'same-origin', redirect: 'error', signal });
@@ -30,9 +31,9 @@ async function readAsset(asset: MediaAssetV1, signal: AbortSignal): Promise<Blob
   if (total !== asset.bytes) throw new Error(`${asset.title} did not match its recorded size.`);
   return new Blob(chunks, { type: asset.mime });
 }
-export function validateLocalInputs(composition: CompositionV1, assets: MediaAssetV1[]) {
+export function validateLocalInputs(composition: CompositionV1, assets: MediaAssetV1[], singleExcerpt = false) {
   const shots = composition.shots.map(shot => assets.find(asset => asset.id === shot.assetId && asset.kind === 'video'));
-  if (shots.length < 2 || shots.length > MAX_SHOTS || shots.some(shot => !hasStoryboardDuration(shot?.durationMs))) throw new Error('Choose two to six available video clips, each no longer than 16 seconds.');
+  if (shots.length < (singleExcerpt ? 1 : 2) || shots.length > MAX_SHOTS || shots.some(shot => !hasStoryboardDuration(shot?.durationMs))) throw new Error('Choose two to six available video clips, each no longer than 16 seconds.');
   const clips = shots as MediaAssetV1[];
   const ranges = composition.shots.map((shot, index) => shotRange(shot, clips[index]));
   if (ranges.some(range => !range)) throw new Error('A saved shot has an invalid trim range. Open the storyboard and review it.');
@@ -48,24 +49,29 @@ export function validateLocalInputs(composition: CompositionV1, assets: MediaAss
   if ([...clips, ...(sound ? [sound] : [])].some(asset => !Number.isSafeInteger(asset.bytes) || asset.bytes <= 0) || clips.reduce((sum, asset) => sum + asset.bytes, sound?.bytes ?? 0) > MAX_INPUT) throw new Error('The selected media exceeds the 128 MiB local input limit or has an unknown size.');
   return { clips, ranges: selected, totalMs, sound };
 }
-export async function renderLocalMp4(composition: CompositionV1, assets: MediaAssetV1[], signal: AbortSignal, progress: (message: string) => void, captions?: CaptionSnapshot, framing: Framing = defaultFraming, captionStyle: CaptionStyle = 'classic'): Promise<Blob> {
+export async function renderLocalMp4(composition: CompositionV1, assets: MediaAssetV1[], signal: AbortSignal, progress: (message: string) => void, captions?: CaptionSnapshot, framing: Framing = defaultFraming, captionStyle: CaptionStyle = 'classic', songSegment?: AudioBuffer, softFill = false): Promise<Blob> {
   if (typeof VideoEncoder === 'undefined') throw new Error('This browser does not support the required video encoder.');
-  const { clips, ranges, totalMs, sound } = validateLocalInputs(composition, assets);
-  if (sound && typeof AudioEncoder === 'undefined') throw new Error('This browser does not support the required audio encoder.');
+  const { clips, ranges, totalMs, sound } = validateLocalInputs(composition, assets, !!songSegment);
+  if (songSegment && (sound || songSegment.numberOfChannels !== 2 || songSegment.sampleRate !== 44100 ||
+      Math.abs(songSegment.length - totalMs * 44.1) > 1)) throw new Error('The song segment must match this cut.');
+  if ((sound || songSegment) && typeof AudioEncoder === 'undefined') throw new Error('This browser does not support the required audio encoder.');
   const first = clips[0];
   const outputFrame = resolveFrame(framing, first);
   const { width, height } = outputFrame;
   const bitrate = framing.quality === 'hd' ? 4000000 : 1200000;
-  if (!await canEncodeVideo('avc', { width, height, bitrate }) || (sound && !await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 44100, bitrate: 128000 }))) throw new Error('This browser cannot encode the required H.264/AAC MP4. Try a current supported browser.');
+  if (!await canEncodeVideo('avc', { width, height, bitrate }) || ((sound || songSegment) && !await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 44100, bitrate: 128000 }))) throw new Error('This browser cannot encode the required H.264/AAC MP4. Try a current supported browser.');
   const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false }); if (!context) throw new Error('This browser cannot create a video canvas.');
   const paintCaption = createCaptionPainter(context, width, height, captions, captionStyle);
+  const matte = document.createElement('canvas');
+  matte.width = Math.round(width/48); matte.height = Math.round(height/48);
+  const background = softFill ? matte.getContext('2d') : null;
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
-  output.setMetadataTags({ comment: framingNote(outputFrame) });
+  output.setMetadataTags({ comment: framingNote(outputFrame) + (softFill ? '; soft background' : '') });
   const video = new CanvasSource(canvas, { codec: 'avc', bitrate }); output.addVideoTrack(video, { frameRate: FPS });
   let audio: AudioBufferSource | undefined;
-  let mixed: AudioBuffer | undefined;
+  let mixed = songSegment;
   if (sound) {
     progress('Reading the mixed soundtrack…');
     const bytes = await (await readAsset(sound, signal)).arrayBuffer(); checkAbort(signal);
@@ -74,6 +80,8 @@ export async function renderLocalMp4(composition: CompositionV1, assets: MediaAs
     if (Math.abs(decoded.duration * 1000 - totalMs) > 100) throw new Error('The decoded soundtrack does not match the storyboard duration. Mix and save it again.');
     const source = offline.createBufferSource(); source.buffer = decoded; source.connect(offline.destination); source.start(0);
     mixed = await offline.startRendering(); checkAbort(signal);
+  }
+  if (mixed) {
     audio = new AudioBufferSource({ codec: 'aac', bitrate: 128000 }); output.addAudioTrack(audio);
   }
   try {
@@ -107,12 +115,19 @@ export async function renderLocalMp4(composition: CompositionV1, assets: MediaAs
             // Hold the last decoded picture through a sub-frame audio tail without changing the saved timing.
             times[frames - 1] = Math.max(firstTime, endTime - 0.000001);
           }
-          const sink = new CanvasSink(track, { width, height, fit: outputFrame.fit, poolSize: 2 });
+          const aspect = await track.getDisplayWidth() / await track.getDisplayHeight();
+          const pictureWidth = softFill ? Math.min(width,Math.round(height*aspect)) : width;
+          const pictureHeight = softFill ? Math.min(height,Math.round(width/aspect)) : height;
+          const sink = new CanvasSink(track, { width:pictureWidth, height:pictureHeight, fit: outputFrame.fit, poolSize: 2 });
           let frame = 0;
           for await (const sample of sink.canvasesAtTimestamps(times)) {
             checkAbort(signal);
             if (!sample) throw new Error(`${clip.title} has a missing video frame.`);
-            context.drawImage(sample.canvas, 0, 0, width, height);
+            if (background && (pictureWidth<width || pictureHeight<height)) {
+              paintMatte(background,sample.canvas,pictureWidth,pictureHeight);
+              context.drawImage(matte,0,0,width,height);
+            }
+            context.drawImage(sample.canvas, Math.floor((width-pictureWidth)/2), Math.floor((height-pictureHeight)/2), pictureWidth, pictureHeight);
             paintCaption((cursor + frame / FPS) * 1000);
             await video.add(cursor + frame / FPS, Math.min(1 / FPS, duration - frame / FPS), { keyFrame: frame === 0 });
             frame++;

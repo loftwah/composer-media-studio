@@ -27,3 +27,8 @@ test('local MP4 validates saved ranges and measures the soundtrack against the t
  assert.throws(()=>validateLocalInputs(trimmed,[...assets.slice(0,2),audio]),/match the storyboard/);
  assert.throws(()=>validateLocalInputs({...trimmed,totalMs:4000},assets),/duration does not match/);
 });
+test('one-shot social excerpt requires the explicit excerpt path',()=>{
+ const excerpt={shots:[{assetId:'clip_1',trimStartMs:100,trimEndMs:900}],audioAssetId:null,totalMs:800};
+ assert.throws(()=>validateLocalInputs(excerpt,[clip('clip_1')]),/two to six/);
+ assert.equal(validateLocalInputs(excerpt,[clip('clip_1')],true).totalMs,800);
+});
