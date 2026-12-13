@@ -1,3 +1,4 @@
+import { ProjectWork, type WorkProps } from "./project-work";
 import { composerShare } from "../lib/composer-share.ts";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -469,6 +470,7 @@ function AssetViewer({ projectId, asset, still, launchKitUrl, reentryUrl }: View
           <a href={`#/p/${encodeURIComponent(projectId)}/assemble/song/${encodeURIComponent(asset.songOutput.planId)}`}>Open current cut</a>
         </p>}
         {isVideo && !asset.songOutput && <PrivateFootageReceipt key={asset.id} assetId={asset.id}/>}
+        {/^asset_[a-f0-9]{32}$/.test(asset.id) && <a href={`#/p/${encodeURIComponent(projectId)}/work/asset/${asset.id}`}>Plan work for this file</a>}
         <AssetUses key={`uses-${asset.id}`} projectId={projectId} assetId={asset.id}/>
         {isVideo && <details className="asset-technical"><summary>Restyle this clip</summary><FootageRestyle key={asset.id} projectId={projectId} assetId={asset.id}/></details>}
         <details className="asset-technical"><summary>Technical details</summary><dl className="kv"><dt>SHA-256</dt><dd>{asset.sha256}</dd></dl>{localRender && <p>{asset.caption}</p>}{shareProvenance && <div><p>{shareProvenance.credit}</p><p><a href={shareProvenance.catalogue} target="_blank" rel="noopener noreferrer">Share catalogue record</a>{shareProvenance.source && <> · <a href={shareProvenance.source} target="_blank" rel="noopener noreferrer">Source notes</a></>}</p></div>}</details>
@@ -484,6 +486,7 @@ function AssetViewer({ projectId, asset, still, launchKitUrl, reentryUrl }: View
 }
 
 let root: Root | undefined;
+export function renderWork(container:HTMLElement,props:WorkProps):void { root ??= createRoot(container); flushSync(()=>root!.render(<ProjectWork key={props.project.id} {...props}/>)); }
 export function renderLibrary(container: HTMLElement, props: LibraryProps): void { root ??= createRoot(container); flushSync(() => root!.render(<Library {...props}/>)); }
 export function renderViewer(container: HTMLElement, props: ViewerProps): void { root ??= createRoot(container); flushSync(() => root!.render(<AssetViewer {...props}/>)); }
 export function renderCreate(container: HTMLElement, props: CreateProps): void { root ??= createRoot(container); flushSync(() => root!.render(<CreateWorkbench {...props}/>)); }

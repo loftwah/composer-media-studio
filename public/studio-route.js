@@ -12,6 +12,7 @@ export const PROJECT_TABS = Object.freeze([
     "create",
     "assemble",
     "history",
+    "work",
     "publish",
     "review",
     "settings",
@@ -33,6 +34,10 @@ export function parseStudioHash(hash = "") {
                 return { view: "project", projectId: id, tab: "library", comparisonLink: true, compareIds };
             return { view: "project", projectId: id, tab: "library", comparisonLink: true };
         }
+        if (tab === "work" && parts.length === 5 && parts[3] === "asset" && /^asset_[a-f0-9]{32}$/.test(parts[4]))
+            return { view: "project", projectId: id, tab, workAsset: parts[4] };
+        if (tab === "work" && parts.length === 4 && /^work_[a-f0-9]{32}$/.test(parts[3]))
+            return { view: "project", projectId: id, tab, workId: parts[3] };
         const kind = parts[3], target = parts[4] ?? "";
         if (tab === "assemble" && parts.length === 5 &&
             ((kind === "song" && /^plan_[a-f0-9]{32}$/.test(target)) ||

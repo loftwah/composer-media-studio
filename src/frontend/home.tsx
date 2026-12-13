@@ -50,6 +50,32 @@ function ProjectCard({ project }: { project: ProjectSummaryV1 }) {
     </button>
   );
 }
+function WorkQueue({projects}:{projects:ProjectSummaryV1[]}) {
+  const [filter,setFilter]=useState("");
+  const [expanded,expand]=useState(false);
+  const query=filter.trim().toLowerCase();
+  const all=projects.flatMap(project=>(project.attention??[]).map(row=>({project,row})))
+    .filter(({project,row})=>[project.name,row.title,row.stage,row.due,row.kind].join(" ").toLowerCase().includes(query))
+    .sort((a,b)=>(a.row.due||"9999").localeCompare(b.row.due||"9999"));
+  if(!projects.length)return null;
+  const matches=projects.filter(p=>p.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  return <section className="work-queue">
+    <div className="creative-section-head"><h2>Work across studios</h2>
+      <select aria-label="Open project work" value="" onChange={e=>{if(e.target.value)location.hash=e.target.value}}>
+        <option value="">Open project work…</option>
+        {projects.map(p=><option key={p.id} value={path(p,"work")}>{p.name}</option>)}
+      </select>
+      <input type="search" aria-label="Search studios and tasks" placeholder="Search studios and tasks" value={filter} onChange={e=>setFilter(e.target.value)}/>
+    </div>
+    {filter ? matches.length ? matches.map(p=><a key={p.id} href={path(p,"work")}>{p.name} · Open work →</a>) : !all.length && <span role="status">No matching work</span> : null}
+    {all.length ? all.slice(0,expanded||filter?undefined:4).map(({project:p,row})=>
+        <a key={p.id+row.kind+row.id} href={path(p,row.kind==="work"?"work/"+row.id:row.kind==="jobs"?"history":"review")}>
+          <strong>{row.kind==="notes"?count(Number(row.title),"open review note"):row.kind==="jobs"?count(Number(row.title),"job")+" to check":row.title}</strong>
+          <span>{p.name}{row.stage==="waiting"?" · Waiting":""}{row.due?" · Due "+row.due:""} →</span>
+        </a>) : !filter && <span>Choose a studio to plan work, record a decision or prepare an agent handoff.</span>}
+    {!filter&&all.length>4&&<button type="button" className="secondary" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded?"Show fewer":`Show all ${all.length}`}</button>}
+  </section>;
+}
 function Productions({ projects }: { projects: ProjectSummaryV1[] }) {
   const [query, search] = useState("");
   const [showAll, expand] = useState(false);
@@ -102,6 +128,7 @@ function Home({
           </button>
         )}
       </header>
+      <WorkQueue projects={projects}/>
       <Productions projects={projects} />
       <nav className="creative-local-tools" aria-label="Edit files on this device">
         <a href="/tools/images">Edit images</a>
@@ -263,6 +290,7 @@ export {
   renderCreate,
   renderHistory,
   renderPublish,
+  renderWork,
   renderAssemble,
   renderSettings,
   unmountMedia,

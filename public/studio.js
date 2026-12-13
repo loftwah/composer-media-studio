@@ -502,7 +502,7 @@ async function boot() {
       if (route.comparisonLink) consumeComparisonLink(route, openedHash);
     }
     if (state.view === "project" && state.tab === "review") await loadReviewRooms(state.projectId).catch((error) => { state.reviewRooms = []; notify(error.message, "bad"); });
-    if (state.view === "home") await creativeModuleReady;
+    if (state.view === "home" || state.tab === "work" || route.production) await creativeModuleReady;
   }
   bootReady = true;
   render();
@@ -655,6 +655,15 @@ function render() {
     }
     if (creativeHome && state.tab === "assemble" && state.project?.id === state.projectId) {
       renderReactAssemble();
+      mediaMounted = true;
+    }
+    if (creativeHome && state.tab === "work" && state.project?.id === state.projectId) {
+      creativeHome.renderWork(app.querySelector("#creative-media"), {
+        project: state.project, workId: parseHash().workId,
+        canEdit: Boolean(state.session?.actions.includes("edit")),
+        active: parseHash().workAsset ? {kind:"asset",id:parseHash().workAsset} : workingOn.get(state.projectId),
+        productions: state.projects.find(p=>p.id===state.projectId)?.productions ?? [],
+      });
       mediaMounted = true;
     }
     if (creativeHome && state.tab === "settings" && state.project?.id === state.projectId) {
@@ -943,6 +952,10 @@ async function refreshUncertainHistory(projectId) {
 }
 
 const projectSectionHelp = {
+  work: {
+    summary: "Keep the next step, its due date and the reason for a change with the project.",
+    context: "People and agents with project access can read tasks. Editors can update them. Marking a task done does not approve, publish or send anything.",
+  },
   library: {
     summary: "Find, upload or reuse the pictures, clips and sounds saved in this studio. Open a file to preview or download it.",
     context: "Use storage health to check the saved files and Used in to trace where a file appears. An upload goes into this studio’s library.",
@@ -1024,6 +1037,7 @@ function projectView() {
     ${productionReturn(project)}
     <section class="project-panel" id="project-panel" role="tabpanel" aria-labelledby="project-tab-${state.tab}" tabindex="0">
       ${explainProjectSection(state.tab)}
+      ${state.tab === "work" ? (creativeHome ? '<div id="creative-media"></div>' : '<p role="alert">Project work could not load. Reload Studio to try again.</p>') : ""}
       ${state.tab === "library" ? (creativeHome ? '<div id="creative-media"></div>' : libraryView()) : ""}
       ${state.tab === "create" ? `${createDraftRecovery()}${sceneTakeDraftContext()}<div data-create-project="${esc(project.id)}">${creativeHome ? '<div id="creative-media"></div>' : createView()}</div>` : ""}
       ${state.tab === "assemble" ? (creativeHome ? '<div id="creative-media"></div>' : composeView()) : ""}

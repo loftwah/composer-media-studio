@@ -430,3 +430,37 @@ test('subject read tools share private version history and enforce OAuth project
     assert.equal((await call(env,'/mcp',{method:'POST',headers:{authorization:'Bearer '+token}})).status,401);
   } finally { await client.close(); }
 });
+
+test('project work follows current OAuth scope and rejects stale edits and outside links',async()=>{
+ const {env,project}=await setup(),cookie='studio_session='+await createSession(env);
+ const connectWork=async scope=>{
+   const token=await flow(env,project,cookie,scope);
+   const client=new Client({name:'work-test',version:'1.0'},{versionNegotiation:{mode:'auto'}});
+   await client.connect(new StreamableHTTPClientTransport(new URL(resource),{requestInit:{headers:{authorization:'Bearer '+token}},fetch:(url,init)=>worker.fetch(new Request(url,init),env)}));
+   return client;
+ };
+ const reader=await connectWork('studio.read'),editor=await connectWork('studio.read studio.edit');
+ try{
+   const args={projectId:project.id,title:'Check workspace',note:'Private reason',stage:'next',target:'settings',due:'2027-01-02'};
+   const save=(client,patch={})=>client.callTool({name:'studio_save_work',arguments:{...args,...patch}});
+   const read=(patch={})=>reader.callTool({name:'studio_list_work',arguments:{projectId:project.id,...patch}});
+   assert.equal((await save(reader)).isError,true);
+   assert.equal((await read({projectId:'prj_wrong'})).isError,true);
+   for(const patch of [{target:'https://invalid.test'},{target:'asset:missing'},{due:'2027-02-31'},{stage:'approved'},{projectId:'other'}])assert.equal((await save(editor,patch)).isError,true);
+   const created=await save(editor);
+   assert.equal(created.isError,undefined,JSON.stringify(created));
+   const {item}=created.structuredContent;
+   assert.equal(item.source,'agent');
+   assert.equal((await read()).structuredContent.items[0].id,item.id);
+   const state=async()=> (await reader.callTool({name:'studio_list_projects',arguments:{}})).structuredContent.projects[0].attention;
+   assert.equal((await state())[0].id,item.id);
+   assert.equal((await state())[0].note,undefined);
+   const done={id:item.id,expectedRevision:1,stage:'done',note:'Checked'};
+   assert.equal((await save(editor,done)).structuredContent.item.revision,2);
+   assert.equal((await save(editor,done)).isError,true);
+   assert.deepEqual(await state(),[]);
+   const history=(await read({workId:item.id})).structuredContent.history;
+   assert.deepEqual(history.map(h=>h.note),['Checked','Private reason']);
+   for(const table of ['generations','publications','review_rooms'])assert.equal((await env.DB.prepare('SELECT count(*) n FROM '+table).first()).n,0);
+ }finally{await reader.close();await editor.close()}
+});

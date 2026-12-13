@@ -38,6 +38,8 @@ export function normalizeStudioSignInRoute(hash: unknown): string {
     return `#/a/${route.projectId}/${route.assetId}`;
   if (route.view !== "project" || route.unknownTab) return "";
   const base = `#/p/${route.projectId}/${route.tab}`;
+  if (route.workAsset) return `${base}/asset/${route.workAsset}`;
+  if (route.workId) return `${base}/${route.workId}`;
   if (route.production) return `${base}/${route.production.kind}/${route.production.id}`;
   if (route.comparisonLink)
     return route.compareIds ? `${base}/compare/${route.compareIds.join("/")}` : "";

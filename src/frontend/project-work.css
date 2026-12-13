@@ -1,0 +1,90 @@
+.project-work,
+.work-queue,
+.task-detail,
+.project-work fieldset,
+.project-work label,
+.work-list {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.project-work :is(p, h2, h3),
+.work-list p,
+.work-queue h2 {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.project-work :is(fieldset, legend) {
+  border: 0;
+  padding: 0;
+}
+.project-work legend {
+  font-size: 1.18rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+.work-columns,
+.work-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.4rem;
+}
+.project-work :is(input, textarea, select),
+.work-queue input {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.work-queue input {
+  width: min(100%, 19rem);
+}
+.work-queue .creative-section-head {
+  margin: 0;
+}
+.work-queue > a {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.6rem 0;
+}
+.work-queue > button {
+  justify-self: start;
+}
+.work-list button {
+  text-align: left;
+  display: grid;
+  white-space: normal;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.work-list button[aria-pressed='true'] {
+  background: var(--paper-deep);
+}
+.task-detail {
+  padding: 1rem;
+  background: var(--surface);
+  margin-bottom: 1rem;
+}
+.task-detail article {
+  padding-block: 0.8rem;
+}
+.task-detail summary {
+  cursor: pointer;
+  padding-block: 0.45rem;
+}
+@media (max-width: 760px) {
+  .work-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .work-pair {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+}
+.work-queue select {
+  min-width: 0;
+  max-width: 100%;
+  width: min(100%, 19rem);
+}
