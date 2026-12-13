@@ -155,3 +155,10 @@
 .promo-desk-copy-fallback { max-width: 75ch; margin: .6rem 0 0; }
 .promo-desk-copy-fallback textarea { min-height: 8rem; overflow-wrap: anywhere; }
 .promo-desk-note { margin: 0.6rem 0 0; color: var(--muted); max-width: 75ch; }
+
+.take-review, .take-note { display:grid; gap:.8rem; min-width:0; overflow-wrap:anywhere; }
+.take-review { grid-template-columns:minmax(0,1fr); margin-block:.6rem 1rem; }
+.take-review button { white-space:normal; min-height:44px; }
+.take-review video { aspect-ratio:16/9; }
+.take-scrub { grid-column:1 / -1; font-variant-numeric:tabular-nums; }
+.take-scrub input { min-height:44px; accent-color:var(--accent); }

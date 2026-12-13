@@ -49,6 +49,7 @@ export interface SongPlanScene {
   direction: string;
   referenceAssetId: string | null;
   selectedTakeId: string | null;
+  takeNotes?: { assetId: string; note: string }[];
   subjectOrigin?: SubjectOrigin;
 }
 export interface CaptionCue {
@@ -176,7 +177,19 @@ async function validateSpec(env: SongPlanEnv, project: SongPlanProject, song: So
     const selectedTakeId = entry.selectedTakeId || null;
     if (referenceAssetId) await asset(env, project, referenceAssetId, 'image');
     if (selectedTakeId) await asset(env, project, selectedTakeId, 'video');
-    const previous = previousScenes.find(scene => scene.id === entry.id)?.subjectOrigin ?? null;
+    const prior = previousScenes.find(scene => scene.id === entry.id);
+    // An older editor can change timing without discarding the shortlist.
+    const notes = Object.hasOwn(entry, 'takeNotes') ? entry.takeNotes : prior?.takeNotes ?? [];
+    if (!Array.isArray(notes) || notes.length > 6) fail('Keep up to six takes per scene');
+    const takeNotes: NonNullable<SongPlanScene['takeNotes']> = [];
+    for (const item of notes) {
+      if (!item || typeof item.assetId !== 'string' || !/^[a-z0-9_]{1,80}$/.test(item.assetId)
+        || typeof item.note !== 'string' || item.note.length > 240 || takeNotes.some(t => t.assetId === item.assetId))
+        fail('Choose distinct takes with notes up to 240 characters');
+      if (item.assetId !== selectedTakeId) await asset(env, project, item.assetId, 'video');
+      takeNotes.push({ assetId: item.assetId, note: item.note });
+    }
+    const previous = prior?.subjectOrigin ?? null;
     const requested = Object.hasOwn(entry, 'subjectOrigin') ? entry.subjectOrigin : previous;
     let subjectOrigin: SubjectOrigin | null = null;
     if (requested !== null && requested !== undefined) {
@@ -191,7 +204,7 @@ async function validateSpec(env: SongPlanEnv, project: SongPlanProject, song: So
         newOrigins.push(subjectOrigin);
       }
     }
-    scenes.push({ id: entry.id, startMs: from, endMs: to, direction, referenceAssetId, selectedTakeId, ...(subjectOrigin ? {subjectOrigin} : {}) });
+    scenes.push({ id: entry.id, startMs: from, endMs: to, direction, referenceAssetId, selectedTakeId, ...(takeNotes.length ? {takeNotes} : {}), ...(subjectOrigin ? {subjectOrigin} : {}) });
     cursor = to;
   }
   if (cursor !== endMs) fail('Scenes must cover the whole chosen segment');

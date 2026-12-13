@@ -15,6 +15,8 @@ import { listenFromCaption } from './caption-listen';
 import { previewSceneReferences, type ReferenceMode } from './scene-reference';
 import { SubjectLibrary, previewSubjectChanges } from './subject-library';
 import { PromoSceneBridge } from './promo-scene-bridge';
+import { TakeReview } from './take-review';
+import { BeatCuts } from './beat-cuts';
 import { SceneMediaReview } from './scene-media-review';
 import { captionsForScene } from './scene-caption-context';
 import { SceneProposalReview } from './scene-proposal-review';
@@ -24,7 +26,7 @@ import { SongPlanImport, downloadSongPlan } from './song-plan-portability';
 import { parseLoftwahFmTrackLink } from '../lib/loftwahfm-track-link';
 import { SceneTakePicker } from './scene-take-picker';
 
-type Scene = { id: string; startMs: number; endMs: number; direction: string; referenceAssetId: string | null; selectedTakeId: string | null; subjectOrigin?: { subjectId: string; revision: number; name: string } | null };
+type Scene = { id: string; startMs: number; endMs: number; direction: string; referenceAssetId: string | null; selectedTakeId: string | null; takeNotes?: { assetId: string; note: string }[]; subjectOrigin?: { subjectId: string; revision: number; name: string } | null };
 type Cue = { id: string; startMs: number; endMs: number; text: string; speaker: string };
 type Plan = { id: string; songAssetId: string; songSha256: string; revision: number; revisionDigest?: string; title: string; treatment: string; aspect: string; startMs: number; endMs: number; scenes: Scene[]; captions?: { cues: Cue[] } | null };
 const seconds = (ms: number) => String(ms / 1000);
@@ -320,6 +322,7 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
         <SceneProposalReview key={`${saved.id}:${saved.revision}`} projectId={projectId} plan={saved} images={images} assets={assets} changed={changedPlan} canEdit={canEdit && !busy && !conflict} onApply={(review,acceptSceneIds)=>{const current=latestDraft.current;if(!current || current.id!==saved.id || current.revision!==review.proposal.expectedRevision || scenePlanChanged(current,saved)) return false;const accepted=new Set(acceptSceneIds), snapshot=JSON.stringify(current), edits=new Map(review.proposal.changes.filter(change=>accepted.has(change.sceneId)).map(change=>[change.sceneId,change.after]));setDraft(previous=>!previous || JSON.stringify(previous)!==snapshot ? previous : {...previous,scenes:previous.scenes.map(scene=>edits.has(scene.id)?{...scene,...edits.get(scene.id)!}:scene)});setMessage(`${acceptSceneIds.length} of ${review.proposal.changes.length} reviewed changes applied to your draft. Save the scene plan when ready.`);return true;}} />
         <fieldset disabled={!canEdit || busy} className="song-editor-fields"><label>Plan title<input maxLength={80} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label><label>Treatment<textarea maxLength={1200} value={draft.treatment} onChange={e => setDraft({ ...draft, treatment: e.target.value })} placeholder="What should the film feel like?" /></label><label>Frame<select value={draft.aspect} onChange={e => setDraft({ ...draft, aspect: e.target.value })}><option value="16:9">Landscape 16:9</option><option value="9:16">Portrait 9:16</option><option value="1:1">Square 1:1</option></select></label>
         <button type="button" className="secondary" onClick={()=>{try{downloadSongPlan(saved);setMessage('Portable saved plan downloaded. Text may contain private information; media, references, takes and subject links are omitted.');}catch(e){setError((e as Error).message);}}}>Download portable saved plan</button><p className="small">Only saved content is included. The song fingerprint may identify the audio; text can contain sensitive information. Media, references, takes and subject links are omitted.</p><h4>Scenes</h4><p className="small">Keep scene times contiguous. Save the plan to prepare a take from a scene’s direction and reference still.</p>{planSong && <SongCutAudition song={planSong} scenes={draft.scenes} startMs={draft.startMs} endMs={draft.endMs} interruptToken={cutInterrupt} onStart={()=>{captionListen.current?.abort();captionAudio.current?.pause();}} />}
+        <BeatCuts key={draft.id} scenes={draft.scenes} onApply={scenes => setDraft({ ...draft, scenes })} />
         <ol className="song-scenes">{draft.scenes.map((scene, index) => {
           const reference = images.find(image => image.id === scene.referenceAssetId);
           const cantPrepare = !scene.direction.trim() || !reference || scene.endMs <= scene.startMs;
@@ -337,6 +340,7 @@ export function SongPlans({ projectId, assets, canEdit, onStoryboard, onAssetSav
               <SceneTakePicker sceneNumber={index + 1} reference={reference} videos={videos} generations={generations}
                 selectedId={scene.selectedTakeId} onChange={selectedId => changeScene(index, { selectedTakeId: selectedId })} />
             </div>
+            <TakeReview key={draft.id + ':' + scene.id} scene={scene} videos={videos} index={index} change={patch => changeScene(index, patch)} />
             <SceneMediaReview index={index} referenceId={scene.referenceAssetId} takeId={scene.selectedTakeId} assets={assets}/>
             {canEdit && <div className="row">
               <button type="button" className="secondary" disabled={cantPrepare || changedPlan || conflict}

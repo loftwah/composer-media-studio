@@ -663,6 +663,17 @@ export async function projectStorageReport(
           href: projectHref(projectId, "assemble"),
           savedAt: plan.updated_at,
         });
+      for (const take of Array.isArray(scene?.takeNotes) ? scene.takeNotes : []) {
+        if (take?.assetId && take.assetId !== scene.selectedTakeId)
+          addUse(take.assetId, {
+            type: "song_plan_take",
+            parentId: plan.id,
+            parentLabel: spec.title ?? plan.id,
+            detail: `Shortlisted take for scene ${scene.id}`,
+            href: projectHref(projectId, "assemble"),
+            savedAt: plan.updated_at,
+          });
+      }
       if (scene?.selectedTakeId)
         addUse(scene.selectedTakeId, {
           type: "song_plan_take",

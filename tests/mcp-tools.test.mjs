@@ -86,6 +86,18 @@ test('MCP song plans respect the project grant and share the real revisioned API
     assert.equal(lrcFile.status, 200); assert.match(lrcFile.headers.get('content-type'), /text\/plain/); assert.equal(lrcFile.headers.get('cache-control'), 'no-store'); assert.equal(lrcFile.headers.get('content-disposition'), 'attachment; filename="captions.lrc"');
     assert.equal(await lrcFile.text(), '[00:01.00]Original fictional words\n');
 
+    await addAsset(env,project,{id:'asset_take1',kind:'video',durationMs:6000});
+    const {title,aspect,startMs,endMs,scenes} = created.structuredContent.plan;
+    const takeNotes = [{assetId:'asset_take1',note:'Cut on the snare'}];
+    scenes[0].takeNotes = takeNotes;
+    const edit = {name:'studio_update_song_plan',arguments:{projectId:project.id,planId,expectedRevision:2,title,aspect,startMs,endMs,scenes}};
+    const changed = await client.callTool(edit);
+    assert.equal(changed.structuredContent?.plan.revision,3,JSON.stringify(changed));
+    cookie = scopedCookie;
+    edit.arguments.expectedRevision = 3;
+    assert.equal((await client.callTool(edit)).isError,true);
+    const reviewed = await client.callTool({name:'studio_list_song_plans',arguments:{projectId:project.id}});
+    assert.deepEqual(reviewed.structuredContent.plans[0].scenes[0].takeNotes,takeNotes);
     cookie = scopedCookie;
     const read = await client.callTool({ name: 'studio_list_song_plans', arguments: { projectId: project.id } });
     assert.equal(read.structuredContent.plans[0].id, created.structuredContent.plan.id);

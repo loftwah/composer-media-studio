@@ -81,3 +81,21 @@ test('LRC export keeps sorted line-start centiseconds, Unicode and safe plain te
   await assert.rejects(exportSongCaptions(env,{id:'prj_other'},plan.id,'lrc'),e=>e.status===404 && e.code==='not_found');
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM generations').first()).n,0);
 });
+
+test('shortlists survive legacy writes, validate project videos and clear explicitly', async () => {
+  const {env,project}=await setup();
+  await addAsset(env,project,{id:'asset_song1',kind:'audio',durationMs:40000});
+  await addAsset(env,project,{id:'asset_take1',kind:'video',durationMs:6000});
+  const plan=await createSongPlan(env,project,input);
+  const update=(takeNotes,expectedRevision=1)=>updateSongPlan(env,project,plan.id,{
+    ...plan,expectedRevision,scenes:plan.scenes.map((s,i)=>i||takeNotes===undefined?s:{...s,takeNotes})
+  });
+  const note={assetId:'asset_take1',note:'Hold the last frame'};
+  for(const list of [null,[note,note],[{...note,assetId:'asset_song1'}],[{...note,assetId:'missing'}],[{...note,note:'a'.repeat(241)}],Array(7).fill(note)])
+    await assert.rejects(update(list),e=>e.status===400);
+  const next=await update([note]);
+  assert.deepEqual(next.scenes[0].takeNotes,[note]);
+  await assert.rejects(update([]),e=>e.status===409);
+  assert.deepEqual((await update(undefined,2)).scenes[0].takeNotes,[note]);
+  assert.equal((await update([],3)).scenes[0].takeNotes,undefined);
+});
