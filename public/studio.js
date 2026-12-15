@@ -1179,6 +1179,10 @@ function reviewTimecode(ms) {
   return `${minutes}:${String(seconds).padStart(2, "0")}.${tenths}`;
 }
 
+function hasReviewArea({ x, y, w, h }) {
+  return w > 0 && h > 0 && x + w <= 1 && y + h <= 1;
+}
+
 function reviewFeedbackItems(room) {
   if (!room.feedback?.length) return '<p class="small">No feedback on this version yet.</p>';
   return `<ul class="review-feedback-owner">${room.feedback.map((item) => `
@@ -1187,7 +1191,9 @@ function reviewFeedbackItems(room) {
       ${Number.isFinite(item.atMs)
         ? `<button type="button" class="review-timecode" data-action="review-seek" data-room="${esc(room.id)}" data-ms="${Number(item.atMs)}" ${item.region ? `data-x="${Number(item.region.x)}" data-y="${Number(item.region.y)}"` : ""} aria-label="${item.region ? "Show point at" : "Play this version from"} ${esc(reviewTimecode(item.atMs))}">${esc(reviewTimecode(item.atMs))}${Number.isFinite(item.endMs) ? `–${esc(reviewTimecode(item.endMs))}` : ""}</button>`
         : ""}
-      ${item.region
+      ${item.region && room.kind === "image"
+        ? `<button type="button" class="review-timecode" data-action="review-point" data-id="${esc(item.id)}" data-room="${esc(room.id)}">Show ${hasReviewArea(item.region) ? "area" : "point"} · ${Math.round(item.region.x * 100)}% across, ${Math.round(item.region.y * 100)}% down</button>`
+        : item.region
           ? `<span class="review-point">Point ${Math.round(Number(item.region.x) * 100)}% across, ${Math.round(Number(item.region.y) * 100)}% down</span>`
           : ""}
       <p>${esc(item.body)}</p>
@@ -1209,7 +1215,13 @@ function reviewRoomCard(room) {
   const meta = [room.kind, dimensions, duration, room.sourceKind === "storyboard_render" ? (room.compositionRevision ? `storyboard revision ${reviewWhen(room.compositionRevision)}` : "storyboard render") : "saved asset", room.decision === "approved" ? "Reviewer approved" : room.decision === "changes_requested" ? "Changes requested" : "Awaiting review", `SHA-256 ${room.sha256.slice(0, 12)}…`, `Expires ${reviewWhen(room.expiresAt)}`].filter(Boolean).join(" · ");
   const preview = room.kind === "video"
     ? `<div class="review-film"><video controls playsinline preload="metadata" data-review-video="${esc(room.id)}" src="/api/assets/${encodeURIComponent(room.assetId)}/file" aria-label="Saved version: ${esc(room.versionLabel)}"></video><span class="review-marker" hidden></span></div>`
-    : `<img src="/api/assets/${encodeURIComponent(room.assetId)}/file" alt="Saved version: ${esc(room.versionLabel)}" loading="lazy">`;
+    : `<div class="review-still">
+        <div class="review-film">
+          <img src="/api/assets/${encodeURIComponent(room.assetId)}/file" alt="Saved version: ${esc(room.versionLabel)}" loading="lazy">
+          <span class="review-marker" hidden></span>
+        </div>
+        <div data-point-note hidden><p role="status" tabindex="0"></p><button type="button" class="secondary" data-action="review-return">Back to note</button></div>
+      </div>`;
   return `<article class="review-room-card" data-review-room="${esc(room.id)}">
     ${outputOrigin(state.project.assets.find(asset=>asset.id===room.assetId))}
     <div class="review-version-head"><div><h3>${esc(room.versionLabel)}</h3><p class="small" style="margin:0">${esc(room.assetTitle)}</p></div><span class="review-badge ${reviewStatusClass(room)}">${esc(reviewStatusLabel(room))}</span></div>
@@ -2295,6 +2307,39 @@ async function handleAction(action, element, keyboard = false) {
       if (feedback) Object.assign(feedback, result.feedback);
       render();
       notify(resolved ? "Feedback marked resolved." : "Feedback reopened.");
+      return;
+    }
+    case "review-point": {
+      const room = state.reviewRooms?.find(row => row.id === element.dataset.room);
+      const note = room?.feedback.find(row => row.id === id);
+      const still = element.closest(".review-room-card").querySelector(".review-still");
+      if (!still?.querySelector("img").naturalWidth || !note?.region || !state.project.assets.some(a => a.id === room.assetId && a.sha256 === room.sha256))
+        return notify("Reopen the saved image to check this note.", "bad");
+      const marker = still.querySelector(".review-marker");
+      const panel = still.querySelector("[data-point-note]");
+      const { x, y, w, h } = note.region;
+      const area = hasReviewArea(note.region);
+      marker.classList.toggle("review-area", area);
+      marker.style.left = x * 100 + "%";
+      marker.style.top = y * 100 + "%";
+      marker.style.width = area ? w * 100 + "%" : "";
+      marker.style.height = area ? h * 100 + "%" : "";
+      marker.hidden = false;
+      panel.hidden = false;
+      panel.dataset.pointNote = id;
+      panel.querySelector("p").textContent = note.author + " · " + note.body;
+      panel.querySelector("button").focus({ preventScroll: true });
+      still.scrollIntoView({ block: "center" });
+      return;
+    }
+    case "review-return": {
+      const card = element.closest(".review-room-card");
+      const panel = card.querySelector("[data-point-note]");
+      card.querySelector(".review-marker").hidden = true;
+      panel.hidden = true;
+      const trigger = [...card.querySelectorAll('[data-action="review-point"]')].find(button => button.dataset.id === panel.dataset.pointNote);
+      trigger?.focus();
+      trigger?.scrollIntoView({ block: "center" });
       return;
     }
     case "review-seek": {

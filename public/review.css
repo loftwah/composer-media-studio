@@ -640,3 +640,11 @@ fieldset.review-anchor {
 .review-stage [data-frames] button[aria-current] { outline:2px solid var(--accent); }
 .review-stage [data-frames] canvas { width:100%; height:5rem; object-fit:contain; }
 .review-media-column:has([data-scan][open]) { position:static; }
+
+/* Size the overlay to the image itself, without letterbox margins. */
+.review-room-card .review-still img { width: auto; max-width: 100%; }
+.review-still:has([data-point-note]:not([hidden])) img { max-height: 48vh; }
+.review-still .review-area { margin: 0; border-radius: 2px; box-sizing: border-box; }
+.review-still [data-point-note] p { overflow-wrap: anywhere; max-height: 16vh; overflow: auto; }
+.review-room-card .review-timecode { min-height: 44px; }
+.review-room-card .review-timecode:hover { color: var(--paper); background: var(--ink); }
