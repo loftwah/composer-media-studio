@@ -468,8 +468,8 @@ dialog h2 { margin: 0; }
   font-weight: 650;
 }
 .gallery-tool-links a span { color: var(--accent); }
-.public-gallery--catalogue { padding-top: clamp(2rem, 4vw, 3.5rem); }
-.public-gallery--catalogue .gallery-intro { margin-bottom: clamp(2rem, 4vw, 3rem); }
+.public-gallery--catalogue { padding-top: clamp(1rem, 3vw, 2.5rem); }
+.public-gallery--catalogue .gallery-intro { gap: 1rem; margin-bottom: 1.5rem; }
 .public-gallery--catalogue .gallery-intro h1 { font-size: clamp(2.6rem, 5vw, 4.5rem); line-height: 1; margin-bottom: .75rem; }
 .gallery-heading { align-items: end; margin-bottom: 1.5rem; }
 .gallery-heading h2 { font-size: clamp(2rem, 4vw, 3.2rem); margin: .25rem 0 0; }
@@ -1010,4 +1010,45 @@ input::file-selector-button {
     color: HighlightText;
     text-decoration: underline;
   }
+}
+
+/* Keep the featured film and the first catalogue row within reach together. */
+.public-gallery--catalogue .gallery-intro-copy p { margin-bottom: 0; }
+.public-gallery--catalogue .gallery-hero-art {
+  grid-template-columns: 42% 1fr;
+  align-items: center;
+}
+.public-gallery--catalogue .gallery-hero-art img {
+  height: clamp(8rem, 18vw, 17rem);
+  object-fit: contain;
+}
+.public-gallery--catalogue .gallery-hero-art > span {
+  grid-template-columns: 1fr;
+  padding: clamp(.85rem, 2vw, 1.5rem);
+  gap: .65rem;
+}
+.public-gallery--catalogue .gallery-hero-art strong {
+  font-size: clamp(1.1rem, 1.8vw, 1.6rem);
+  line-height: 1.2;
+}
+.public-gallery--catalogue .gallery-heading { margin-bottom: .5rem; }
+.gallery-filters summary {
+  width: fit-content;
+  padding: .75rem 1rem;
+  min-height: 44px;
+  border-radius: .75rem;
+  color: var(--ink);
+  background: var(--paper-deep);
+  font-weight: 700;
+  cursor: pointer;
+}
+.gallery-filters summary:hover { text-decoration: underline; }
+.gallery-filters summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.gallery-filters .gallery-controls { margin: .75rem 0; }
+.public-gallery--catalogue .gallery-count { margin-bottom: 1rem; }
+@media (max-width: 760px) {
+  .public-gallery--catalogue .gallery-intro h1 { font-size: clamp(1.8rem, 8vw, 2.6rem); margin: 0 0 .5rem; }
+  .public-gallery--catalogue .gallery-intro-copy p:not(.eyebrow) { font-size: 1rem; }
+  .public-gallery--catalogue .gallery-hero-art { grid-template-columns: 32% 1fr; }
+  .public-gallery--catalogue .gallery-hero-art img { height: clamp(8rem, 37vw, 12rem); }
 }

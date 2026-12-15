@@ -129,3 +129,12 @@ test("discovery pages declare their canonical URL and versioned editing card", (
   const filtered = publicGallery({ origin, query: "clip", page: 2 });
   assert.doesNotMatch(filtered, /og:url|rel="canonical"/);
 });
+
+test('catalogue puts results first and exposes filters for refinement or recovery', () => {
+  const items = [{slug: 'night', kind: 'image', title: 'Night'}];
+  assert.match(publicGallery({items}), /<details class="gallery-filters"><summary>Search and filter<\/summary><form/);
+  for (const options of [{items, query:'night'}, {items, order:'oldest'}, {items:[]}]) {
+    assert.match(publicGallery(options), /<details class="gallery-filters" open>/);
+  }
+  assert.doesNotMatch(publicGallery({items, home:true}), /gallery-filters/);
+});
