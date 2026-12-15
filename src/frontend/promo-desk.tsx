@@ -12,6 +12,7 @@ import {
   type PromoBriefLite,
   type PromoReviewRoomLite,
 } from "./promo-desk";
+import { savedVideoClipUrl } from "./video-clip-source";
 import type { CompositionV1, ComposeGenerationV1, MediaAssetV1 } from "./contracts";
 
 const sceneList = (indexes: number[]) => {
@@ -205,13 +206,16 @@ export function PromoDesk({
     rows.push(stage("narration-missing", "Narration (text match)", <>No saved Studio Voice job has this exact script; a match is inferred, not linked</>));
   }
   if (desk.storyboard.state === "ready") {
+    const frames = desk.storyboard.stale || desk.storyboard.ambiguous ? null : savedVideoClipUrl(desk.storyboard.cut);
     const extras = desk.storyboard.extraCompositions ? ` · ${desk.storyboard.extraCompositions} more saved storyboard${desk.storyboard.extraCompositions === 1 ? "" : "s"} use this take` : "";
     const stale = desk.storyboard.stale ? " · storyboard changed after this cut" : "";
     rows.push(
       stage(
         "storyboard-ready",
         "Storyboard (inferred cut)",
-        <>“{desk.storyboard.composition.title}” · cut rendered from the matched take{extras}{stale} · link inferred, not saved with this brief</>,
+        <>“{desk.storyboard.composition.title}” · cut rendered from the matched take{extras}{stale} · link inferred, not saved with this brief
+          {frames && <> · <a href={frames} target="_blank" rel="noopener noreferrer">Pick thumbnails from this cut (new tab)</a>. Load the saved video and choose 4 or 8 frames.</>}
+        </>,
         { href: assetHref(desk.storyboard.cut.id), label: "Open cut" },
       ),
     );
@@ -245,7 +249,7 @@ export function PromoDesk({
   } else if (desk.review.state === "unresolved") {
     rows.push(stage("review-unresolved", "Review (cut review)", <>{desk.review.unresolvedCount} unresolved note{desk.review.unresolvedCount === 1 ? "" : "s"} on this cut</>, reviewTab));
   } else if (desk.review.state === "open") {
-    rows.push(stage("review-open", "Review (cut review)", <>{desk.review.roomCount} room{desk.review.roomCount === 1 ? "" : "s"} open, no feedback yet</>, reviewTab));
+    rows.push(stage("review-open", "Review (cut review)", <>{desk.review.roomCount} room{desk.review.roomCount === 1 ? "" : "s"} · waiting for a decision</>, reviewTab));
   } else if (desk.review.state === "ambiguous") {
     rows.push(
       stage(

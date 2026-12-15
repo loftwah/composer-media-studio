@@ -141,6 +141,12 @@ test('the review stage reads only current rooms pinned to the rendered cut', () 
   assert.equal(reviewStage(readyStoryboard, [room()], false).state, 'open');
   // A revoked room is history, even when it once recorded an approval.
   assert.equal(reviewStage(readyStoryboard, [room({ status: 'revoked' })], false).state, 'missing');
+  const approvedRoom = room({ decision: 'approved' });
+  const pendingRoom = room({ id: 'room_2', unresolvedCount: 2, feedbackCount: 2 });
+  assert.deepEqual(reviewStage(readyStoryboard, [approvedRoom, pendingRoom], false),
+    { state: 'unresolved', unresolvedCount: 2, roomCount: 2 });
+  assert.deepEqual(reviewStage(readyStoryboard, [approvedRoom, { ...pendingRoom, unresolvedCount: 0 }], false),
+    { state: 'approved', roomCount: 1 });
   const revokedApproval = reviewStage(readyStoryboard, [room({ status: 'revoked', decision: 'approved' })], false);
   assert.equal(revokedApproval.state, 'missing');
   assert.equal(revokedApproval.revokedCount, 1);

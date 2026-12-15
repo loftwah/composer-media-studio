@@ -199,7 +199,7 @@ export function scriptStage(brief: PromoBriefLite): ScriptStage {
     missingSpoken,
     visualOnly: words === 0,
     words,
-    seconds: words ? Math.round((words / 140) * 60) : 0,
+    seconds: words ? Math.max(1, Math.round((words / 140) * 60)) : 0,
     script,
   };
 }
@@ -321,14 +321,16 @@ export function reviewStage(
   if (active.length === 0) return revokedCount ? { state: "missing", revokedCount } : { state: "missing" };
   const unresolved = active.reduce((sum, room) => sum + (room.unresolvedCount || 0), 0);
   if (active.some((room) => room.decision === "changes_requested")) return { state: "changes", unresolvedCount: unresolved, roomCount: active.length };
-  if (active.some((room) => room.decision === "approved")) {
+  if (unresolved > 0) return { state: "unresolved", unresolvedCount: unresolved, roomCount: active.length };
+  const approvals = active.filter((room) => room.decision === "approved").length;
+  if (approvals) {
     // Several saved takes, cuts or storyboards make the link to this brief an
     // inference. Approval stays attached to the exact cut, not to the brief.
-    if (storyboard.ambiguous) return { state: "ambiguous", roomCount: active.length };
-    return { state: "approved", roomCount: active.length };
+    if (storyboard.ambiguous) return { state: "ambiguous", roomCount: approvals };
+    return { state: "approved", roomCount: approvals };
   }
-  if (unresolved > 0) return { state: "unresolved", unresolvedCount: unresolved, roomCount: active.length };
-  if (active.some((room) => room.status === "open")) return { state: "open", roomCount: active.length };
+  const waiting = active.filter((room) => room.status === "open").length;
+  if (waiting) return { state: "open", roomCount: waiting };
   return { state: "missing" };
 }
 
@@ -366,8 +368,8 @@ export function nextAction(
   if (review.state === "stale") return { text: "The saved cut predates later storyboard edits. Render again before relying on its review.", link: reviewTab };
   if (review.state === "missing") return { text: "Create a private review link for the current cut in Review.", link: reviewTab };
   if (review.state === "changes") return { text: `Changes were requested in review${review.unresolvedCount ? ` (${review.unresolvedCount} unresolved note${review.unresolvedCount === 1 ? "" : "s"})` : ""}. Address them, then render a new version — a new render never inherits approval.`, link: reviewTab };
-  if (review.state === "unresolved") return { text: `Reviewers left ${review.unresolvedCount} unresolved note${review.unresolvedCount === 1 ? "" : "s"} on the cut. Read and resolve them in Review.`, link: reviewTab };
-  if (review.state === "open") return { text: "The review room is open. Check Review for feedback.", link: reviewTab };
+  if (review.state === "unresolved") return { text: `Check ${review.unresolvedCount} unresolved note${review.unresolvedCount === 1 ? "" : "s"} on this cut before handoff.`, link: reviewTab };
+  if (review.state === "open") return { text: "Review is still open. Check for feedback or request a decision.", link: reviewTab };
   if (review.state === "ambiguous") {
     return { text: `Review recorded a decision for the matched cut, but the cut was one of several possible matches. It is not treated as approval for this brief; check the cut in Review first.`, link: reviewTab };
   }
