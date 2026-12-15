@@ -76,6 +76,8 @@ Every request shows an estimate before submission. The monthly allowance reserva
 
 ## Local agent editor experiment
 
+To check the timing of artwork against a WAV, [turn a Prints storyboard into a local MP4](docs/prints-board.md). Bring the timing and directions into Assemble with the same song.
+
 The [editor bridge experiment](docs/editor-bridge-experiment.md) renders the existing storyboard contract with installed Python and FFmpeg, checks a one-shot revision, and exports MP4 plus FCPXML and optional OTIO. It can extract selected media from a verified portable Studio project. The recorded synthetic proof passed; native editor control, real-song craft and the Prints production handoff remain separate, untested steps. This is local tooling with no provider calls or application deployment.
 
 ## Private version review rooms
