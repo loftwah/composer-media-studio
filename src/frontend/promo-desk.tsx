@@ -1,5 +1,5 @@
 import { CutPicker, useCutLink } from "./promo-cut";
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   PROMO_DESK_READ_ONLY_STATUS,
   parseReviewRoomsResponse,
@@ -11,6 +11,8 @@ import {
 } from "./promo-desk";
 import { savedVideoClipUrl } from "./video-clip-source";
 import type { CompositionV1, ComposeGenerationV1, MediaAssetV1 } from "./contracts";
+
+const LinkedHandoff = lazy(() => import("./project-thumbnails").then(module => ({ default: module.LinkedHandoff })));
 
 const sceneList = (indexes: number[]) => {
   if (indexes.length === 0) return "";
@@ -97,7 +99,7 @@ export function PromoDesk({
     else desk.next = {
       text: !link.preferred ? "Choose a title and still in the film’s thumbnail sets."
         : packageChanged ? "Check the newer thumbnail set, then update the link here."
-        : `Open thumbnail set v${link.packageRevision} and download preferred pair ${link.preferred.id.toUpperCase()} for handoff. Only the cut has review approval.`,
+        : `From thumbnail set v${link.packageRevision}, download preferred pair ${link.preferred.id.toUpperCase()} for handoff. Only the cut has review approval.`,
       link: { href: `#/a/${encodeURIComponent(projectId)}/${encodeURIComponent(cut.id)}`, label: "Open film" },
     };
   } else if (desk && !link) {
@@ -343,6 +345,11 @@ export function PromoDesk({
       {failed && <button type="button" onClick={reload}>Retry cut check</button>}
       {link && canLink && <CutPicker {...{ base, path, assets, link, reload }} revision={brief.revision} />}
       <ol className="promo-desk-stages">{rows}</ol>
+      {current && link?.preferred && !packageChanged && desk.review.state === "approved" &&
+        <Suspense fallback={<p role="status">Loading handoff…</p>}>
+          <LinkedHandoff key={link.revision} projectId={projectId} cut={cut} images={assets} path={path}
+            linkRevision={link.revision} revision={link.packageRevision}/>
+        </Suspense>}
       <p className="promo-desk-next">
         <strong>Next:</strong> {desk.next.text}
         {desk.next.link && <a href={desk.next.link.href}>{desk.next.link.label}</a>}

@@ -38,7 +38,8 @@ const digest = async (file: Blob) => sha256Hex(new Uint8Array(await file.arrayBu
 
 // Use the immutable saved pair, never the currently edited controls. Whitelist
 // the public-facing fields so a creator note or private asset ID cannot leak.
-function PreferredHandoff({ row, read, run, disabled }: {
+function PreferredHandoff({ row, read, run, disabled, expanded }: {
+  expanded?: boolean;
   row: Revision;
   read: (image: Source) => Promise<File>;
   run: (job: () => Promise<void>) => Promise<void>;
@@ -79,7 +80,7 @@ function PreferredHandoff({ row, read, run, disabled }: {
     if (!zip.ok) throw Error(zip.error);
     setResult({ png: blob, zip: new Blob([new Uint8Array(zip.bytes)], { type: ZIP_MIME }) });
   }
-  return <details className="thumbnail-handoff">
+  return <details className="thumbnail-handoff" open={expanded}>
     <summary>Preferred handoff · {name}</summary>
     <p><strong>{pair.title}</strong></p>
     <p className="small">This ZIP uses the saved title, alt text if present, a 1280 × 720 PNG and a record of the crop and file hashes. It leaves out the film, private notes and later edits. Check rights and credits before publishing.</p>
@@ -88,6 +89,56 @@ function PreferredHandoff({ row, read, run, disabled }: {
       <a className="button" href={urls.zip} download={`thumbnail-r${row.revision}-${id}.zip`}>Download preferred ZIP</a>
     </div> : <button type="button" disabled={disabled} onClick={() => void run(prepare)}>Prepare preferred ZIP</button>}
   </details>;
+}
+
+async function readStill(source: Source, images: MediaAssetV1[]) {
+  const asset = images.find(item => item.id === source.id && item.sha256 === source.sha256);
+  if (!asset) throw Error("A thumbnail changed or is missing. Reopen the library or choose another revision.");
+  if (asset.bytes > MAX_IMAGE_INPUT_BYTES) throw Error("Choose a smaller still for this pair.");
+  const response = await fetch(`/api/assets/${asset.id}/file`, { cache: "no-store", redirect: "error" });
+  if (!response.ok) throw Error("Could not read the saved image. Check project access and reopen the library.");
+  const blob = await response.blob();
+  if (blob.size !== asset.bytes || await digest(blob) !== source.sha256)
+    throw Error("The image no longer matches this revision. Choose another saved still.");
+  const file = new File([blob], "studio-thumbnail." + asset.mime.split("/")[1], { type: asset.mime });
+  return file;
+}
+
+// The promo desk can hand off the exact linked set without reopening the editor.
+export function LinkedHandoff({ projectId, cut, images, path, linkRevision, revision }: Omit<Project, "canEdit"> & {
+  path: string; linkRevision: number; revision: number;
+}) {
+  const [row, setRow] = useState<Revision>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function run(job: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try { await job(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not check the linked set."); }
+    finally { setBusy(false); }
+  }
+  async function open() {
+    const { history, cutSha256 } = await request<{ history: Revision[]; cutSha256: string }>(
+      `/api/projects/${projectId}/assets/${cut.id}/thumbnail-sets`,
+    );
+    if (cutSha256 !== cut.sha256 || history[0]?.revision !== revision || history[0].cutSha256 !== cut.sha256)
+      throw Error("This cut or set changed. Reload the promo to check the latest version.");
+    setRow(history[0]);
+  }
+  async function read(source: Source) {
+    const link = await request<import("./promo-cut").CutLink>(path);
+    if (link.revision !== linkRevision || link.briefRevision !== link.currentBrief || !link.available ||
+        link.cutSha256 !== cut.sha256 || link.latestRevision !== revision || !link.preferred)
+      throw Error("The promo changed. Reload it to check the linked cut and thumbnail set.");
+    return readStill(source, images);
+  }
+  return <div>
+    {row ? <PreferredHandoff row={row} read={read} run={run} disabled={busy} expanded/>
+      : <button type="button" disabled={busy} onClick={() => void run(open)}>Show preferred handoff</button>}
+    {busy && <p role="status">Checking saved files…</p>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
 }
 
 function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore, choose }: Project & Controls) {
@@ -125,16 +176,8 @@ function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore
   useEffect(() => { void run(() => list()); }, [path]);
 
   async function read(source: Source) {
-    const asset = images.find(item => item.id === source.id && item.sha256 === source.sha256);
-    if (!asset) throw Error("A thumbnail changed or is missing. Reopen the library or choose another revision.");
-    if (asset.bytes > MAX_IMAGE_INPUT_BYTES) throw Error("Choose a smaller still for this pair.");
-    const response = await fetch(`/api/assets/${asset.id}/file`, { cache: "no-store", redirect: "error" });
-    if (!response.ok) throw Error("Could not read the saved image. Check project access and reopen the library.");
-    const blob = await response.blob();
-    if (blob.size !== asset.bytes || await digest(blob) !== source.sha256)
-      throw Error("The image no longer matches this revision. Choose another saved still.");
-    const file = new File([blob], "studio-thumbnail." + asset.mime.split("/")[1], { type: asset.mime });
-    origins.current.set(file, { id: asset.id, sha256: asset.sha256 });
+    const file = await readStill(source, images);
+    origins.current.set(file, { id: source.id, sha256: source.sha256 });
     return file;
   }
 
