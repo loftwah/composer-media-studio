@@ -1,3 +1,4 @@
+import { fitClipCaptions } from "./clip-fit-captions";
 import { PhraseTrim } from "./phrase-trim";
 import { OriginalFrame } from "./original-frame";
 import {FrameSheet} from "./frame-sheet";
@@ -52,7 +53,7 @@ const sizes = {
 type Quality = keyof typeof sizes;
 type Shape = keyof typeof sizes.standard;
 type Fit = "cover" | "contain";
-type CaptionDraft = Readonly<{ name: string; sourceSha256: string; cues: ImportedCue[]; local: boolean }>;
+type CaptionDraft = Readonly<{ name: string; sourceSha256: string; cues: ImportedCue[]; local: boolean; fitted?: boolean }>;
 type CueAudition = Readonly<{ video: HTMLVideoElement; sourceIndex: number | null; startMs: number; endMs: number }>;
 // Display-only cue look for the original-video preview. It never reaches the
 // VTT, track, downloads, receipt or export.
@@ -380,6 +381,28 @@ function VideoClip() {
   const cueSpeakerFilterName = cueSpeakerName(cueSpeaker);
   const namedCueSpeaker = cueSpeakerFilterName ? cueSpeakerFilterName : null;
   const captionActionsBusy = busy || checking || importing || receiptLoading || captionLoading || captionFileLoading || sourceLoading || handoffBusy;
+  const fitPlan = useMemo(() => {
+    if (!captionDraft || !validTrim) return null;
+    if (captionOffsetMs !== 0) return { problem: "Set the timing offset to zero before fitting captions." };
+    if (cueEditing) return { problem: "Finish editing the current caption first." };
+    return fitClipCaptions(captionDraft.cues, Math.round(start * 1000), Math.round(end * 1000));
+  }, [captionDraft, validTrim, captionOffsetMs, cueEditing, start, end]);
+  async function fitCaptions() {
+    if (!captionDraft || captionActionsBusy || !fitPlan || !("cues" in fitPlan) || !fitPlan.cues) return;
+    const request = ++captionRequest.current;
+    setCaptionLoading(true);
+    try {
+      const updated = await editedCaptionDraft(captionDraft, fitPlan.cues);
+      if (request !== captionRequest.current) return;
+      setCaptionDraft({ ...updated, fitted: true });
+      setCaptionHistory(cueEditHistory(captionDraft));
+      setCaptionMessage("Captions retimed. Play the trim to check them against the audio.");
+    } catch {
+      if (request === captionRequest.current) setCaptionMessage("Could not fit captions. Your draft is unchanged.");
+    } finally {
+      if (request === captionRequest.current) setCaptionLoading(false);
+    }
+  }
   const cueSpeakerRenameDisabled = namedCueSpeaker === null || cueEditing !== null || captionActionsBusy;
   const cueFilterDescription = [
     cueQuery ? `text “${cueQuery}”` : "",
@@ -1634,6 +1657,21 @@ function VideoClip() {
           {validTrim ? `Clip length ${(end - start).toFixed(3)} seconds` : timingProblem}
         </p>
       </div>
+      {captionDraft && captionDraft.cues.length > 1 && fitPlan && <details className="script-panel">
+        <summary>Fit captions to this clip</summary>
+        <div className="script-body">
+          <p className="trim-note">Stretch or shorten the whole track from the first word to the last. This changes every caption and pause, including lines outside the trim.</p>
+          {"problem" in fitPlan && fitPlan.problem ? <p role="status">{fitPlan.problem}</p>
+            : "aligned" in fitPlan && fitPlan.aligned ? <p role="status">All {captionDraft.cues.length} captions fit this clip.</p>
+            : <>
+              <p className="trim-note">{clipTimeStamp(captionDraft.cues[0].startMs)} – {clipTimeStamp(captionDraft.cues.at(-1)!.endMs)} → {clipTimeStamp(Math.round(start * 1000))} – {clipTimeStamp(Math.round(end * 1000))}</p>
+              {"cues" in fitPlan && fitPlan.cues?.some(cue => cue.endMs - cue.startMs < 1000) &&
+                <p className="trim-note">Some lines will flash by in under a second. Play the trim to check the pace.</p>}
+              <button type="button" disabled={captionActionsBusy} onClick={fitCaptions}>Fit all {captionDraft.cues.length} captions</button>
+            </>}
+          {captionUndo && captionDraft.fitted && <button type="button" className="secondary" disabled={captionActionsBusy} onClick={undoCaptionRemoval}>Undo timing change</button>}
+        </div>
+      </details>}
       {validTrim && <FrameSheet key={JSON.stringify([source,start,end])} file={file} start={start} end={end} demo={frameDemo && start===0 && end===duration} seek={seconds=>{seekOriginalVideo(seconds);sourceVideo.current?.scrollIntoView({block:"center",behavior:"instant"})}}/>}
       {file && validTrim && <ClipWaveform file={file} startSeconds={start} endSeconds={end} video={sourceVideo} onSeek={seekOriginalVideo}/>}
       <div className="trim-fields clip-framing-fields">
