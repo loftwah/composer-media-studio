@@ -526,7 +526,7 @@ dialog h2 { margin: 0; }
 .gallery-controls input, .gallery-controls select { width:100%; min-height:44px; max-width:100%; }
 .gallery-controls button, .gallery-controls a { min-height:44px; }
 .gallery-controls a { display:inline-flex; align-items:center; }
-.gallery-active-filters { list-style:none; margin:-1rem 0 1.5rem; padding:0; }
+.gallery-active-filters { list-style:none; margin:.75rem 0; padding:0; overflow-wrap:anywhere; }
 .gallery-count { margin:.45rem 0 0; color:var(--muted); font-variant-numeric:tabular-nums; }
 
 /* Model chooser. Saved work, side by side, with the money split into three
@@ -883,9 +883,9 @@ body .creative-home .creative-local-tools a:is(:focus-visible,:hover) {
   .studio-ribbon { mask-image: linear-gradient(transparent 17%, #000 48%); }
   .studio-showcase-feature { margin-block-start: .5rem; }
   .gallery-tool-links { margin-bottom: 1rem; }
-  .site-header:has(+ .public-gallery--home) .header-nav { gap: 0; margin-right: -.45rem; }
-  .site-header:has(+ .public-gallery--home) .header-nav :is(a, button) { font-size: .75rem; padding-inline: .32rem; }
-  .site-header:has(+ .public-gallery--home) .header-nav .theme-toggle { padding-inline: .32rem !important; }
+  .site-header:has(+ .public-gallery) .header-nav { gap: 0; margin-right: -.45rem; }
+  .site-header:has(+ .public-gallery) .header-nav :is(a, button) { font-size: .75rem; padding-inline: .32rem; }
+  .site-header:has(+ .public-gallery) .header-nav .theme-toggle { padding-inline: .32rem !important; }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .studio-workbench-links b, .gallery-hero-art, .gallery-actions .button, .creative-project {
@@ -1045,7 +1045,11 @@ input::file-selector-button {
 .gallery-filters summary:hover { text-decoration: underline; }
 .gallery-filters summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .gallery-filters .gallery-controls { margin: .75rem 0; }
-.public-gallery--catalogue .gallery-count { margin-bottom: 1rem; }
+/* Leave the active filters and result count visible after search and pagination. */
+.public-gallery--catalogue .gallery-count { margin-bottom: 1rem; scroll-margin-top: 4rem; }
+@media (min-width: 621px) {
+  .public-gallery--catalogue .gallery-count { scroll-margin-top: 9rem; }
+}
 @media (max-width: 760px) {
   .public-gallery--catalogue .gallery-intro h1 { font-size: clamp(1.8rem, 8vw, 2.6rem); margin: 0 0 .5rem; }
   .public-gallery--catalogue .gallery-intro-copy p:not(.eyebrow) { font-size: 1rem; }
