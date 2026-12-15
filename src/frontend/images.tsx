@@ -1292,6 +1292,18 @@ function Images() {
   const alphaRevision = useRef(0);
 
   const selected = items.find((item) => item.id === selectedId) ?? null;
+  // A guide can link to controls that only exist after selecting or rendering a file.
+  const pendingTool = useRef(location.hash.slice(1));
+  useEffect(() => {
+    const menu = toolPicker.current;
+    const target = pendingTool.current;
+    if (adding || !menu || !target.startsWith("image-") || location.hash !== "#" + target) return;
+    if (![...menu.options].some(option => option.value === target)) return;
+    pendingTool.current = "";
+    menu.value = target;
+    openTool();
+  }, [adding, selected?.id, selected?.result]);
+
   const sharpenAmount = normaliseSharpen(settings.sharpen)?.amount ?? 0;
   const socialReady = socialSourceEligible(
     selected?.source.mime,

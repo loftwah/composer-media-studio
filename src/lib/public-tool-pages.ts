@@ -4,6 +4,7 @@
 // chrome, and util.mjs supplies escapeHtml. The tool routes' response
 // assembly is also owned here so the Worker only supplies the current revision.
 
+import { publicTaskFinder } from "./public-agent-search.ts";
 import { escapeHtml } from "./util.mjs";
 import { head, brandMark as mark, brandByline } from "./page-head.ts";
 
@@ -63,6 +64,7 @@ export function helpPage({ composerOrigin = null, storyUrl = null }: HelpPageOpt
   <h1>How Media Studio works</h1>
   <p class="lede">Learn what the studio stores, how generation is charged and how to recover your work.</p>
 
+  ${publicTaskFinder()}
   <h2>Without an AI account</h2>
   <p>Uploads, project collections, search and filters, the viewer, renaming, downloads, deletion, creative references, storyboards, export and public pages all work without any model provider. Nothing on those paths calls a model or spends money.</p>
   <p>Uploads accept JPEG, PNG and WebP images and WAV, MP3 or M4A audio up to 32&nbsp;MB, and MP4 or WebM video up to 64&nbsp;MB. The studio checks the file bytes and records dimensions, duration and audio format. A reference image for generation is capped at 8&nbsp;MB. A saved storyboard can also render to MP4 on a compatible device without a provider or generation charge. Keep the page open while it renders; browser and device support, input size and duration limits apply.</p>

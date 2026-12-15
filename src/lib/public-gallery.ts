@@ -5,7 +5,7 @@
 // response headers; gallery-query.ts and gallery-cards.ts stay the shared
 // contracts, and page-head.ts owns the document chrome every page reuses.
 
-import { publicAgentSearchMeta } from "./public-agent-search.ts";
+import { publicAgentSearchMeta, publicTaskFinder } from "./public-agent-search.ts";
 import { escapeHtml } from "./util.mjs";
 import { composerShare, composerShowcase } from "./composer-share.ts";
 import { galleryPageHref, galleryHasFilters, galleryResultCount, galleryAudioEmpty, galleryActiveFilters, galleryCapabilityLabel, galleryKindLabel, type GalleryQueryState } from "./gallery-query.ts";
@@ -217,6 +217,7 @@ export function publicGallery({
   </nav>` : ""}
   ${studioShowcase || heroArtwork}
 </section>
+${studioLead ? publicTaskFinder() : ""}
 ${studioLead ? `<nav class="studio-example-links" aria-label="Try the tools with Studio files">
   <strong>Try a Studio example</strong>
   <a href="/tools/images#pixel-effects">Animate a crystal <span>8 frames · Editable pixel art</span></a>

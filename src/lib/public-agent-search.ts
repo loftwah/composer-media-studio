@@ -51,54 +51,75 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
 // Require every meaningful word to match the same task. Only explicit
 // trigger words select a recipe, so "image" keeps the general tool overview.
 const tasks = [
-  ["/tools/images", "redact redaction hide conceal", "private information sensitive black out photo names address screenshot pdf personal details",
+  ["/tools/images", "Cover private details in a screenshot", "#image-cover", "redact redaction hide conceal", "private information sensitive black out photo names address screenshot pdf personal details",
     "Choose Make this image. Open Cover, mosaic or blur an area and choose Solid cover. Draw over the private details, choose Make redacted PNG and check every area. Open PDF from this redacted PNG for a single page in Paperwork. Adding the PNG to the batch keeps the original too."],
-  ["/tools/images", "gif", "animation animate photos pictures create captions delay looping speed reverse bounce",
+  ["/tools/images", "Animate photos as a GIF", "#image-gif", "gif", "animation animate photos pictures create captions delay looping speed reverse bounce",
     "Add 2–8 still images. In Find an image tool choose Animated GIF, then Open tool. Set frame delays and choose a playback order. Reverse plays from the end. Back and forth returns through the middle frames. Choose Make GIF. To include captions, process the batch first and choose Processed images."],
-  ["/tools/images", "watermark watermarks", "add logo png photo image batch corner transparent pictures",
+  ["/tools/images", "Add a logo watermark", "#image-watermark", "watermark watermarks", "add logo png photo image batch corner transparent pictures",
     "Add photos. In Find an image tool choose Logo watermark, then Open tool. Choose a still PNG up to 1024 px and 4 MiB. Set the corner, size and opacity. Choose Make this image. For a batch, copy the logo to all images and choose Process all."],
-  ["/tools/images", "meme memes label text caption captions", "add photo picture write overlay top bottom",
+  ["/tools/images", "Make a meme or caption a photo", "#image-lettering", "meme memes label text caption captions", "add photo picture write overlay top bottom",
     "Add a photo. In Find an image tool choose Meme or caption, then Open tool. Enter top or bottom text and choose Meme outline or Dark label. Choose Make this image to see the result."],
-  ["/tools/images", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
+  ["/tools/images", "Save a colour palette for LDraw", "#image-palette", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
     "Add a photo. In Find an image tool choose Palette for LDraw, then Open tool. Choose Extract palette and Download editable swatches. Save any open LDraw work before opening the .excalidraw file."],
-  ["/tools/images", "silhouette vector wordmark logo monochrome", "trace export convert png svg single colour color",
+  ["/tools/images", "Trace a logo as SVG", "#image-mark", "silhouette vector wordmark logo monochrome", "trace export convert png svg single colour color",
     "Choose Make this image. Open Make a single-colour mark. Choose an ink source, adjust the threshold and choose Make mark. Download the mark ZIP for colour, black and white SVG and PNG copies. Use the PNG in Launch Kit. Studio cannot open SVG input."],
-  ["/tools/images", "favicon favicons icons icon", "app web website browser site touch",
+  ["/tools/images", "Make app icons in Launch Kit", "#image-icon-kit-heading", "favicon favicons icons icon", "app web website browser site touch",
     "Download your finished image. In Find an image tool choose Icons for Launch Kit, then Open tool. Choose Make icons in Launch Kit and select the saved file there."],
-  ["/tools/images", "apng animated", "png webp still frame extract save convert",
+  ["/tools/images", "Keep a still from an animated PNG or WebP", "", "apng animated", "png webp still frame extract save convert",
     "Add the animated PNG or WebP. Choose Use still to keep the default image your browser displays. This drops the animation."],
-  ["/tools/images", "pdf paperwork", "photo photos jpeg png image images pages scans margins",
+  ["/tools/images", "Make a PDF from photos", "#pdf", "pdf paperwork", "photo photos jpeg png image images pages scans margins",
     "Add images and open Make a PDF from images. Choose paper size and margins, arrange the pages, then choose Make PDF. Download it and open the file in Paperwork to add text or a signature."],
-  ["/tools/images", "exif gps metadata", "delete erase remove location camera data jpeg jpg lossless",
+  ["/tools/images", "Remove GPS and EXIF data", "#image-metadata-heading", "exif gps metadata", "delete erase remove location camera data jpeg jpg lossless",
     "Choose Strip metadata and verify. Check the verification result before you share the new copy."],
-  ["/tools/images", "pixel effects effect pickup crystal", "game loop animation seeded sprites sprite phaser atlas",
+  ["/tools/images", "Animate a pixel effect for a game", "#pixel-effects", "pixel effects effect pickup crystal", "game loop animation seeded sprites sprite phaser atlas",
     "Open Make a pixel effect for a game. Choose a crystal, pickup burst or ready check. Change the seed and colour, play the effect and prepare the ZIP. It includes a transparent sheet, Phaser JSON and an editable effect.json recipe."],
-  ["/tools/images", "atlas sprite sprites phaser spritesheet", "game animations sheet pack frames transparency transparent",
+  ["/tools/images", "Pack sprites into a Phaser atlas", "", "atlas sprite sprites phaser spritesheet", "game animations sheet pack frames transparency transparent",
     "In Batch, process at least two images as PNGs. Choose Make sprite atlas, then download the atlas PNG and Phaser JSON together."],
-  ["/tools/images", "contact thumbnails", "sheet grid pictures proof",
+  ["/tools/images", "Make a photo contact sheet", "", "contact thumbnails", "sheet grid pictures proof",
     "Process the images in Batch. Arrange the finished images in list order, then choose Make contact sheet and download the PNG."],
-  ["/tools/images", "zip batch", "convert photos images multiple jpg jpeg webp",
+  ["/tools/images", "Convert a batch of images to a ZIP", "", "zip batch", "convert photos images multiple jpg jpeg webp",
     "In Batch, choose the output format and process the images. Download ZIP collects the completed files in list order."],
-  ["/tools/video-clip", "filmstrip storyboard contact", "video clip sheet timestamps timecode frame frames mp4",
+  ["/tools/video-clip", "Make a video contact sheet", "", "filmstrip storyboard contact", "video clip sheet timestamps timecode frame frames mp4",
     "Choose a video and set the clip range. Under Video contact sheet choose 4 frames or 8 frames. Select a frame to jump there, or Save contact sheet PNG for a timecoded copy."],
-  ["/tools/video-clip", "script untimed", "text captions subtitle subtitles video timing convert paste",
+  ["/tools/video-clip", "Time a script as captions", "", "script untimed", "text captions subtitle subtitles video timing convert paste",
     "Choose Try script captions or open your video. Under Turn a script into captions, paste one line per caption. Preview timings, add the captions and save SRT or WebVTT. Times are estimates based on line length."],
-  ["/tools/video-clip", "srt vtt webvtt lrc lyrics song subtitles captions subtitle speaker speakers", "edit mp4 webm convert import export download save timing utf 16",
+  ["/tools/video-clip", "Edit subtitles or timed lyrics", "", "srt vtt webvtt lrc lyrics song subtitles captions subtitle speaker speakers", "edit mp4 webm convert import export download save timing utf 16",
     "Open the video, then import or paste SRT or WebVTT captions or timed LRC lyrics. Times refer to the original video. Save WebVTT to keep editable speaker names. Save trimmed lyrics (LRC) applies the timing offset. Save full-source lyrics (LRC) keeps the original times."],
-  ["/tools/video-clip", "poster frame still screenshot thumbnail", "extract mp4 webm image grab",
+  ["/tools/video-clip", "Save a still from a video", "", "poster frame still screenshot thumbnail", "extract mp4 webm image grab",
     "Choose Save original frame PNG below the source video to pause and download a still without added captions or cropping. For the exported MP4, open Make a poster from this clip, pause the finished video, then choose Capture paused frame and Save poster PNG."],
-  ["/tools/audio-trim", "fade fades", "in out mp3 wav clip",
+  ["/tools/audio-trim", "Fade music in or out", "", "fade fades", "in out mp3 wav clip",
     "Set the start and end, then enter fade lengths in seconds. Make WAV applies the fades. Listen before choosing Save WAV."],
-  ["/tools/audio-trim", "low rumble highpass", "filter remove high pass",
+  ["/tools/audio-trim", "Reduce low rumble in audio", "", "low rumble highpass", "filter remove high pass",
     "Select Low cut, then choose Make WAV. Play the finished clip to hear the filtered audio."],
-  ["/tools/add-music", "mix soundtrack volume background", "mp4 mp3 timing delay",
+  ["/tools/add-music", "Mix music with a video", "", "mix soundtrack volume background", "mp4 mp3 timing delay",
     "Choose the video and music, set the start time and volumes, then preview the mix before saving the MP4."],
-  ["/tools/audio-compare", "compare comparison playhead audition", "tracks versions wave",
+  ["/tools/audio-compare", "Compare two WAV files", "", "compare comparison playhead audition", "tracks versions wave",
     "Choose two WAVs. Press Play and switch between them at the same playhead. Playback stops at the end of the shorter file."],
 ] as const;
-const taskIndex = tasks.map(([path, triggers, keywords, steps]) => ({
-  path, triggers: terms(triggers), words: terms(triggers + " " + keywords + " " + steps), steps,
+const taskIndex = tasks.map(([path, title, fragment, triggers, keywords, steps]) => ({
+  title, fragment, filters: [...terms([title, path, triggers, keywords].join(" "))].join(" "),
+  path, triggers: terms(triggers), words: terms(title + " " + triggers + " " + keywords + " " + steps), steps,
 }));
+
+export function publicTaskFinder() {
+  const rows = taskIndex.map(({ path, title, fragment, filters, steps }) => {
+    const tool = index.find(page => page.path === path)!;
+    return `<details data-terms="${escapeHtml(filters)}">
+      <summary>${escapeHtml(title)}</summary>
+      <p>${escapeHtml(steps)}</p>
+      <a href="${escapeHtml(path + fragment)}">Open ${escapeHtml(tool.title)} <span aria-hidden="true">→</span></a>
+    </details>`;
+  });
+  return `<details id="task-finder" data-ignore="${[...stopWords].join(" ")}">
+    <summary>Find a tool by task</summary>
+    <div data-filter hidden>
+      <label>What do you want to do?<input type="search" autocomplete="off" maxlength="120" placeholder="Try watermark, GIF or subtitles"></label>
+      <button class="secondary" type="button">Clear</button>
+    </div>
+    <p class="small" role="status"></p>
+    ${rows.join("\n")}
+  </details><script type="module" src="/task-finder.js"></script>`;
+}
 
 // Markdown is opt-in. Keep HTML for browser wildcards and equal preferences.
 export function prefersMarkdown(request: Request): boolean {

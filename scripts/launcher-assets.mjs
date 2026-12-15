@@ -12,6 +12,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 // while the route and sign-in return modules keep their relative ES-module
 // imports beside the deployed files.
 const assets = [
+  { source: 'src/browser/task-finder.ts', output: 'public/task-finder.js', header: '// Generated from src/browser/task-finder.ts; edit that source. MIT.\n' },
   { source: 'src/browser/launcher.ts', output: 'public/brand/launcher.js', header: '// Generated from src/browser/launcher.ts; edit that source. MIT.\n' },
   { source: 'src/browser/gallery-focus.ts', output: 'public/gallery-focus.js', header: '// Generated from src/browser/gallery-focus.ts; edit that source.\n' },
   { source: 'src/browser/public-piece.ts', output: 'public/public-piece.js', header: '// Generated from src/browser/public-piece.ts; edit that source.\n' },

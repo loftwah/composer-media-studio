@@ -347,3 +347,19 @@ test("workflow searches return matching local controls without mixing unrelated 
     assert.match(body, /No matching public tool/);
   }
 });
+
+test("home and help reuse public task instructions and only link to browser tools", async () => {
+  const { env } = await setup();
+  env.WOODHOUSE_SHARE = "true";
+  const agent = await (await get(env, "/.well-known/search?q=logo+watermark")).text();
+  const steps = agent.split("\n\n")[2];
+  assert.match(steps, /Choose a still PNG/);
+  for (const path of ["/", "/help"]) {
+    const page = await (await get(env, path)).text();
+    const finder = page.split('id="task-finder"')[1].split('<script')[0];
+    assert.ok(finder.includes(steps));
+    assert.match(finder, /href="\/tools\/images#image-watermark"/);
+    assert.doesNotMatch(finder, /<form|<img|href="(?!\/tools\/)/);
+    assert.ok(finder.split("<summary>").length >= 23);
+  }
+});
