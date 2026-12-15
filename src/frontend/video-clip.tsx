@@ -1,4 +1,4 @@
-import { parseCaptionFile, type ImportedCue } from "./caption-import";
+import { decodeClipCaptions, parseCaptionFile, type ImportedCue } from "./caption-import";
 import { MAX_SPEAKER_CHARS, removeSpeakerNameCues, renameSpeakerCues } from "./caption-speaker.ts";
 import { captionFileFromText } from "./caption-paste";
 import { MAX_CAPTION_BYTES, MAX_CAPTION_OFFSET_SECONDS, captionTranscript, clipCaptionCues, clipCaptionSrtVariants, clipTimeStamp, serializeClipCaptions, sourceCaptionCues, sourcePreviewVtt, type CaptionPreviewPlacement, type ClipCaptionTrack } from "./clip-captions";
@@ -701,11 +701,11 @@ function VideoClip() {
     try {
       if (!selected.size || selected.size > MAX_CAPTION_BYTES)
         throw new Error("Choose an SRT or WebVTT file up to 64 KB.");
-      // One bounded read serves both the digest and the UTF-8 decode: the
+      // One bounded read serves both the digest and the caption decode: the
       // digest ties any later offset restore to these exact original bytes.
       const bytes = new Uint8Array(await selected.arrayBuffer());
       const sourceSha256 = await sha256Hex(bytes);
-      const cues = parseCaptionFile(new TextDecoder().decode(bytes), 0, MAX_SOURCE_SECONDS * 1000, { voices: true, clipFile: true });
+      const cues = parseCaptionFile(decodeClipCaptions(bytes), 0, MAX_SOURCE_SECONDS * 1000, { voices: true, clipFile: true });
       if (request !== captionRequest.current) return;
       setCaptionDraft({ name: selected.name, sourceSha256, cues, local: false });
       setCaptionHistory(EMPTY_CUE_HISTORY);

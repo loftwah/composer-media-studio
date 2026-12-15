@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {parseCaptionFile} from '../src/frontend/caption-import.ts';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {decodeClipCaptions,parseCaptionFile} from '../src/frontend/caption-import.ts';
 import {reviewedCaptionFor} from '../src/lib/public-captions.ts';
 import {setup,addAsset} from './harness.mjs';import {createSongPlan,updateSongCaptions,exportSongCaptions} from '../src/lib/song-plans.ts';
 
@@ -86,4 +86,29 @@ test('clip imports keep timing and speakers while dropping WebVTT notes and layo
     assert.throws(() => parseCaptionFile('WEBVTT\n\n' + source, 0, 6000, options));
   }
   assert.throws(() => parseCaptionFile('1\n00:00:00,000 --> 00:00:01,000 line:-1\nText', 0, 6000, options));
+});
+
+test('Video Clip reads marked UTF-16 in either byte order and keeps SRT text and timing', () => {
+  const source = '1\r\n0:00:00.100-->00:00:01.000\r\nCafé 🎬\r\n\r\n\r\n2\r\n00:00:01,500 --> 00:00:02,750\r\n東京';
+  const bytes = Buffer.from('\ufeff' + source, 'utf16le');
+  for (const input of [bytes, Buffer.from(bytes).swap16(), Buffer.from(source)]) {
+    assert.deepEqual(parseCaptionFile(decodeClipCaptions(input), 0, 3000, { clipFile: true }), [
+      { startMs: 100, endMs: 1000, text: 'Café 🎬', speaker: '' },
+      { startMs: 1500, endMs: 2750, text: '東京', speaker: '' },
+    ]);
+  }
+  assert.throws(() => parseCaptionFile(source, 0, 3000));
+  for (const data of [[0xff, 0xfe, 0], [0xc0, 0x80], [0xfe, 0xff, 0xd8, 0]]) {
+    assert.throws(() => decodeClipCaptions(Uint8Array.from(data)), /UTF-8/);
+  }
+});
+
+test('a missing SRT separator cannot collapse two cues into one in Video Clip', () => {
+  const first = '1\n00:00:00,000 --> 00:00:01,000\nA --> B';
+  const next = '2\n00:00:01,000 --> 00:00:02,000\nC';
+  const parse = source => parseCaptionFile(source, 0, 3000, { clipFile: true });
+  assert.equal(parse(first)[0].text, 'A --> B');
+  assert.throws(() => parse(first + '\n' + next), /blank line/);
+  assert.throws(() => parse(first + '\n\n' + next.replace('01,000', '00.990')), /overlaps/);
+  assert.throws(() => parse(first.replace('01,000', '01.0000')));
 });

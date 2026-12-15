@@ -9,6 +9,18 @@ export type ImportedCue = { startMs:number;endMs:number;text:string;speaker:stri
  */
 export type CaptionImportOptions = Readonly<{ voices?: boolean; clipFile?: boolean }>;
 const fail = (message:string):never => {throw new Error(message);};
+// Windows subtitle exports often carry an explicit UTF-16 byte order mark.
+// Never guess a legacy encoding or silently substitute damaged characters.
+export function decodeClipCaptions(bytes: Uint8Array): string {
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+  try {
+    return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+  } catch {
+    return fail("Save captions as UTF-8 or UTF-16 with a byte order mark and try again.");
+  }
+}
+
 function timestamp(value:string, format:'srt'|'vtt'):number {
   const match = format === 'srt' ? /^(\d{2,}):(\d{2}):(\d{2}),(\d{3})$/.exec(value) : /^(?:(\d{2,}):)?(\d{2}):(\d{2})\.(\d{3})$/.exec(value);
   if (!match) return fail('Use standard SRT or WebVTT timestamps with milliseconds.');
@@ -88,6 +100,7 @@ export function parseCaptionFile(source:string, segmentStartMs:number, segmentEn
   if (typeof source !== 'string' || source.length>65536 || !Number.isSafeInteger(segmentStartMs) || !Number.isSafeInteger(segmentEndMs) || segmentStartMs<0 || segmentEndMs<=segmentStartMs) return fail('The file or selected segment is invalid.');
   let content=source.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n').trim();
   const format = /^WEBVTT(?:\s|$)/.test(content) ? 'vtt' : 'srt';
+  const clipSrt = format === 'srt' && options.clipFile === true;
   const clipVtt = format === 'vtt' && options.clipFile === true;
   if (format === 'vtt') {
     const first = content.indexOf('\n');
@@ -96,7 +109,7 @@ export function parseCaptionFile(source:string, segmentStartMs:number, segmentEn
     if (first < 0 || !valid) return fail('Use a plain WebVTT file without header metadata.');
     content = content.slice(first + 1).trim();
   }
-  const blocks = content.split(clipVtt ? /\n(?:[ \t]*\n)+/ : /\n[ \t]*\n/).filter(block => {
+  const blocks = content.split(options.clipFile ? /\n(?:[ \t]*\n)+/ : /\n[ \t]*\n/).filter(block => {
     if (!clipVtt || !/^NOTE(?:[ \t\n]|$)/.test(block)) return true;
     // Missing separators must not turn a timed cue into a discarded comment.
     if (block.includes('-->')) return fail('Separate each WebVTT note from the next caption with a blank line.');
@@ -108,6 +121,14 @@ export function parseCaptionFile(source:string, segmentStartMs:number, segmentEn
   for(const [index,block] of blocks.entries()) {
     const lines=block.split('\n');let timing=lines.shift()?.trim() ?? '';
     if(!timing.includes('-->')) {if(format==='srt' && !/^\d+$/.test(timing))return fail(`Caption ${index+1} has an invalid identifier.`);if(format==='vtt' && (!timing || timing.length>120))return fail(`Caption ${index+1} has an invalid identifier.`);timing=lines.shift()?.trim() ?? '';}
+    if (clipSrt) {
+      // Normalize only a timestamp pair, never punctuation in the cue text.
+      timing = timing.replace(/^(\d+:\d{2}:\d{2})[.,](\d{3})[ \t]*-->[ \t]*(\d+:\d{2}:\d{2})[.,](\d{3})$/,
+        (_, start: string, ms: string, end: string, endMs: string) =>
+          start.padStart(8, '0') + ',' + ms + ' --> ' + end.padStart(8, '0') + ',' + endMs);
+      if (lines.some(line => /^\s*\d+:\d{2}:\d{2}[.,]\d+\s*-->/.test(line)))
+        return fail('Separate SRT captions with a blank line.');
+    }
     const parts = /^(\S+)[ \t]+-->[ \t]+(\S+)(?:[ \t]+(.+))?$/.exec(timing);
     if (!parts || (parts[3] && (format !== 'vtt' ||
         (!clipVtt && !/^line:\d+(?:\.\d+)?%$/.test(parts[3])) || !validLayout(parts[3]))))
