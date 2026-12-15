@@ -1,3 +1,4 @@
+import { PhotoPages } from "./photo-pages";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { BLUR_PIXEL_BUDGET, blurFitsPixelBudget, blurPixels } from "./image-blur.ts";
 import { coverAreas, EMPTY_COVER_FIELDS, MAX_COVER_AREAS, type CoverFields, type CoverRegion } from "./image-cover-region.ts";
@@ -330,7 +331,7 @@ export function ImageCover({ source, encodePng, addToBatch, canAddToBatch, batch
   }
 
   return (
-    <details className="image-cover" data-image-region-treatment={mode}>
+    <details id="image-cover" className="image-cover" data-image-region-treatment={mode}>
       <summary>Cover, mosaic or blur an area</summary>
       <p>{MODE_SUMMARIES[mode]} Enter whole pixels from the top-left of the
         {" "}{source.width} × {source.height} image, or draw it on the preview.</p>
@@ -461,6 +462,13 @@ export function ImageCover({ source, encodePng, addToBatch, canAddToBatch, batch
           </>
         )}
       </div>
+      {finished?.mode === "solid" && !pending && <>
+        <p className="trim-note">Adding this PNG to the batch keeps the original there too. Check which files you share.</p>
+        <details className="photo-pages" key={finished.url}>
+          <summary>PDF from this redacted PNG</summary>
+          <PhotoPages covered={{ url: finished.url, width: source.width, height: source.height }} disabled={busy} />
+        </details>
+      </>}
       <p role="status" className="trim-note">{pending ? "Finish or clear the current rectangle before exporting." : message}</p>
       {mosaicOverBudget && <p className="trim-note">Make the mosaic areas smaller. One export can pixelate up to 8 million pixels.</p>}
       {blurOverBudget && (

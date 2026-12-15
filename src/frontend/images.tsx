@@ -1213,6 +1213,12 @@ function Images() {
   function openTool() {
     const target = document.getElementById(toolPicker.current?.value ?? "");
     if (!target) return;
+    if (target instanceof HTMLDetailsElement) {
+      target.open = true;
+      target.querySelector("summary")?.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start" });
+      return;
+    }
     if (target.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start" });
@@ -3732,6 +3738,7 @@ function Images() {
                 <option value="image-format">Output format</option>
                 <option value="image-palette">Palette for LDraw</option>
                 <option value="image-eyedropper">Eyedropper</option>
+                {selected.result && <option value="image-cover">Cover private details</option>}
                 <option value="image-metadata-heading">Inspect metadata</option>
                 <option value="image-icon-kit-heading">Icons for Launch Kit</option>
                 <option value="image-gif">Animated GIF</option>
@@ -4106,6 +4113,18 @@ function Images() {
                       ? "Remove an image before adding this result."
                       : "Continue editing from this file. The source and its result stay in the batch."}
                 </p>
+                <ImageCover
+                  key={`${selected.id}:${selected.result.sha256}`}
+                  source={selected.result}
+                  encodePng={canvas => canvasToBlob(canvas, "image/png")}
+                  addToBatch={async (file) => {
+                    let added = false;
+                    await addFiles([file], false, undefined, () => { added = true; });
+                    return added;
+                  }}
+                  canAddToBatch={!adding && !running && !importing && !socialBusy && !batchExport}
+                  batchFull={items.length >= MAX_BATCH_IMAGES}
+                />
                 <details className="image-technicals">
                   <summary>Result details</summary>
                   <p>
@@ -4192,18 +4211,6 @@ function Images() {
                     Keep the hashes and settings for this finished image. Later
                     edits to the controls leave this receipt tied to the download.
                   </p>
-                  <ImageCover
-                    key={`${selected.id}:${selected.result.sha256}`}
-                    source={selected.result}
-                    encodePng={canvas => canvasToBlob(canvas, "image/png")}
-                    addToBatch={async (file) => {
-                      let added = false;
-                      await addFiles([file], false, undefined, () => { added = true; });
-                      return added;
-                    }}
-                    canAddToBatch={!adding && !running && !importing && !socialBusy && !batchExport}
-                    batchFull={items.length >= MAX_BATCH_IMAGES}
-                  />
                 </details>
               </div>
             )}

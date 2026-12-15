@@ -671,7 +671,20 @@
 }
 
 .image-cover {
-  margin-top: 1rem;
+  width: 100%;
+  min-width: 0;
+  scroll-margin-top: 6rem;
+}
+
+.image-cover > summary, .image-cover .photo-pages > summary {
+  padding-block: .75rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.image-cover .photo-pages {
+  margin-block: .5rem;
+  border-block: 1px solid color-mix(in srgb, currentColor 22%, transparent);
 }
 
 .image-cover-mode {
@@ -835,7 +848,8 @@
 }
 
 @media (pointer: coarse), (max-width: 42rem) {
-  .image-gif :is(select, input:not([type="checkbox"]), .image-check) {
+  .image-gif :is(select, input:not([type="checkbox"]), .image-check),
+  .photo-pages select, .image-cover-fields input {
     height: 44px;
     font-size: 1rem;
   }

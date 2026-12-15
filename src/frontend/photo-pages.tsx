@@ -2,12 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import { makePhotoPdf, placePhoto, type PageImage, type PageSettings, type Paper, type PageOrientation } from "./image-pdf";
 
 type Item = {
-  id: string; file: File; url: string;
+  id: string; file: Pick<File, "name">; url: string;
   source: { orientedWidth: number; orientedHeight: number };
   result?: PageImage;
 };
 
-export function PhotoPages({ items, disabled }: { items: Item[]; disabled: boolean }) {
+type Props = { disabled: boolean } & ({ items: Item[] } | { covered: PageImage });
+
+export function PhotoPages(props: Props) {
+  const { disabled } = props;
+  // A solid cover supplies only its flattened result, never the source list.
+  const covered = "covered" in props;
+  const items: Item[] = covered ? [{
+    id: "covered", file: { name: "media-studio-redacted.png" }, url: props.covered.url,
+    source: { orientedWidth: props.covered.width, orientedHeight: props.covered.height },
+  }] : props.items;
   const [order, setOrder] = useState(() => items.map((_, i) => i));
   const [edited, setEdited] = useState(items.some(item => !!item.result));
   const [paper, setPaper] = useState<Paper>("A4");
@@ -61,9 +70,9 @@ export function PhotoPages({ items, disabled }: { items: Item[]; disabled: boole
     <p className="trim-note">One photo per page. Each page fits the whole picture on white paper. Studio makes a JPEG copy up to 2,400 pixels on its long edge. Text stays part of the picture.</p>
     <fieldset disabled={busy || disabled} onChange={reset}>
       <div className="image-control-actions">
-        <label>Page images<select value={edited ? "edited" : "original"} onChange={e => setEdited(e.target.value === "edited")}>
+        {!covered && <label>Page images<select value={edited ? "edited" : "original"} onChange={e => setEdited(e.target.value === "edited")}>
           <option value="original">Original images</option><option value="edited">Processed images</option>
-        </select></label>
+        </select></label>}
         <label>Paper size<select value={paper} onChange={e => setPaper(e.target.value as Paper)}>
           <option>A4</option><option>A5</option><option value="Letter">US Letter</option>
         </select></label>
@@ -74,7 +83,8 @@ export function PhotoPages({ items, disabled }: { items: Item[]; disabled: boole
           {[0, 6, 12, 20].map(m => <option key={m} value={m}>{m} mm</option>)}
         </select></label>
       </div>
-      <p className="trim-note">{edited ? "These are the last processed copies." : "Originals include everything in the source image."} For redactions, start a new batch with only the redacted PNGs. Check every page before sharing.</p>
+      {covered ? <p className="trim-note">Only the redacted PNG goes on this page. Check that the black areas cover everything you want to hide.</p>
+        : <p className="trim-note">{edited ? "These are the last processed copies." : "Originals include everything in the source image."} For redactions, start a new batch with only the redacted PNGs. Check every page before sharing.</p>}
       {!ready && <p role="status">Finish processing every image in Batch first. Missing pages stay blank here.</p>}
       <ol className="pdf-pages" aria-label="PDF page order">
         {order.map((index, i) => {
@@ -95,13 +105,13 @@ export function PhotoPages({ items, disabled }: { items: Item[]; disabled: boole
           </li>;
         })}
       </ol>
-      <button type="button" disabled={!ready} onClick={create}>Make PDF</button>
+      <button type="button" disabled={!ready} onClick={create}>{covered ? "Make redacted PDF" : "Make PDF"}</button>
     </fieldset>
     {busy && <button type="button" className="secondary" onClick={reset}>Cancel PDF</button>}
     {status && <p role="status" className="trim-note">{status}</p>}
     {download && <>
       <div className="image-control-actions">
-        <a className="button" href={download} download="studio-pages.pdf">Download PDF</a>
+        <a className="button" href={download} download={covered ? "studio-redacted.pdf" : "studio-pages.pdf"}>{covered ? "Download redacted PDF" : "Download PDF"}</a>
         <a className="button secondary" href="https://paperwork.loftwah.com/" target="_blank" rel="noopener noreferrer">Open Paperwork</a>
       </div>
       <p className="trim-note">To add text, ticks or a signature, download the PDF and choose it in Paperwork. Your file stays on this device.</p>

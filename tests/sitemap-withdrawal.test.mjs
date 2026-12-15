@@ -309,6 +309,8 @@ test("repeated gallery searches reflect live edits and every publication exclusi
 test("workflow searches return matching local controls without mixing unrelated jobs", async () => {
   const { env } = await setup();
   for (const [q, path, steps] of [
+    ["redact a screenshot", "images", "Solid cover"],
+    ["hide private details in a photo", "images", "Make redacted PNG"],
     ["photos to PDF", "images", "open the file in Paperwork"],
     ["make a GIF from photos", "images", "Set frame delays"],
     ["animated GIF with captions", "images", "Processed images"],
