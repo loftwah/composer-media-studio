@@ -206,6 +206,12 @@ export function publicGallery({
   </nav>` : ""}
   ${studioShowcase || heroArtwork}
 </section>
+${studioLead ? `<nav class="studio-example-links" aria-label="Try the tools with Studio files">
+  <strong>Try a Studio example</strong>
+  <a href="/tools/video-clip#frames">Pick film thumbnails <span>From artwork to motion · 3.6 MB</span></a>
+  <a href="/tools/video-clip#script">Time six captions <span>From artwork to motion · 3.6 MB</span></a>
+  <a href="/tools/audio-trim#example=after-hours">Fade a music clip <span>After Hours · LoftwahFM</span></a>
+</nav>` : ""}
 ${home ? `<nav class="gallery-tool-links" aria-label="Media Studio tools">
   ${buildUrl ? `<a href="${escapeHtml(buildUrl)}">Build your own studio <span aria-hidden="true">→</span></a>` : ""}
   ${storyUrl ? `<a href="${escapeHtml(storyUrl)}">Read the story <span aria-hidden="true">→</span></a>` : ""}
