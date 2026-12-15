@@ -141,7 +141,7 @@ test('catalogue puts results first and exposes filters for refinement or recover
 
 test('the portfolio home offers local editing examples without preloading media or changing standalone galleries', () => {
   const home = publicGallery({home:true,woodhouseShare:true});
-  for (const url of ['/tools/video-clip#frames','/tools/video-clip#script','/tools/audio-trim#example=after-hours']) {
+  for (const url of ['/tools/images#pixel-effects','/tools/video-clip#frames','/tools/video-clip#script','/tools/audio-trim#example=after-hours']) {
     assert.ok(home.includes(`href="${url}"`));
     assert.ok(!publicGallery({home:true}).includes(url));
     assert.ok(!publicGallery({woodhouseShare:true}).includes(url));

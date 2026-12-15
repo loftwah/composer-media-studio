@@ -1356,3 +1356,15 @@
 .pixel-params :is(p, .image-control-actions, label:last-of-type) { grid-column: 1 / -1; }
 .pixel-params :is(select,input) { min-height: 44px; width: 100%; min-width: 0; }
 .pixel-params select, .pixel-params input[type="color"] { height: 44px; padding: .2rem; }
+
+#pixel-effects, #pdf { scroll-margin-top: 1rem; }
+.pixel-swatches { grid-column: 1 / -1; }
+.image-page .pixel-swatches button[aria-pressed] {
+  height: 44px;
+  width: 44px;
+  padding: 4px;
+  background: transparent;
+  border: 2px solid transparent;
+}
+.image-page .pixel-swatches button[aria-pressed="true"] { border-color: var(--accent); }
+.pixel-swatches button span { display: block; width: 32px; height: 32px; border: 1px solid currentColor; border-radius: 50%; }

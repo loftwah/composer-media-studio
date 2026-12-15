@@ -1108,6 +1108,25 @@ function Images() {
   const [sourceDiagnostic, setSourceDiagnostic] = useState("");
   const publicImageRequest = useRef<AbortController | null>(null);
   const [pdfOpen, setPdfOpen] = useState(location.hash === "#pdf");
+
+  // A cold fragment navigation can finish before the workbench mounts.
+  useEffect(() => {
+    function reveal() {
+      const hash = location.hash;
+      if (hash !== "#pixel-effects" && hash !== "#pdf") return;
+      if (hash === "#pdf") setPdfOpen(true);
+      else {
+        setPixelsLoaded(true);
+        setPixelsOpen(true);
+      }
+      const target = document.getElementById(hash.slice(1));
+      target?.querySelector("summary")?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    }
+    reveal();
+    window.addEventListener("hashchange", reveal);
+    return () => window.removeEventListener("hashchange", reveal);
+  }, []);
   const [items, setItems] = useState<WorkItem[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -3747,6 +3766,7 @@ function Images() {
                 {selected.result && <option value="image-cover">Cover private details</option>}
                 <option value="image-metadata-heading">Inspect metadata</option>
                 <option value="image-icon-kit-heading">Icons for Launch Kit</option>
+                <option value="image-pixels">Pixel effect</option>
                 <option value="image-gif">Animated GIF</option>
               </select>
             </label>
@@ -3912,9 +3932,15 @@ function Images() {
         setPixelsOpen(event.currentTarget.open);
         if (event.currentTarget.open) setPixelsLoaded(true);
       }}>
-        <summary>Make a pixel effect for a game</summary>
+        <summary id="image-pixels">Make a pixel effect for a game</summary>
         {pixelsLoaded && <Suspense fallback={<p role="status">Loading the pixel editor…</p>}>
-          <PixelMaker open={pixelsOpen}/>
+          <PixelMaker open={pixelsOpen} image={selected ? {
+            name: selected.file.name,
+            colours: visiblePaletteColors.map(colour => colour.hex),
+            status: visiblePaletteMessage ?? "",
+            disabled: running || paletteBusy,
+            extract: extractSelectedPalette,
+          } : undefined}/>
         </Suspense>}
       </details>
 

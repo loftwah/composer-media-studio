@@ -219,6 +219,7 @@ export function publicGallery({
 </section>
 ${studioLead ? `<nav class="studio-example-links" aria-label="Try the tools with Studio files">
   <strong>Try a Studio example</strong>
+  <a href="/tools/images#pixel-effects">Animate a crystal <span>8 frames · Editable pixel art</span></a>
   <a href="/tools/video-clip#frames">Pick film thumbnails <span>From artwork to motion · 3.6 MB</span></a>
   <a href="/tools/video-clip#script">Time six captions <span>From artwork to motion · 3.6 MB</span></a>
   <a href="/tools/audio-trim#example=after-hours">Fade a music clip <span>After Hours · LoftwahFM</span></a>

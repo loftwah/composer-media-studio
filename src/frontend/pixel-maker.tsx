@@ -40,7 +40,15 @@ async function pack(recipe: PixelRecipe, atlas: ReturnType<typeof drawAtlas>) {
   return new Blob([new Uint8Array(bundle.bytes)], { type: ZIP_MIME });
 }
 
-export default function PixelMaker({ open }: { open: boolean }) {
+type ImagePalette = {
+  name: string;
+  colours: string[];
+  status: string;
+  disabled: boolean;
+  extract: () => Promise<void>;
+};
+
+export default function PixelMaker({ open, image }: { open: boolean; image?: ImagePalette }) {
   const [recipe, setRecipe] = useState(initial);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -69,6 +77,7 @@ export default function PixelMaker({ open }: { open: boolean }) {
     setDownload("");
     setBusy(false);
     setMessage("");
+    if (!loop && frame === frameCount - 1) setFrame(2);
     if (update.effect) {
       setPlaying(false);
       setFrame(update.effect === "beacon" ? 0 : 2);
@@ -127,6 +136,23 @@ export default function PixelMaker({ open }: { open: boolean }) {
         {Object.entries(effects).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select></label>
       <label>Colour<input type="color" value={recipe.colour} onChange={e => change({colour: e.target.value})} /></label>
+      {image && <div className="pixel-swatches">
+        {image.colours.length ? <>
+          <p className="trim-note">Pick a colour from {image.name}</p>
+          <div className="image-control-actions">
+            {image.colours.map(hex => <button type="button" key={hex}
+              aria-label={`Use ${hex}`} aria-pressed={hex === recipe.colour}
+              title={hex} onClick={() => change({colour: hex})}>
+              <span style={{ backgroundColor: hex }}/>
+            </button>)}
+          </div>
+        </> : <>
+          <button type="button" className="secondary" disabled={image.disabled} onClick={() => void image.extract()}>
+            Get colours from this image
+          </button>
+          <p role="status" className="trim-note">{image.status || image.name}</p>
+        </>}
+      </div>}
       <label>Seed · {recipe.seed}<input type="range" min="1" max="999" value={recipe.seed} onChange={e => change({seed: +e.target.value})}/></label>
       <label>Frame time · {recipe.delay} ms<input type="range" min="50" max="250" step="10" value={recipe.delay} onChange={e => change({delay: +e.target.value})}/></label>
       <div className="image-control-actions">
