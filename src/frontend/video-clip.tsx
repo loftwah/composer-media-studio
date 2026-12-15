@@ -1,3 +1,4 @@
+import { parseClipLyrics } from "./clip-lyrics";
 import { decodeClipCaptions, parseCaptionFile, type ImportedCue } from "./caption-import";
 import { MAX_SPEAKER_CHARS, removeSpeakerNameCues, renameSpeakerCues } from "./caption-speaker.ts";
 import { captionFileFromText } from "./caption-paste";
@@ -700,12 +701,15 @@ function VideoClip() {
     setCaptionMessage("Reading captions on this device…");
     try {
       if (!selected.size || selected.size > MAX_CAPTION_BYTES)
-        throw new Error("Choose an SRT or WebVTT file up to 64 KB.");
+        throw new Error("Choose an SRT, WebVTT or LRC file up to 64 KB.");
       // One bounded read serves both the digest and the caption decode: the
       // digest ties any later offset restore to these exact original bytes.
       const bytes = new Uint8Array(await selected.arrayBuffer());
       const sourceSha256 = await sha256Hex(bytes);
-      const cues = parseCaptionFile(decodeClipCaptions(bytes), 0, MAX_SOURCE_SECONDS * 1000, { voices: true, clipFile: true });
+      const source = decodeClipCaptions(bytes);
+      const cues = /\.lrc$/i.test(selected.name) || source.trimStart().startsWith("[")
+        ? parseClipLyrics(source, Math.round(duration * 1000))
+        : parseCaptionFile(source, 0, MAX_SOURCE_SECONDS * 1000, { voices: true, clipFile: true });
       if (request !== captionRequest.current) return;
       setCaptionDraft({ name: selected.name, sourceSha256, cues, local: false });
       setCaptionHistory(EMPTY_CUE_HISTORY);
@@ -1541,13 +1545,13 @@ function VideoClip() {
           openCaptionDetails();
           void chooseCaptions(new File([publishedCaptions], "published-captions.en.vtt", { type: "text/vtt" }));
         }}>Use published captions</button>}
-        <p className="trim-note">Choose a plain SRT or WebVTT file, paste the text below, or add one plain-text cue. Cue times are relative to the original video. Preview them on the original video or the finished clip, or save the draft trim captions without making the MP4. A caption draft JSON also saves the editable cues and timing offset so you can reopen them later.</p>
-        <label className="trim-file">Choose captions<input type="file" accept=".srt,.vtt,text/vtt" disabled={busy || checking || importing || receiptLoading || captionFileLoading} onChange={event => {
+        <p className="trim-note">Choose or paste SRT, WebVTT or LRC lyrics up to 64 KB. Times start at the beginning of the original video. You can edit each line and save captions without making an MP4. Your text stays in this tab.</p>
+        <label className="trim-file">Choose captions<input type="file" accept=".srt,.vtt,.lrc,text/vtt" disabled={busy || checking || importing || receiptLoading || captionFileLoading} onChange={event => {
           const input = event.currentTarget;
           void chooseCaptions(input.files?.[0]);
           input.value = "";
         }}/></label>
-        <p id="caption-paste-help" className="trim-note">Plain SRT or WebVTT up to 64 KB. A WebVTT voice annotation like &lt;v Alex&gt;words&lt;/v&gt; keeps the speaker; other markup and styling are refused. Caption text stays in this tab.</p>
+        <p id="caption-paste-help" className="trim-note">For LRC, write <code>[00:01.50]First line</code>. Each line lasts until the next timestamp or the end of the video. Put a timestamp on its own for a break. WebVTT keeps speaker names in <code>&lt;v Alex&gt;words&lt;/v&gt;</code>.</p>
         <label className="trim-file">Paste captions<textarea rows={6} spellCheck={false}
           aria-describedby="caption-paste-help"
           placeholder={"WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nYour first caption"}

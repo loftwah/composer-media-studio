@@ -76,6 +76,11 @@ test('LRC export keeps sorted line-start centiseconds, Unicode and safe plain te
   ]});
   const lrc=await exportSongCaptions(env,project,plan.id,'lrc');
   assert.deepEqual(lrc,{format:'lrc',content:'[00:00.10]［00:00.10］［00:04.20］Literal ［00:04］\n[00:01.00]First line\n[00:11.14]Sänger: Café [Verse] — 東京\n[00:11.50]Safe ［00:05.00］ injected\n',revision:2});
+  const {parseClipLyrics}=await import('../src/frontend/clip-lyrics.ts');
+  const clip=parseClipLyrics(lrc.content,13000);
+  assert.deepEqual(clip.map(c=>[c.startMs,c.endMs]),[[100,1000],[1000,11140],[11140,11500],[11500,13000]]);
+  assert.equal(clip[2].text,'Sänger: Café [Verse] — 東京');
+  assert.equal(clip[2].speaker,'');
   for(const format of ['srt','vtt']){const out=await exportSongCaptions(env,project,plan.id,format);assert.equal(out.revision,2);assert.match(out.content,/First line/);assert.match(out.content,/Café \[Verse\] — 東京/);}
   await assert.rejects(exportSongCaptions(env,project,plan.id,'ass'),e=>e.status===400 && e.code==='invalid_song_plan');
   await assert.rejects(exportSongCaptions(env,{id:'prj_other'},plan.id,'lrc'),e=>e.status===404 && e.code==='not_found');

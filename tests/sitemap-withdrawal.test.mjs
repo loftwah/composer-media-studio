@@ -314,6 +314,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["make a contact sheet", "images", "contact sheet"],
     ["batch convert photos to WebP zip", "images", "Download ZIP"],
     ["SRT", "video-clip", "WebVTT"],
+    ["LRC lyrics", "video-clip", "timed LRC lyrics"],
     ["edit WebVTT speakers", "video-clip", "speaker names"],
     ["save a frame from MP4", "video-clip", "Capture paused frame"],
     ["fade out mp3", "audio-trim", "Make WAV"],
