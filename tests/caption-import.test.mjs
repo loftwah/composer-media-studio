@@ -61,3 +61,29 @@ test('voice annotations reject nesting, mixed content, styling and unbounded nam
   '<v Dean>Hello <00:00:00.500></v>',
  ])assert.throws(()=>parseCaptionFile(`WEBVTT\n\n00:00.000 --> 00:01.000\n${raw}`,0,10000,{voices:true}));
 });
+
+test('clip imports keep timing and speakers while dropping WebVTT notes and layout', () => {
+  const options = { voices: true, clipFile: true };
+  const vtt = [
+    'WEBVTT - English', '', 'NOTE Keep this out of exports', 'Editor comment', '', '',
+    'cue-a', '00:00.500 --> 00:02.500 align:start position:5%,line-left line:80%,end',
+    '<v Editor>Cut one &amp; two</v>', '', 'NOTE', 'Another note', '',
+    '00:03.000 --> 00:04.500 line:-1 size:80%', 'Second line',
+  ].join('\r\n');
+  const cues = parseCaptionFile(vtt, 0, 6000, options);
+  assert.deepEqual(cues, [
+    { startMs: 500, endMs: 2500, speaker: 'Editor', text: 'Cut one & two' },
+    { startMs: 3000, endMs: 4500, speaker: '', text: 'Second line' },
+  ]);
+  assert.throws(() => parseCaptionFile(vtt, 0, 6000, { voices: true }));
+  const timing = '00:00.000 --> 00:01.000';
+  for (const setting of ['size:101%', 'line:1% line:2%', 'align:unknown', 'line:-1%',
+    'position:7%,bad', 'size:5%,', 'vertical:rl', 'region:demo', 'style:test']) {
+    assert.throws(() => parseCaptionFile(`WEBVTT\n\n${timing} ${setting}\nText`, 0, 6000, options));
+  }
+  for (const source of ['NOTE only', 'NOTE comment\n' + timing + '\nText', 'STYLE\n::cue {}\n\n' + timing + '\nText',
+    timing + '\n<i>Styled</i>', Array(101).fill(timing + '\nText').join('\n\n')]) {
+    assert.throws(() => parseCaptionFile('WEBVTT\n\n' + source, 0, 6000, options));
+  }
+  assert.throws(() => parseCaptionFile('1\n00:00:00,000 --> 00:00:01,000 line:-1\nText', 0, 6000, options));
+});

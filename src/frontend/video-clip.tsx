@@ -705,7 +705,7 @@ function VideoClip() {
       // digest ties any later offset restore to these exact original bytes.
       const bytes = new Uint8Array(await selected.arrayBuffer());
       const sourceSha256 = await sha256Hex(bytes);
-      const cues = parseCaptionFile(new TextDecoder().decode(bytes), 0, MAX_SOURCE_SECONDS * 1000, { voices: true });
+      const cues = parseCaptionFile(new TextDecoder().decode(bytes), 0, MAX_SOURCE_SECONDS * 1000, { voices: true, clipFile: true });
       if (request !== captionRequest.current) return;
       setCaptionDraft({ name: selected.name, sourceSha256, cues, local: false });
       setCaptionHistory(EMPTY_CUE_HISTORY);

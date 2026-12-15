@@ -7,7 +7,7 @@ export type ImportedCue = { startMs:number;endMs:number;text:string;speaker:stri
  * text so the shared saved-song import, SRT ingestion and every earlier caller
  * keep rejecting all WebVTT markup, including voice tags.
  */
-export type CaptionImportOptions = Readonly<{ voices?: boolean }>;
+export type CaptionImportOptions = Readonly<{ voices?: boolean; clipFile?: boolean }>;
 const fail = (message:string):never => {throw new Error(message);};
 function timestamp(value:string, format:'srt'|'vtt'):number {
   const match = format === 'srt' ? /^(\d{2,}):(\d{2}):(\d{2}),(\d{3})$/.exec(value) : /^(?:(\d{2,}):)?(\d{2}):(\d{2})\.(\d{3})$/.exec(value);
@@ -52,23 +52,70 @@ function voiceCue(value:string, format:'srt'|'vtt', enabled:boolean):Readonly<{s
   if (/<\/?v(?:\s|\.|>)/i.test(text) || /<\d{2,}:\d{2}(?::\d{2})?[.,]\d{3}>/.test(text)) return fail('Use one plain <v Speaker> voice annotation around the whole cue.');
   return {speaker,text};
 }
+// The Video Clip file picker and paste box import words and timestamps only.
+// Accept common positioning hints without passing CSS, regions or arbitrary
+// markup through to the generated track. Saved drafts retain stricter parsing.
+function validLayout(settings: string): boolean {
+  const seen = new Set<string>();
+  for (const field of settings.split(/[ \t]+/)) {
+    const [key, value, ...rest] = field.split(':');
+    if (!value || rest.length || seen.has(key)) return false;
+    seen.add(key);
+    const [position, align, ...extra] = value.split(',');
+    if (extra.length) return false;
+    const percent = /^\d+(?:\.\d+)?%$/.test(position) && Number(position.slice(0, -1)) <= 100;
+    switch (key) {
+      case 'align':
+        if (!/^(start|end|center|left|right)$/.test(value)) return false;
+        break;
+      case 'size':
+        if (!percent || align !== undefined) return false;
+        break;
+      case 'line':
+        if (!percent && !/^-?\d+$/.test(position)) return false;
+        if (align !== undefined && !/^(start|center|end)$/.test(align)) return false;
+        break;
+      case 'position':
+        if (!percent || (align !== undefined && !/^(line-left|center|line-right)$/.test(align))) return false;
+        break;
+      default: return false;
+    }
+  }
+  return true;
+}
+
 export function parseCaptionFile(source:string, segmentStartMs:number, segmentEndMs:number, options:CaptionImportOptions = {}):ImportedCue[] {
   if (typeof source !== 'string' || source.length>65536 || !Number.isSafeInteger(segmentStartMs) || !Number.isSafeInteger(segmentEndMs) || segmentStartMs<0 || segmentEndMs<=segmentStartMs) return fail('The file or selected segment is invalid.');
   let content=source.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n').trim();
   const format = /^WEBVTT(?:\s|$)/.test(content) ? 'vtt' : 'srt';
-  if (format === 'vtt') { const first=content.indexOf('\n'); if(first<0 || !/^WEBVTT[ \t]*$/.test(content.slice(0,first))) return fail('Use a plain WebVTT file without header metadata.'); content=content.slice(first+1).trim(); }
-  if (!content) return fail('The file has no captions.');
-  const blocks=content.split(/\n[ \t]*\n/);if(blocks.length>100)return fail('Import at most 100 captions.');
+  const clipVtt = format === 'vtt' && options.clipFile === true;
+  if (format === 'vtt') {
+    const first = content.indexOf('\n');
+    const header = content.slice(0, first);
+    const valid = clipVtt ? /^WEBVTT(?:[ \t]+.*)?$/.test(header) && !header.includes('-->') : /^WEBVTT[ \t]*$/.test(header);
+    if (first < 0 || !valid) return fail('Use a plain WebVTT file without header metadata.');
+    content = content.slice(first + 1).trim();
+  }
+  const blocks = content.split(clipVtt ? /\n(?:[ \t]*\n)+/ : /\n[ \t]*\n/).filter(block => {
+    if (!clipVtt || !/^NOTE(?:[ \t\n]|$)/.test(block)) return true;
+    // Missing separators must not turn a timed cue into a discarded comment.
+    if (block.includes('-->')) return fail('Separate each WebVTT note from the next caption with a blank line.');
+    return false;
+  });
+  if (!content || !blocks.length) return fail('The file has no captions.');
+  if (blocks.length > 100) return fail('Import at most 100 captions.');
   let previousEnd=0;const cues:ImportedCue[]=[];
   for(const [index,block] of blocks.entries()) {
     const lines=block.split('\n');let timing=lines.shift()?.trim() ?? '';
     if(!timing.includes('-->')) {if(format==='srt' && !/^\d+$/.test(timing))return fail(`Caption ${index+1} has an invalid identifier.`);if(format==='vtt' && (!timing || timing.length>120))return fail(`Caption ${index+1} has an invalid identifier.`);timing=lines.shift()?.trim() ?? '';}
-    // Watch exports one WebVTT line percentage. Validate it without carrying placement into the clip.
-    const parts=/^(\S+)\s+-->\s+(\S+?)(?:\s+line:(\d+(?:\.\d+)?)%)?$/.exec(timing);
-    if(!parts || (parts[3]!==undefined && (format!=='vtt' || Number(parts[3])>100)))
+    const parts = /^(\S+)[ \t]+-->[ \t]+(\S+)(?:[ \t]+(.+))?$/.exec(timing);
+    if (!parts || (parts[3] && (format !== 'vtt' ||
+        (!clipVtt && !/^line:\d+(?:\.\d+)?%$/.test(parts[3])) || !validLayout(parts[3]))))
       return fail(`Caption ${index+1} has unsupported timing or settings.`);
     const from=timestamp(parts[1],format),to=timestamp(parts[2],format);
     if(from<previousEnd || to<=from || to>segmentEndMs-segmentStartMs)return fail(`Caption ${index+1} overlaps another or lies outside the selected segment.`);
+    if (clipVtt && lines.some(line => line.includes('-->')))
+      return fail('Separate WebVTT captions with a blank line.');
     const raw=lines.join('\n').trim(),voice=voiceCue(raw,format,options.voices===true);
     if(/<\/?[a-z][^>]*>/i.test(voice.text))return fail('Remove caption markup and styling before import.');
     cues.push({startMs:segmentStartMs+from,endMs:segmentStartMs+to,text:plainText(voice.text,format),speaker:voice.speaker});previousEnd=to;
