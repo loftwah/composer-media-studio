@@ -37,6 +37,70 @@ function AudioTrim() {
   // WAV actually contains, not what the controls currently show.
   const [applied, setApplied] = useState<{ settings: string; filename: string } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const original = useRef<HTMLAudioElement>(null);
+  const exported = useRef<HTMLAudioElement>(null);
+  const preview = useRef<HTMLAudioElement | null>(null);
+  const [position, setPosition] = useState(0);
+  const [looping, setLooping] = useState(false);
+  const length = buffer?.duration ?? 0;
+  const valid = start >= 0 && end <= length && end > start;
+  const locked = busy || importing || loadingExample;
+
+  function stopLoop() {
+    const audio = preview.current;
+    if (!audio) return;
+    preview.current = null;
+    audio.pause();
+    audio.ontimeupdate = null;
+    URL.revokeObjectURL(audio.src);
+    audio.removeAttribute("src");
+    audio.load();
+    setLooping(false);
+    setPosition(original.current?.currentTime ?? 0);
+  }
+
+  function listen(wav: Blob) {
+    original.current?.pause();
+    exported.current?.pause();
+    const audio = new Audio(URL.createObjectURL(wav));
+    preview.current = audio;
+    audio.loop = true;
+    audio.ontimeupdate = () => {
+      if (preview.current === audio) setPosition(start + audio.currentTime);
+    };
+    setPosition(start);
+    setLooping(true);
+    setMessage("");
+    void audio.play().catch(() => {
+      if (preview.current !== audio) return;
+      stopLoop();
+      setMessage("Could not loop this selection. Choose Make WAV to play it in the audio player.");
+    });
+  }
+
+  function seek(value: number) {
+    stopLoop();
+    const track = original.current;
+    if (!track) return;
+    track.pause();
+    track.currentTime = value;
+    setPosition(value);
+  }
+
+  function mark(edge: "start" | "end") {
+    original.current?.pause();
+    const time = position >= length ? length : Math.min(length, Math.round(position * 100) / 100);
+    if (edge === "start") setStart(time);
+    else setEnd(time);
+    setMessage("");
+  }
+  useEffect(() => {
+    document.addEventListener("visibilitychange", stopLoop);
+    return () => {
+      document.removeEventListener("visibilitychange", stopLoop);
+      stopLoop();
+    };
+  }, []);
   const chooser = useRef<HTMLInputElement>(null);
   const revision = useRef(0);
   const exampleRequest = useRef<AbortController | null>(null);
@@ -63,11 +127,15 @@ function AudioTrim() {
     const { width, height } = canvas.current;
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--teal").trim();
-    const samples = buffer.getChannelData(0);
-    const step = Math.max(1, Math.floor(samples.length / width));
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    const step = buffer.length / width;
     for (let x = 0; x < width; x++) {
       let peak = 0;
-      for (let j = x * step; j < Math.min(samples.length, (x + 1) * step); j += 16) peak = Math.max(peak, Math.abs(samples[j]));
+      const first = Math.floor(x * step);
+      const limit = Math.min(buffer.length, Math.ceil((x + 1) * step));
+      for (const samples of channels) {
+        for (let j = first; j < limit; j++) peak = Math.max(peak, Math.abs(samples[j]));
+      }
       ctx.fillRect(x, height / 2 - peak * height / 2, 1, Math.max(1, peak * height));
     }
   }, [buffer]);
@@ -81,6 +149,7 @@ function AudioTrim() {
   async function choose(next: File | undefined) {
     if (busy || importing) return;
     if (!next) return;
+    stopLoop();
     const current = ++revision.current;
     const retained = file !== null;
     if (next.size > MAX_BYTES) { refuse("Choose a file under 16 MB.", retained); return; }
@@ -104,6 +173,7 @@ function AudioTrim() {
         if (!Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.duration > MAX_LOCAL_AUDIO_SECONDS || decoded.numberOfChannels > 2 || decoded.length * decoded.numberOfChannels * 4 > MAX_LOCAL_PCM_BYTES) throw new Error("The decoded audio exceeds this tool's local limits.");
       } finally { await context.close(); }
       if (current !== revision.current) return;
+      setPosition(0);
       setFile(next);
       setBuffer(decoded);
       setSourceUrl(URL.createObjectURL(next));
@@ -123,6 +193,7 @@ function AudioTrim() {
   }
   async function loadExample() {
     if (busy || importing || exampleRequest.current) return;
+    stopLoop();
     const controller = new AbortController();
     exampleRequest.current = controller;
     setLoadingExample(true);
@@ -149,7 +220,8 @@ function AudioTrim() {
       if (!controller.signal.aborted) setLoadingExample(false);
     }
   }
-  function makeClip() {
+  function makeClip(loop = false) {
+    stopLoop();
     if (!buffer || busy) return;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > buffer.duration || start >= end) { setMessage("Choose an end after the start and within the track."); return; }
     const length = end - start;
@@ -178,6 +250,7 @@ function AudioTrim() {
       }
     }
     const wav = encodeWav(result);
+    if (loop) return listen(wav);
     const sourceName = file?.name.replace(/\.[^.]+$/, "") || "audio";
     const treatment = lowCut ? `-low-cut-${LOW_CUT_HZ}hz` : "";
     setOutputBlob(wav);
@@ -185,7 +258,7 @@ function AudioTrim() {
     setApplied({ settings: draft, filename: `${sourceName}-trimmed${treatment}.wav` });
     setMessage("Your WAV is ready to play or save.");
   }
-  const change = (setter: (n: number) => void, value: string) => { setter(value === "" ? NaN : Number(value)); };
+  const change = (setter: (n: number) => void, value: string) => { stopLoop(); setter(value === "" ? NaN : Number(value)); };
   return <main className="trim-page" id="main">
     <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p><p><a href="/tools/audio-compare">Compare two WAVs</a></p></header>
     <section className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
@@ -208,7 +281,30 @@ function AudioTrim() {
         />
       </label>
       <p className="trim-note">Sources up to 16 MB and 5 minutes, mono or stereo. Make a WAV of up to 3 minutes and 64 MiB; high-rate audio may need a shorter selection. Longer sources start with a 60-second selection. Decoded audio must fit within 128 MiB on this device; browser support varies.</p>
-      {file && buffer && <><p><strong>{file.name}</strong> · {buffer.duration.toFixed(2)} seconds</p><canvas ref={canvas} width="800" height="110" className="trim-wave" aria-label="Waveform of the original audio" role="img"/><audio controls src={sourceUrl} aria-label="Original audio" />
+      {file && buffer && <><p><strong>{file.name}</strong> · {buffer.duration.toFixed(2)} seconds</p>
+        <div className="trim-wave-track">
+          <canvas ref={canvas} width="800" height="110" className="trim-wave" aria-label="Waveform of the original audio" role="img"/>
+          {valid && <span className="trim-range" style={{ left: start / length * 100 + "%", width: (end - start) / length * 100 + "%" }}/>}
+          <span className="trim-head" style={{ left: Math.min(100, position / length * 100) + "%" }}/>
+          <input type="range" aria-label="Audio playhead" aria-valuetext={position.toFixed(2) + " seconds"}
+            min={0} max={length} step="0.01" disabled={locked}
+            value={position} onChange={e => seek(+e.target.value)} />
+        </div>
+        <div className="trim-time">
+          <span>{looping ? "Loop" : "Playhead"} {position.toFixed(2)} s</span>
+          <strong>{valid ? (end - start).toFixed(2) + " s selected" : "Check start and end"}</strong>
+        </div>
+        <audio ref={original} controls src={sourceUrl} aria-label="Original audio"
+          onPlay={() => { stopLoop(); exported.current?.pause(); }}
+          onTimeUpdate={e => { if (!preview.current) setPosition(e.currentTarget.currentTime); }} />
+        <div className="trim-locate">
+          <button type="button" className="secondary" disabled={locked || looping} onClick={() => mark("start")}>Set start here</button>
+          <button type="button" className="secondary" disabled={locked || looping} onClick={() => mark("end")}>Set end here</button>
+          <button type="button" className="secondary" disabled={locked && !looping} onClick={() => looping ? stopLoop() : makeClip(true)}>
+            {looping ? "Stop loop" : "Loop selection"}
+          </button>
+        </div>
+        <p className="trim-note">Tap the waveform or use the arrow keys to place the playhead. Set the start and end, then loop the clip to hear your fades and low cut.</p>
         <div className="trim-fields">
           <label>Start (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(start) ? "" : start} onChange={e => change(setStart,e.target.value)} /></label>
           <label>End (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(end) ? "" : end} onChange={e => change(setEnd,e.target.value)} /></label>
@@ -218,17 +314,17 @@ function AudioTrim() {
         <div>
           <label className="trim-low-cut">
             <input type="checkbox" checked={lowCut} disabled={importing || busy || loadingExample}
-              aria-describedby="trim-low-cut-help" onChange={(event) => setLowCut(event.currentTarget.checked)} />
+              aria-describedby="trim-low-cut-help" onChange={(event) => { stopLoop(); setLowCut(event.currentTarget.checked); }} />
             Low cut ({LOW_CUT_HZ} Hz)
           </label>
-          <p className="trim-note" id="trim-low-cut-help">Applied when you make a WAV. Play the finished clip to hear it.</p>
+          <p className="trim-note" id="trim-low-cut-help">Cuts low rumble in the loop and the finished WAV.</p>
         </div>
-        <button type="button" disabled={importing || busy || loadingExample} onClick={makeClip}>Make WAV</button></>}
+        <button type="button" disabled={importing || busy || loadingExample} onClick={() => makeClip()}>Make WAV</button></>}
       <p role="status" aria-live="polite">{busy ? "Reading audio on this device…" : loadingExample ? "Downloading the example…" : message}</p>
       {outputUrl && applied && <div className="trim-result" aria-busy={busy}>
         <h2>{previous ? "Previous export" : "Your clip"}</h2>
         {previous && <p className="trim-note">Your settings changed after this WAV was made. Make WAV updates it; until then this is your last successful export.</p>}
-        <audio controls src={outputUrl} aria-label="Trimmed audio" />
+        <audio ref={exported} onPlay={() => { stopLoop(); original.current?.pause(); }} controls src={outputUrl} aria-label="Trimmed audio" />
         <a className="button" href={outputUrl} download={applied.filename}>Save WAV</a>
         <p className="trim-note">The original is unchanged.</p>
         {outputBlob && <div inert={busy || undefined}>

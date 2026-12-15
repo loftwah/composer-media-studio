@@ -333,6 +333,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["edit WebVTT speakers", "video-clip", "speaker names"],
     ["grab original video still", "video-clip", "Save original frame PNG"],
     ["save a frame from MP4", "video-clip", "Capture paused frame"],
+    ["loop a song selection", "audio-trim", "Set start here"],
     ["fade out mp3", "audio-trim", "Make WAV"],
     ["remove low rumble", "audio-trim", "Low cut"],
     ["mix background music with video", "add-music", "preview the mix"],

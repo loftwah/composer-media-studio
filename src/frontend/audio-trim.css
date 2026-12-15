@@ -25,3 +25,13 @@
 .local-import[open] summary { margin-bottom:.6rem; }
 .local-import .trim-file { max-width:none; }
 .local-import .trim-note { margin:.4rem 0 .7rem; }
+
+.trim-wave-track { position:relative; isolation:isolate; overflow:hidden; border-radius:8px; }
+.trim-wave-track:focus-within { outline:3px solid var(--accent); outline-offset:3px; }
+.trim-wave-track input[type=range] { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; padding:0; cursor:crosshair; }
+.trim-range { position:absolute; inset-block:0; border-inline:2px solid var(--teal); box-shadow:0 0 0 100vw color-mix(in srgb,var(--surface) 66%,transparent); }
+.trim-head { position:absolute; inset-block:0; width:3px; transform:translateX(-50%); background:var(--accent); box-shadow:0 0 0 1px var(--paper); }
+.trim-head::before { content:""; display:block; width:13px; height:13px; margin-left:-5px; background:var(--accent); border-radius:0 0 50% 50%; }
+.trim-time, .trim-locate { display:flex; flex-wrap:wrap; gap:.6rem; }
+.trim-time { justify-content:space-between; font-variant-numeric:tabular-nums; }
+.trim-locate button { min-height:44px; }
