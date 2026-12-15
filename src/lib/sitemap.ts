@@ -140,13 +140,13 @@ export function robotsTxt(origin: string): string {
   ].join("\n");
 }
 
-function publicAgentGuide(origin: string): string {
+export function publicAgentGuide(origin: string): string {
   return [
     "# Media Studio",
     "",
     "> Edit images, trim video and cut audio in the browser. Explore published work or sign in to open your own Studio.",
     "",
-    "The three browser tools below can be used without an account. The capabilities manifest describes this installation's generation models, limits and pricing estimates. It does not grant workspace access or permission to run inference.",
+    "The browser tools below can be used without an account. The capabilities manifest describes this installation's generation models, limits and pricing estimates. It does not grant workspace access or permission to run inference.",
     "",
     publicAgentResourceSections(origin),
     "",

@@ -8,7 +8,8 @@ import { homeShowcase, type ShowcaseEnv } from "./gallery-showcase.ts";
 import { publicCatalogue } from "./public-catalogue.ts";
 import { publicGallery } from "./public-gallery.ts";
 import { helpPage } from "./public-tool-pages.ts";
-import { PUBLIC_CACHE_SECONDS } from "./sitemap.ts";
+import { markdown, prefersMarkdown } from "./public-agent-search.ts";
+import { PUBLIC_CACHE_SECONDS, publicAgentGuide } from "./sitemap.ts";
 import { sharingDestinations, type SharingEnvironment } from "./sharing.ts";
 
 /**
@@ -24,14 +25,20 @@ type PublicHomeEnv = ShowcaseEnv & SharingEnvironment & {
 /** The current signed-out `/` catalogue response, including the public cache.
  *  The Worker supplies the request/configured origin so the shared head can
  *  emit an absolute, versioned case-study image for crawlers. */
-export async function publicHomeResponse(env: PublicHomeEnv, origin: string): Promise<Response> {
+export async function publicHomeResponse(env: PublicHomeEnv, origin: string, request: Request): Promise<Response> {
+  const headers = {
+    Vary: "Accept",
+    Link: '</llms.txt>; rel="describedby"',
+    "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}`,
+  };
+  // Serve the public guide without copying mutable publication text into a cache.
+  if (prefersMarkdown(request)) return markdown(request, publicAgentGuide(origin), 200, headers);
   const catalogue = await publicCatalogue(env, 1, 6, { withFacets: false });
   const featured = catalogue.items.length ? [] : await homeShowcase(env);
   return new Response(publicGallery({ ...catalogue, ...sharingDestinations(env), featured, page: 1, home: true, woodhouseShare: env.WOODHOUSE_SHARE === "true", origin }), {
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "cache-control": `public, max-age=${PUBLIC_CACHE_SECONDS}`,
-      "Link": '</llms.txt>; rel="describedby"',
+      ...headers,
     },
   });
 }

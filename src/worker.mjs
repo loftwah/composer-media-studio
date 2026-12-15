@@ -2233,7 +2233,7 @@ async function handlePublic(request, env, url, ctx) {
       // Only the signed-out catalogue response moved to public-home.ts; the
       // session read, /studio login branch and authenticated shell stay here.
       // The origin makes social-preview images absolute for any installation.
-      return publicHomeResponse(env, env.PUBLIC_ORIGIN || url.origin);
+      return publicHomeResponse(env, publicOrigin(env, request.url), request);
     }
     return new Response(shell({
       revision: BUILD.revision,

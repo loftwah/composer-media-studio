@@ -10,9 +10,10 @@ const instructions = "Search Media Studio’s public tools and guides with a few
 
 const resources = [
   ["Browser tools", [
-    ["Image tools", "/tools/images", "Crop, resize and export image formats and social kits.", "photo pictures png jpeg webp dimensions"],
-    ["Video clip", "/tools/video-clip", "Trim footage, add captions or save a frame.", "video cut subtitles screenshot still clip browser"],
-    ["Audio trim", "/tools/audio-trim", "Keep part of a track and export the result.", "audio cut music song mp3 wav browser"],
+    ["Image tools", "/tools/images", "Crop, resize and export image formats and social kits.", "photo pictures png jpeg jpg webp dimensions image convert batch metadata strip remove inspect rotate browser local"],
+    ["Video clip", "/tools/video-clip", "Trim footage, add captions or save a frame.", "video cut subtitles screenshot still clip browser local frame caption"],
+    ["Audio trim", "/tools/audio-trim", "Keep part of a track and export the result.", "audio cut music song mp3 wav browser local"],
+    ["Add music to a video", "/tools/add-music", "Add music to video privately on your device.", "song soundtrack background track audio browser local"],
     ["Compare two WAVs", "/tools/audio-compare", "Switch between two local WAVs at the same playhead.", "audio wav a/b listen audition comparison original processed browser"],
   ]],
   ["Guides and published work", [
@@ -47,7 +48,21 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
   title, path, description, titleWords: terms(title), words: terms(`${title} ${description} ${keywords}`),
 })));
 
-function markdown(request: Request, body: string, status = 200, extra?: HeadersInit): Response {
+// Markdown is opt-in. Keep HTML for browser wildcards and equal preferences.
+export function prefersMarkdown(request: Request): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  const weights = new Map<string, number>();
+  for (const range of (request.headers.get("accept") ?? "").toLowerCase().split(",")) {
+    const [type, ...params] = range.split(";").map(value => value.trim());
+    const quality = params.find(value => /^q\s*=/.test(value));
+    const weight = quality === undefined ? 1 : Number(quality.split("=")[1]);
+    if (weight >= 0 && weight <= 1) weights.set(type, Math.max(weights.get(type) ?? 0, weight));
+  }
+  const html = weights.get("text/html") ?? weights.get("text/*") ?? weights.get("*/*") ?? 0;
+  return (weights.get("text/markdown") ?? 0) > html;
+}
+
+export function markdown(request: Request, body: string, status = 200, extra?: HeadersInit): Response {
   const headers = new Headers(extra);
   headers.set("Content-Type", "text/markdown; charset=utf-8");
   if (!headers.has("Cache-Control")) headers.set("Cache-Control", status === 200 && request.method !== "QUERY" ? "public, max-age=60" : "no-store");

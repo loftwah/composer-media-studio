@@ -229,3 +229,79 @@ test("portfolio feed only counts listed work and dates eligible public films", a
   assert.equal((await (await get(env,path)).json()).metrics[0].value,0);
   for(const suffix of ["&to=2026-10-07","&days=7","&project=private"]) assert.equal((await get(env,path+suffix)).status,400);
 });
+
+test("signed-out Markdown uses the public guide and browser requests keep HTML", async () => {
+  const { env, project } = await setup();
+  await publishedAsset(env, project, { id: "asset_markdown", slug: "public-canary" });
+  const read = (accept, method = "GET", path = "/") =>
+    worker.fetch(new Request(base + path, { method, headers: { accept } }), env);
+  const guide = await (await get(env, "/llms.txt")).text();
+  for (const accept of ["text/markdown", "Text/Markdown; charset=utf-8, text/html;q=0.3"]) {
+    const response = await read(accept);
+    assert.match(response.headers.get("content-type"), /^text\/markdown/);
+    assert.equal(response.headers.get("vary"), "Accept");
+    assert.equal(response.headers.get("cache-control"), "public, max-age=60");
+    assert.equal(response.headers.get("content-signal"), "search=yes, ai-input=yes, ai-train=no");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(await response.text(), guide);
+  }
+  assert.doesNotMatch(guide, /public-canary|PRIVATE|PROMPT/);
+  assert.equal(await (await read("text/markdown", "HEAD")).text(), "");
+  for (const accept of ["*/*", "text/*", "text/markdown;q=0", "text/html, text/markdown;q=0.5", "text/html, text/markdown"]) {
+    const response = await read(accept);
+    assert.match(response.headers.get("content-type"), /^text\/html/);
+    assert.equal(response.headers.get("vary"), "Accept");
+  }
+  assert.match((await read("text/markdown", "GET", "/studio")).headers.get("content-type"), /^text\/html/);
+  for (const [query, target] of [
+    ["How do I add music to a video?", "add-music"],
+    ["strip image metadata", "images"],
+    ["save a video frame", "video-clip"],
+    ["trim a song", "audio-trim"],
+    ["compare two WAVs", "audio-compare"],
+  ]) {
+    const path = "/tools/" + target;
+    assert.ok(guide.includes(base + path));
+    const response = await get(env, "/.well-known/search?" + new URLSearchParams({ q: query }));
+    assert.ok((await response.text()).includes("Source: " + base + path), query);
+    assert.equal((await get(env, path)).status, 200);
+  }
+});
+
+test("Markdown requests keep signed-in workspace responses private", async () => {
+  const { env } = await setup();
+  const cookie = "studio_session=" + (await createSession(env));
+  const response = await worker.fetch(new Request(base + "/", {
+    headers: { cookie, accept: "text/markdown" },
+  }), env);
+  assert.match(response.headers.get("content-type"), /^text\/html/);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+});
+
+test("repeated gallery searches reflect live edits and every publication exclusion", async () => {
+  const { env, project } = await setup();
+  await publishedAsset(env, project, { id: "asset_refresh", slug: "refresh-canary" });
+  const search = async (query) => {
+    const response = await get(env, "/.well-known/search?scope=works&q=" + encodeURIComponent(query));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response.text();
+  };
+  assert.match(await search("Public title"), /refresh-canary/);
+  await env.DB.prepare("UPDATE publications SET title='New title',description='New caption' WHERE slug='refresh-canary'").run();
+  assert.doesNotMatch(await search("Public title"), /refresh-canary/);
+  for (const [table, key, field, unavailable, available] of [
+    ["publications", "asset_id", "listed", 0, 1],
+    ["publications", "asset_id", "hidden", 1, 0],
+    ["publications", "asset_id", "revoked_at", 1, null],
+    ["assets", "id", "deleted_at", 1, null],
+  ]) {
+    const update = env.DB.prepare(`UPDATE ${table} SET ${field}=?1 WHERE ${key}='asset_refresh'`);
+    assert.match(await search("New title"), /New caption/);
+    await update.bind(unavailable).run();
+    for (const phrase of ["New title", "New caption"]) {
+      assert.doesNotMatch(await search(phrase), /refresh-canary|New title|New caption/);
+    }
+    await update.bind(available).run();
+  }
+});
