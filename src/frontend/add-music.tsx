@@ -1,3 +1,4 @@
+import { usePreviewSound } from "./preview-sound";
 import { localAudioFits, MAX_LOCAL_AUDIO_SECONDS, MAX_LOCAL_PCM_BYTES } from "./local-audio-limits.ts";
 import { probeMediaTrack } from "./media-probe";
 import { LocalImport } from "./local-import";
@@ -142,6 +143,7 @@ async function makeFilm(videoFile: File, musicFile: File, offset: number, delay:
   finally { input.dispose(); }
 }
 function AddMusic() {
+  const sound = usePreviewSound();
   const [video,setVideo] = useState<File | null>(null), [music,setMusic] = useState<File | null>(null);
   const [videoUrl,setVideoUrl] = useState(""), [musicUrl,setMusicUrl] = useState(""), [result,setResult] = useState("");
   const [offset,setOffset] = useState(0), [delay,setDelay] = useState(0), [volume,setVolume] = useState(80), [originalVolume,setOriginalVolume] = useState(0), [fadeIn,setFadeIn] = useState(0), [fadeOut,setFadeOut] = useState(0), [busy,setBusy] = useState<"preview" | "export" | null>(null), [message,setMessage] = useState("");
@@ -172,7 +174,9 @@ function AddMusic() {
   const exportAction = useRef<HTMLButtonElement>(null);
   const musicChooser = useRef<HTMLInputElement>(null);
   const videoChooser = useRef<HTMLInputElement>(null);
-  function pauseOthers(active?: HTMLMediaElement | null) { for (const player of [sourceVideo.current, sourceMusic.current, previewPlayer.current, resultPlayer.current]) if (player && player !== active) player.pause(); }
+  function pauseAll() {
+    for (const player of [sourceVideo.current, sourceMusic.current, previewPlayer.current, resultPlayer.current]) player?.pause();
+  }
   // The audio-only preview is transient and follows every edit; the finished MP4
   // is a real export with its own download and Studio import, so it outlives
   // draft edits. Only a successful replacement, or a valid new input, clears it.
@@ -181,7 +185,7 @@ function AddMusic() {
   const draft = [delay, offset, volume, originalVolume, fadeIn, fadeOut, quality].join("|");
   const previous = applied !== null && applied.key !== draft;
   function currentSettings(): MixSettings { return { delay, offset, gain: volume, originalGain: originalVolume, fadeIn, fadeOut, quality }; }
-  function clearPreview() { pauseOthers(); setPreview(""); }
+  function clearPreview() { pauseAll(); setPreview(""); }
   function editSetting(apply: () => void) { clearPreview(); apply(); }
   function clearOutputs() {
     clearPreview(); setResult(""); setResultBlob(null); resultBlobRef.current = null; setApplied(null);
@@ -317,7 +321,7 @@ function AddMusic() {
     if (!video || !music || busy || controller.current || musicAbort.current || videoAbort.current || importing || settingsLoading || preparingSettings) return;
     // A finished mix stays committed until a repeat actually succeeds, so a
     // cancelled or failed repeat leaves the previous preview, film and exact download intact.
-    const abort = new AbortController(); controller.current = abort; pauseOthers(); setBusy(mode);
+    const abort = new AbortController(); controller.current = abort; pauseAll(); setBusy(mode);
     setMessage("Checking files on this device…");
     try {
       const blob = await makeFilm(video,music,offset,delay,volume/100,originalVolume/100,fadeIn,fadeOut,mode === "preview",quality,abort.signal,setMessage); check(abort.signal);
@@ -434,8 +438,12 @@ function AddMusic() {
     }
   }
   const canRun = Boolean(video && music && !importing && !checkingMusic && !checkingVideo && !settingsLoading && !preparingSettings);
-  return <main className="trim-page" id="main"><header><a href="/">← Media Studio</a><h1>Add music to a video</h1><p>Make a new MP4 from your own video and music on this device, without sign-in or paid generation. You can choose to upload the finished MP4 to Studio afterwards.</p></header>
+  return <main {...sound.listeners} className="trim-page" id="main"><header><a href="/">← Media Studio</a><h1>Add music to a video</h1><p>Make a new MP4 from your own video and music on this device, without sign-in or paid generation. You can choose to upload the finished MP4 to Studio afterwards.</p></header>
     <section className="trim-work" aria-labelledby="inputs-title"><h2 id="inputs-title">Choose your files</h2>
+      {(video || music) && <label className="trim-low-cut">
+        <input type="checkbox" checked={sound.muted} onChange={e => sound.change(e.target.checked)}/>
+        Mute previews only
+      </label>}
       <div className="video-tool-actions">
         <label className="trim-file">Video<input ref={videoChooser} type="file" accept="video/mp4,video/webm" disabled={busy !== null || importing || settingsLoading || preparingSettings} aria-busy={checkingVideo || undefined} onChange={e => void choose(e.target.files?.[0],"video")}/></label>
         {publicVideo && (!video || publicLoaded) && (
@@ -452,10 +460,10 @@ function AddMusic() {
       </div>
       {publicVideo && <p className="trim-note"><a href={publicVideo.page}>Published page</a> · The video is downloaded from this Media Studio only when you choose Load published video. It stays on this device.</p>}
       <p className="trim-note">Up to 60 seconds and 128 MB. Original sound is off by default. Raise its volume below to keep it under your added audio.</p>
-      {video && <><p><strong>{video.name}</strong></p><video ref={sourceVideo} onPlay={()=>pauseOthers(sourceVideo.current)} className="video-tool-player" src={videoUrl} controls playsInline aria-label="Original video"/></>}
+      {video && <><p><strong>{video.name}</strong></p><video ref={sourceVideo} className="video-tool-player" src={videoUrl} controls playsInline aria-label="Original video"/></>}
       <label className="trim-file">Music or spoken audio<input ref={musicChooser} type="file" accept="audio/*,.mp3,.wav,.m4a" disabled={busy !== null || importing || settingsLoading || preparingSettings} aria-busy={checkingMusic || undefined} onChange={e => void choose(e.target.files?.[0],"audio")}/></label>
       <p className="trim-note">Use audio you have permission to use, up to 5 minutes and 16 MB; decoded audio must fit within 128 MiB on this device. If the added audio ends early, any enabled original sound continues.</p>
-      {music && <><p><strong>{music.name}</strong></p><audio ref={sourceMusic} onPlay={()=>pauseOthers(sourceMusic.current)} controls src={musicUrl} aria-label="Added audio"/></>}
+      {music && <><p><strong>{music.name}</strong></p><audio ref={sourceMusic} controls src={musicUrl} aria-label="Added audio"/></>}
       {video && music && <>
         <p className="trim-note">Reopen saved timing, volume and fades for the same video and audio.</p>
         <div className="video-tool-actions">
@@ -480,12 +488,12 @@ function AddMusic() {
       {preview && <div className="trim-result">
         <h2>Audio-only mix preview</h2>
         <p className="trim-note">Play the original video above to compare. The MP4 uses AAC, so it may sound slightly different.</p>
-        <audio ref={previewPlayer} onPlay={() => pauseOthers(previewPlayer.current)} src={preview} controls aria-label="Audio-only mix preview"/>
+        <audio ref={previewPlayer} src={preview} controls aria-label="Audio-only mix preview"/>
         <div className="video-tool-actions">
           <a className="button" href={preview} download={`${video?.name.replace(/\.[^.]+$/, "") || "video"}-mix.wav`}>Save mix WAV</a>
         </div>
       </div>}
-      <p role="status" aria-live="polite">{message}</p>{result && <div className="trim-result"><h2>{previous ? "Previous export" : "Your film"}</h2>{previous && <p className="trim-note">Your settings changed after this MP4 was made. Make MP4 updates it; until then this is your last successful export.</p>}<video ref={resultPlayer} onPlay={()=>pauseOthers(resultPlayer.current)} className="video-tool-player" src={result} controls playsInline aria-label="Finished video with added audio"/><a className="button" href={result} download={`${video?.name.replace(/\.[^.]+$/, "") || "video"}-with-music.mp4`}>Save MP4</a><button type="button" className="button secondary" disabled={!resultBlob || handoffBusy || busy !== null || importing || settingsLoading || preparingSettings} aria-disabled={handoffBusy || undefined} onClick={() => void openInVideoClip()}>{handoffBusy ? "Opening Video Clip…" : "Open finished mix in Video Clip"}</button>{applied && <details>
+      <p role="status" aria-live="polite">{message}</p>{result && <div className="trim-result"><h2>{previous ? "Previous export" : "Your film"}</h2>{previous && <p className="trim-note">Your settings changed after this MP4 was made. Make MP4 updates it; until then this is your last successful export.</p>}<video ref={resultPlayer} className="video-tool-player" src={result} controls playsInline aria-label="Finished video with added audio"/><a className="button" href={result} download={`${video?.name.replace(/\.[^.]+$/, "") || "video"}-with-music.mp4`}>Save MP4</a><button type="button" className="button secondary" disabled={!resultBlob || handoffBusy || busy !== null || importing || settingsLoading || preparingSettings} aria-disabled={handoffBusy || undefined} onClick={() => void openInVideoClip()}>{handoffBusy ? "Opening Video Clip…" : "Open finished mix in Video Clip"}</button>{applied && <details>
         <summary>Mix settings receipt</summary>
         <p className="trim-note">Save the mix settings and SHA-256 digests of the two source files. It stays on this device until you share it; it is not an upload.</p>
         <button type="button" className="secondary" disabled={preparingSettings || Boolean(preparedSettings) || busy !== null || settingsLoading} aria-disabled={preparingSettings || Boolean(preparedSettings)} onClick={() => void prepareSettings()}>{preparingSettings ? "Preparing…" : "Prepare mix settings JSON"}</button>
