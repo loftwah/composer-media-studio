@@ -305,3 +305,28 @@ test("repeated gallery searches reflect live edits and every publication exclusi
     await update.bind(available).run();
   }
 });
+
+test("workflow searches return matching local controls without mixing unrelated jobs", async () => {
+  const { env } = await setup();
+  for (const [q, path, steps] of [
+    ["strip EXIF", "images", "Strip metadata and verify"],
+    ["sprite atlas", "images", "Phaser JSON"],
+    ["make a contact sheet", "images", "contact sheet"],
+    ["batch convert photos to WebP zip", "images", "Download ZIP"],
+    ["SRT", "video-clip", "WebVTT"],
+    ["edit WebVTT speakers", "video-clip", "speaker names"],
+    ["save a frame from MP4", "video-clip", "Capture paused frame"],
+    ["fade out mp3", "audio-trim", "Make WAV"],
+    ["remove low rumble", "audio-trim", "Low cut"],
+    ["mix background music with video", "add-music", "preview the mix"],
+    ["How do I compare two WAV files?", "audio-compare", "shorter file"]
+  ]) {
+    const body = await (await get(env, "/.well-known/search?" + new URLSearchParams({ q }))).text();
+    assert.ok(body.includes(steps), q);
+    assert.ok(body.includes("Source: " + base + "/tools/" + path), q);
+  }
+  for (const q of ["EXIF sprite", "WebVTT rumble", "poster speaker", "SRT password", "files"]) {
+    const body = await (await get(env, "/.well-known/search?" + new URLSearchParams({ q }))).text();
+    assert.match(body, /No matching public tool/);
+  }
+});

@@ -40,13 +40,41 @@ export function publicAgentSearchMeta(origin: string): string {
   }).map(([key, value]) => `<meta name="agent:${key}" content="${escapeHtml(value)}">`).join("\n");
 }
 
-const stopWords = new Set("a an and are can do for from how i in is me my of on or please the to use what where with you your".split(" "));
+const stopWords = new Set("file files it a an and are can do for from how i in is me my of on or please the to use what where with you your".split(" "));
 const terms = (text: string): Set<string> => new Set(
   (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(word => !stopWords.has(word)),
 );
 const index = resources.flatMap(([, pages]) => pages.map(([title, path, description, keywords]) => ({
   title, path, description, titleWords: terms(title), words: terms(`${title} ${description} ${keywords}`),
 })));
+
+// Require every meaningful word to match the same task. Only explicit
+// trigger words select a recipe, so "image" keeps the general tool overview.
+const tasks = [
+  ["/tools/images", "exif gps metadata", "delete erase remove location camera data jpeg jpg lossless",
+    "Choose Strip metadata and verify. Check the verification result before you share the new copy."],
+  ["/tools/images", "atlas sprite sprites phaser spritesheet", "game animations sheet pack frames transparency transparent",
+    "In Batch, process at least two images as PNGs. Choose Make sprite atlas, then download the atlas PNG and Phaser JSON together."],
+  ["/tools/images", "contact thumbnails", "sheet grid pictures proof",
+    "Process the images in Batch. Arrange the finished images in list order, then choose Make contact sheet and download the PNG."],
+  ["/tools/images", "zip batch", "convert photos images multiple jpg jpeg webp",
+    "In Batch, choose the output format and process the images. Download ZIP collects the completed files in list order."],
+  ["/tools/video-clip", "srt vtt webvtt subtitles captions subtitle speaker speakers", "edit mp4 webm convert import timing utf 16",
+    "Open the video, then import or paste SRT or WebVTT captions. Times refer to the original video. Save WebVTT to keep editable speaker names."],
+  ["/tools/video-clip", "poster frame still screenshot thumbnail", "extract mp4 webm image grab",
+    "Make the MP4 first. Open Make a poster from this clip, pause the finished video, then choose Capture paused frame and Save poster PNG."],
+  ["/tools/audio-trim", "fade fades", "in out mp3 wav clip",
+    "Set the start and end, then enter fade lengths in seconds. Make WAV applies the fades. Listen before choosing Save WAV."],
+  ["/tools/audio-trim", "low rumble highpass", "filter remove high pass",
+    "Select Low cut, then choose Make WAV. Play the finished clip to hear the filtered audio."],
+  ["/tools/add-music", "mix soundtrack volume background", "mp4 mp3 timing delay",
+    "Choose the video and music, set the start time and volumes, then preview the mix before saving the MP4."],
+  ["/tools/audio-compare", "compare comparison playhead audition", "tracks versions wave",
+    "Choose two WAVs. Press Play and switch between them at the same playhead. Playback stops at the end of the shorter file."],
+] as const;
+const taskIndex = tasks.map(([path, triggers, keywords, steps]) => ({
+  path, triggers: terms(triggers), words: terms(triggers + " " + keywords + " " + steps), steps,
+}));
 
 // Markdown is opt-in. Keep HTML for browser wildcards and equal preferences.
 export function prefersMarkdown(request: Request): boolean {
@@ -137,8 +165,15 @@ export async function publicAgentSearch(request: Request, url: URL, origin: stri
   if (works) return publicWorksResponse(request, env, query, origin);
 
   const keywords = [...terms(query)];
-  const results = index.filter(page => keywords.length && keywords.every(word => page.words.has(word)))
-    .map(page => ({ ...page, rank: keywords.filter(word => page.titleWords.has(word)).length }))
+  const results = index.flatMap(page => {
+    if (!keywords.length) return [];
+    const task = taskIndex.find(item => item.path === page.path &&
+      keywords.some(word => item.triggers.has(word)) &&
+      keywords.every(word => page.words.has(word) || item.words.has(word)));
+    if (!task && !keywords.every(word => page.words.has(word))) return [];
+    const rank = keywords.filter(word => page.titleWords.has(word)).length + (task ? 1 : 0);
+    return [{ ...page, rank, description: task?.steps ?? page.description }];
+  })
     .sort((first, second) => second.rank - first.rank)
     .slice(0, 3)
     .map(({ title, path, description }) => `## ${title}\n\n${description}\n\nSource: ${origin}${path}\n`);
