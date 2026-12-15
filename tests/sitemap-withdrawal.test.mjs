@@ -380,6 +380,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["edit WebVTT speakers", "video-clip", "speaker names"],
     ["grab original video still", "video-clip", "Save original frame PNG"],
     ["save a frame from MP4", "video-clip", "Capture paused frame"],
+    ["album sleeve from a WAV", "audio-trim", "Select 10 seconds"],
     ["loop a song selection", "audio-trim", "Set start here"],
     ["fade out mp3", "audio-trim", "Make WAV"],
     ["remove low rumble", "audio-trim", "Low cut"],
@@ -406,6 +407,7 @@ test("home and help reuse public task instructions and only link to browser tool
     const page = await (await get(env, path)).text();
     const finder = page.split('id="task-finder"')[1].split('<script')[0];
     assert.ok(finder.includes(steps));
+    assert.match(finder, /href="\/tools\/audio-trim#album"/);
     assert.match(finder, /href="\/tools\/images#image-watermark"/);
     assert.doesNotMatch(finder, /<form|<img|href="(?!\/tools\/)/);
     assert.ok(finder.split("<summary>").length >= 23);

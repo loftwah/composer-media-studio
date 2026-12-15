@@ -43,3 +43,4 @@
   .trim-locate button { justify-self: stretch; white-space: normal; padding-inline: .4rem; }
   .trim-locate button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+.trim-sleeve a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }

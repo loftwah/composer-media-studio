@@ -37,10 +37,11 @@ function AudioTrim() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [loadingExample, setLoadingExample] = useState(false);
-  const [showExample, setShowExample] = useState(() => location.hash === afterHours.hash);
+  const [entry, setEntry] = useState(() => location.hash);
+  const showExample = entry === afterHours.hash;
   // Settings recorded only when a render succeeds: proof of what the finished
   // WAV actually contains, not what the controls currently show.
-  const [applied, setApplied] = useState<{ settings: string; filename: string } | null>(null);
+  const [applied, setApplied] = useState<{ settings: string; filename: string; seconds: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const loopPlayer = useRef<HTMLAudioElement>(null);
   const original = useRef<HTMLAudioElement>(null);
@@ -131,7 +132,7 @@ function AudioTrim() {
   useEffect(() => () => { if (sourceUrl) URL.revokeObjectURL(sourceUrl); }, [sourceUrl]);
   useEffect(() => () => { if (outputUrl) URL.revokeObjectURL(outputUrl); }, [outputUrl]);
   useEffect(() => {
-    const navigate = () => setShowExample(location.hash === afterHours.hash);
+    const navigate = () => setEntry(location.hash);
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
@@ -327,13 +328,16 @@ function AudioTrim() {
     const treatment = lowCut ? `-low-cut-${LOW_CUT_HZ}hz` : "";
     setOutputBlob(wav);
     setOutputUrl(URL.createObjectURL(wav));
-    setApplied({ settings: draft, filename: `${sourceName}-trimmed${treatment}.wav` });
+    setApplied({ settings: draft, seconds: frames / buffer.sampleRate, filename: `${sourceName}-trimmed${treatment}.wav` });
     setMessage("Your WAV is ready to play or save.");
   }
   const change = (setter: (n: number) => void, value: string) => { stopLoop(); setter(value === "" ? NaN : Number(value)); };
   return <main className="trim-page" id="main">
     <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p><p><a href="/tools/audio-compare">Compare two WAVs</a></p></header>
     <section {...sound.listeners} className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
+      {entry === "#album" && !outputUrl && <p className="trim-note" id="album">
+        Choose a recording you can share. Move the playhead and choose Select 10 seconds, or mark a shorter section of at least 0.25 seconds. Listen with Loop selection, then choose Make WAV and Save WAV.
+      </p>}
       {(showExample || !file) && <div className="trim-example" id={afterHours.hash.slice(1)} tabIndex={-1}>
         {showExample ? <>
           <button type="button" disabled={busy || importing || loadingExample} onClick={() => void loadExample()}>{file ? "Replace audio with After Hours excerpt" : "Load After Hours excerpt"}</button>
@@ -405,6 +409,10 @@ function AudioTrim() {
         <audio ref={exported} onPlay={stopLoop} controls src={outputUrl} aria-label="Trimmed audio" />
         <a className="button" href={outputUrl} download={applied.filename}>Save WAV</a>
         <p className="trim-note">The original is unchanged.</p>
+        {outputBlob && !previous && !locked && (applied.seconds >= 0.25 ? <div className="trim-sleeve">
+          <a href="https://composer.loftwah.com/play/album" target="_blank" rel="noopener noreferrer">Make an album sleeve in Composer ↗</a>
+          <p className="trim-note">Save WAV first. In Composer, open Add a recording and choose the saved file. Add a sound credit before downloading the kit. The link opens a new tab without sending audio.</p>
+        </div> : entry === "#album" && <p className="trim-note">Choose at least a quarter of a second for an album sleeve.</p>)}
         {outputBlob && !previous && (localTrimFits(outputBlob) ? <>
           <button type="button" className="secondary" disabled={locked} aria-disabled={sending}
             onClick={addToVideo}>Use this WAV in a video</button>

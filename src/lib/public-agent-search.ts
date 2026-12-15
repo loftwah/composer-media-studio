@@ -91,6 +91,8 @@ const tasks = [
     "Open the video, then import or paste SRT or WebVTT captions or timed LRC lyrics. Times refer to the original video. Save WebVTT to keep editable speaker names. Save trimmed lyrics (LRC) applies the timing offset. Save full-source lyrics (LRC) keeps the original times."],
   ["/tools/video-clip", "Save a still from a video", "", "poster frame still screenshot thumbnail", "extract mp4 webm image grab",
     "Choose Save original frame PNG below the source video to pause and download a still without added captions or cropping. For the exported MP4, open Make a poster from this clip, pause the finished video, then choose Capture paused frame and Save poster PNG."],
+  ["/tools/audio-trim", "Make an album sleeve from a recording", "#album", "album sleeve cover", "art artwork composer song music sound waveform recording generate create make image",
+    "Choose audio and move the playhead. Choose Select 10 seconds, then Make WAV and Save WAV. Open Make an album sleeve in Composer and choose the saved WAV under Add a recording."],
   ["/tools/audio-trim", "Loop a selection before trimming audio", "", "loop playhead waveform", "range selection preview try audio listen cut song music track clip wav mp3 trim video",
     "Choose audio. Tap the waveform or use the arrow keys, then choose Set start here. Move the playhead and choose Set end here. Loop selection plays the cut with fades and low cut. Make WAV renders one pass. For clips up to 16 MiB, choose Use this WAV in a video to open Add Music and select your video there."],
   ["/tools/audio-trim", "Fade music in or out", "", "fade fades", "in out mp3 wav clip",
