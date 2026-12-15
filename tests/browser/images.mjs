@@ -251,9 +251,9 @@ try {
   await page.locator(".image-list li", { hasText: "halves.png" }).waitFor({ timeout: 30_000 });
   await page.locator(".image-list-select", { hasText: "halves.png" }).click();
   await page.getByRole("button", { name: "Reset adjustments" }).click();
-  await page.getByLabel("Crop aspect").selectOption("square");
+  await page.locator("#image-edit-settings").getByLabel("Crop aspect").selectOption("square");
   await page.getByLabel("Long edge (px)").fill("100");
-  await page.getByLabel("Crop position").selectOption("top");
+  await page.locator("#image-edit-settings").getByLabel("Crop position").selectOption("top");
   await page.getByRole("button", { name: "Make this image" }).click();
   await page.waitForFunction(
     () => document.querySelectorAll(".image-compare figcaption")[1]?.textContent?.includes("100 × 100"),
@@ -276,7 +276,7 @@ try {
   });
   record("top crop keeps the red half", topCrop.pixel[0] === 255 && topCrop.pixel[1] === 0 && topCrop.pixel[3] === 255, topCrop);
 
-  await page.getByLabel("Crop position").selectOption("bottom");
+  await page.locator("#image-edit-settings").getByLabel("Crop position").selectOption("bottom");
   await page.getByRole("button", { name: "Make this image" }).click();
   await page.waitForFunction(
     () => document.querySelector(".image-result .trim-note")?.textContent?.includes("bottom crop"),
@@ -312,10 +312,10 @@ try {
 
   // JPEG has no alpha, so the matte must be composited after the adjustments
   // and stay the exact chosen colour behind the transparent half.
-  await page.getByLabel("Crop aspect").selectOption("original");
+  await page.locator("#image-edit-settings").getByLabel("Crop aspect").selectOption("original");
   await page.getByLabel("Long edge (px)").fill("200");
   await page.getByLabel("Preset").selectOption("warm");
-  await page.getByRole("group", { name: "Output" }).getByLabel("Format").selectOption("jpeg");
+  await page.getByRole("group", { name: "Output", exact: true }).getByLabel("Format").selectOption("jpeg");
   await page.getByLabel("Matte colour for transparency").fill("#00ff00");
   await page.getByRole("button", { name: "Make this image" }).click();
   await page.getByRole("link", { name: /^Download JPEG$/ }).waitFor({ timeout: 30_000 });
@@ -358,9 +358,13 @@ try {
   );
   record("the warm preset is stated in the JPEG caption", /temperature \+32/.test(jpeg.caption ?? ""), jpeg.caption);
 
-  await page.getByRole("group", { name: "Output" }).getByLabel("Format").selectOption("webp");
-  await page.getByRole("button", { name: "Make this image" }).click();
-  const webpOutcome = await page
+  const format = page.getByRole("group", { name: "Output", exact: true }).getByLabel("Format");
+  const unsupportedWebP = await format.locator('option[value="webp"]').isDisabled();
+  if (!unsupportedWebP) await format.selectOption("webp");
+  if (!unsupportedWebP) await page.getByRole("button", { name: "Make this image" }).click();
+  const webpOutcome = unsupportedWebP
+    ? { ok: false, error: await page.locator("#image-webp-unavailable-note").innerText() }
+    : await page
     .waitForFunction(
       () => {
         const link = [...document.querySelectorAll(".image-result a")].find((anchor) =>
@@ -377,7 +381,7 @@ try {
   if (!webpOutcome.ok) {
     record(
       "a browser without a WebP encoder refuses honestly instead of mislabelling the file",
-      /instead of image\/webp/.test(webpOutcome.error ?? ""),
+      unsupportedWebP ? /cannot export WebP/.test(webpOutcome.error) : /instead of image\/webp/.test(webpOutcome.error ?? ""),
       webpOutcome.error,
     );
   } else {
@@ -440,12 +444,12 @@ try {
   await page.locator(".image-list-select", { hasText: "stripe.png" }).click();
   await page.getByRole("button", { name: "Reset controls" }).click();
   await page.getByLabel("Long edge (px)").fill("300");
-  await page.getByLabel(/Straighten/).evaluate((element) => {
+  await page.locator("input[aria-describedby=image-straighten-note]").evaluate((element) => {
     // React's value tracker ignores a direct assignment; use the native setter.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, "10");
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  const straightenLabel = await page.getByLabel(/Straighten/).evaluate((element) =>
+  const straightenLabel = await page.locator("input[aria-describedby=image-straighten-note]").evaluate((element) =>
     element.closest("label")?.textContent?.replace(/\s+/g, " ").trim(),
   );
   record("the straighten control states its real angle and direction", /10\.0° clockwise/.test(straightenLabel ?? ""), straightenLabel);
@@ -551,14 +555,14 @@ try {
 
   await page.locator(".image-keep").screenshot({ path: join(OUT, "keep-overlay-desktop.png") });
   await page
-    .locator("fieldset.image-controls", { hasText: "Straighten" })
+    .getByRole("group", { name: "Rotate, straighten and flip" })
     .screenshot({ path: join(OUT, "straighten-control-desktop.png") });
   await page.screenshot({ path: join(OUT, "straighten-desktop.png") });
 
   await page.getByRole("button", { name: "Reset controls" }).click();
   const reset = await page.evaluate(() => ({
     straighten: document.querySelector('input[type="range"][aria-describedby="image-straighten-note"]')?.value,
-    longEdge: document.querySelector('input[type="number"]')?.value,
+    longEdge: document.querySelector('#image-edit-settings input[type="number"]')?.value,
     stale: document.body.textContent?.includes("The settings changed since this result"),
     download: [...document.querySelectorAll(".image-result a")].some((anchor) =>
       /^Download/.test(anchor.textContent ?? ""),
@@ -572,14 +576,14 @@ try {
   );
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByLabel(/Straighten/).evaluate((element) => {
+  await page.locator("input[aria-describedby=image-straighten-note]").evaluate((element) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, "-6");
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await page.waitForTimeout(150);
   await page.locator(".image-keep").screenshot({ path: join(OUT, "keep-overlay-phone.png") });
   await page
-    .locator("fieldset.image-controls", { hasText: "Straighten" })
+    .getByRole("group", { name: "Rotate, straighten and flip" })
     .screenshot({ path: join(OUT, "straighten-control-phone.png") });
   await page.screenshot({ path: join(OUT, "straighten-phone.png"), fullPage: false });
   await page.waitForTimeout(150);
@@ -598,8 +602,22 @@ try {
   await page.getByRole("button", { name: "Clear all", exact: true }).click();
   const sampleButton = page.getByRole("button", { name: "Try the sample", exact: true });
   await sampleButton.click();
+  await page.getByText("1 of 20", { exact: true }).waitFor();
   await sampleButton.click();
+  await page.getByText("2 of 20", { exact: true }).waitFor();
   const batchSection = page.getByRole("region", { name: "Batch", exact: true });
+  const gif = batchSection.locator(".image-gif");
+  const frameSource = gif.getByLabel("Frame images");
+  const makeGif = gif.getByRole("button", { name: "Make GIF (2 frames)", exact: true });
+  const gifLink = gif.locator("a[download$='.gif']");
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await makeGif.click();
+    await gifLink.waitFor();
+    await frameSource.selectOption("processed");
+    record("selecting processed frames immediately retires the original GIF " + attempt,
+      await gifLink.count() === 0 && await makeGif.isDisabled());
+    await frameSource.selectOption("original");
+  }
   await batchSection.getByRole("button", { name: "Process all 2 with these settings", exact: true }).click();
   const prepare = batchSection.getByRole("button", { name: "Prepare ZIP (2)", exact: true });
   await page.waitForFunction(() =>

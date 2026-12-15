@@ -1666,7 +1666,9 @@ function Images() {
     };
   }, []);
 
-  useEffect(() => {
+  // Retire the old download before a different frame source can paint.
+  // Otherwise the originals can still be downloaded under Processed images.
+  useLayoutEffect(() => {
     if (gifSource.current === gifSourceKey) return;
     gifSource.current = gifSourceKey;
     gifRevision.current += 1;
