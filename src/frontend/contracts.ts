@@ -57,6 +57,8 @@ export interface LibraryProps {
   compareIds: string[];
 }
 export interface ViewerProps {
+  projectImages?: MediaAssetV1[];
+  canEdit?: boolean;
   task?:{id:string;title:string};
   projectId: string;
   asset: MediaAssetV1 | null;

@@ -502,7 +502,7 @@ async function boot() {
       if (route.comparisonLink) consumeComparisonLink(route, openedHash);
     }
     if (state.view === "project" && state.tab === "review") await loadReviewRooms(state.projectId).catch((error) => { state.reviewRooms = []; notify(error.message, "bad"); });
-    if (state.view === "home" || state.tab === "work" || route.production) await creativeModuleReady;
+    if (state.view === "home" || state.view === "asset" || state.tab === "work" || route.production) await creativeModuleReady;
   }
   bootReady = true;
   render();
@@ -636,6 +636,8 @@ function render() {
       const asset = state.project?.assets.find((item) => item.id === state.assetId) ?? null;
       const still = asset?.reuseStillId ? state.project.assets.find((item) => item.id === asset.reuseStillId) ?? null : null;
       creativeHome.renderViewer(app.querySelector("#creative-media"), {
+        projectImages: state.project.assets.filter(item => item.kind === "image"),
+        canEdit: Boolean(state.session?.actions.includes("edit")),
         projectId: state.projectId, task:taskReturn.get(state.projectId), asset, still, launchKitUrl: state.destinations?.launchKitUrl ?? null, reentryUrl: studioReentry(state.session),
       });
       mediaMounted = true;

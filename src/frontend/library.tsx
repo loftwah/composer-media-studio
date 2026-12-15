@@ -2,7 +2,7 @@ import { ProjectWork, type WorkProps } from "./project-work";
 import { composerShare } from "../lib/composer-share.ts";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { AssembleProps, CreateProps, HistoryProps, LibraryProps, MediaAssetV1, PublishProps, SettingsProps, ViewerProps } from "./contracts";
 import { CreateWorkbench } from "./create";
 import { FootageRestyle } from "./footage-restyle";
@@ -450,7 +450,9 @@ function AssetVideo({ asset, reentryUrl }: { asset: MediaAssetV1; reentryUrl: st
   return <><video src={asset.file} controls playsInline preload="metadata" onError={() => void reportError()}/>{error === 'signed-out' && <p className="notice" role="alert">Your Studio session has ended. <a href={reentryUrl}>{reentryUrl === "/studio" ? "Sign in to Studio" : "Continue with App Composer"}</a> to play this video.</p>}{error === 'unavailable' && <p className="notice" role="alert">This video could not be played. Check your connection and try again.</p>}</>;
 }
 
-function AssetViewer({ projectId, task, asset, still, launchKitUrl, reentryUrl }: ViewerProps) {
+const ProjectThumbnails = lazy(() => import("./project-thumbnails"));
+function AssetViewer({ projectImages, canEdit, projectId, task, asset, still, launchKitUrl, reentryUrl }: ViewerProps) {
+  const [openedCut, setOpenedCut] = useState("");
   const back = `#/p/${encodeURIComponent(projectId)}/library`;
   if (!asset) return <div className="asset-viewer" data-viewer="true" role="dialog" aria-modal="true" aria-labelledby="viewer-missing-title"><h1 id="viewer-missing-title" className="asset-viewer-title">Asset unavailable</h1><p className="notice">That asset is no longer in the library. <a data-viewer-back href={back}>Back to the library</a> <button type="button" className="quiet" data-action="close-viewer" aria-label="Close the viewer">Close</button></p></div>;
   const isVideo = asset.kind === "video", isAudio = asset.kind === "audio";
@@ -460,6 +462,13 @@ function AssetViewer({ projectId, task, asset, still, launchKitUrl, reentryUrl }
   return <div className="asset-viewer" data-viewer="true" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
     <p className="row"><a className="button secondary" data-viewer-back href={back}>← Back to library</a><button type="button" className="button secondary" data-action="close-viewer" aria-label="Close the viewer">Close</button></p>
     {task && <p><a href={`#/p/${projectId}/work/${task.id}`}>← Return to task · {task.title}</a></p>}
+    {isVideo && projectImages && <details className="card viewer-thumbnails" key={asset.id}
+      onToggle={event => { if (event.currentTarget.open) setOpenedCut(asset.id); }}>
+      <summary>Compare titles and thumbnails for this cut</summary>
+      {openedCut === asset.id && <Suspense fallback={<p role="status">Opening thumbnail sets…</p>}>
+        <ProjectThumbnails cut={asset} projectId={projectId} images={projectImages} canEdit={!!canEdit}/>
+      </Suspense>}
+    </details>}
     <div className="viewer">
       <div className="stage">{isVideo ? <AssetVideo key={asset.id} asset={asset} reentryUrl={reentryUrl}/> : isAudio ? <div className="audio-stage"><canvas width="840" height="200" data-waveform={asset.file} aria-hidden="true"/><audio src={asset.file} controls preload="metadata"/></div> : <img src={asset.file} alt={asset.title}/>}</div>
       <aside className="card stack"><div><p className="eyebrow">{asset.kind} · {asset.source}</p><h1 id="viewer-title" className="asset-viewer-title">{asset.title}</h1></div>

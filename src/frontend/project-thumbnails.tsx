@@ -1,0 +1,154 @@
+// Only mounted from a private project. Project revisions reference saved
+// originals by ID and SHA-256. No local image bytes go into the request.
+import { useEffect, useRef, useState } from "react";
+import { sha256Hex } from "../lib/util.mjs";
+import type { MediaAssetV1 } from "./contracts";
+import { MAX_IMAGE_INPUT_BYTES } from "./image-limits";
+import { TitleCompare } from "./image-title-compare";
+import type { TitleDraft } from "./image-title-compare-draft";
+import { PAIR_IDS } from "./image-title-compare-plan";
+
+type Source = Pick<MediaAssetV1, "id" | "sha256">;
+type SavedPair = Omit<TitleDraft["pairs"][number], "file"> & { image: Source | null };
+type Revision = {
+  revision: number;
+  cutSha256: string;
+  draft: Omit<TitleDraft, "pairs"> & { pairs: SavedPair[] };
+};
+type Project = { projectId: string; cut: MediaAssetV1; images: MediaAssetV1[]; canEdit: boolean };
+type Controls = {
+  draft: TitleDraft;
+  busy: boolean;
+  restore: (read: () => Promise<TitleDraft>) => Promise<void>;
+  choose: (index: number, read: () => Promise<File>) => Promise<boolean>;
+};
+
+async function request<T>(path: string, payload?: object): Promise<T> {
+  const response = await fetch(path, {
+    cache: "no-store", redirect: "error",
+    ...(payload && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw Error(result.error?.message || "Reopen this project to check your access.");
+  return result;
+}
+
+const digest = async (file: Blob) => sha256Hex(new Uint8Array(await file.arrayBuffer()));
+
+function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore, choose }: Project & Controls) {
+  const path = `/api/projects/${projectId}/assets/${cut.id}/thumbnail-sets`;
+  const [history, setHistory] = useState<Revision[]>([]);
+  const [more, setMore] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [status, setStatus] = useState("");
+  const [source, setSource] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [target, setTarget] = useState(0);
+  const origins = useRef(new WeakMap<File, Source>());
+  const hasCompletePair = draft.pairs.some(pair => pair.file && pair.title.trim());
+  const latest = history[0]?.revision ?? 0;
+  const selected = history.find(row => row.revision === revision) ?? history[0];
+  const still = images.find(image => image.id === source) ?? images[0];
+
+  async function run(work: () => Promise<void>) {
+    setStatus("");
+    setWorking(true);
+    try { await work(); }
+    catch (error) { setStatus(error instanceof Error ? error.message : "Could not open the saved set."); }
+    finally { setWorking(false); }
+  }
+  async function list(older = false) {
+    const result = await request<{ history: Revision[]; more: boolean; cutSha256: string }>(
+      path + (older ? "?before=" + history.at(-1)?.revision : ""),
+    );
+    if (cut.sha256 !== result.cutSha256) throw Error("The cut changed. Reopen the video from your library.");
+    setHistory(older ? [...history, ...result.history] : result.history);
+    setMore(result.more);
+    setReady(true);
+  }
+  useEffect(() => { void run(() => list()); }, [path]);
+
+  async function read(source: Source) {
+    const asset = images.find(item => item.id === source.id && item.sha256 === source.sha256);
+    if (!asset) throw Error("A thumbnail changed or is missing. Reopen the library or choose another revision.");
+    if (asset.bytes > MAX_IMAGE_INPUT_BYTES) throw Error("Choose a smaller still for this pair.");
+    const response = await fetch(`/api/assets/${asset.id}/file`, { cache: "no-store", redirect: "error" });
+    if (!response.ok) throw Error("Could not read the saved image. Check project access and reopen the library.");
+    const blob = await response.blob();
+    if (blob.size !== asset.bytes || await digest(blob) !== source.sha256)
+      throw Error("The image no longer matches this revision. Choose another saved still.");
+    const file = new File([blob], "studio-thumbnail." + asset.mime.split("/")[1], { type: asset.mime });
+    origins.current.set(file, { id: asset.id, sha256: asset.sha256 });
+    return file;
+  }
+
+  async function save() {
+    const pairs: SavedPair[] = [];
+    for (const { file, ...text } of draft.pairs) {
+      let image = null;
+      if (file) {
+        const hash = await digest(file);
+        const known = origins.current.get(file);
+        const matches = images.filter(asset => asset.sha256 === hash && (!known || asset.id === known.id));
+        if (matches.length !== 1)
+          throw Error("Choose a saved project image for each thumbnail. Save editable draft keeps local files on your device.");
+        image = { id: matches[0].id, sha256: hash };
+      }
+      pairs.push({ ...text, image });
+    }
+    const result = await request<Revision>(path, {
+      expectedRevision: latest, cutSha256: cut.sha256, draft: { ...draft, pairs },
+    });
+    setHistory([result, ...history]);
+    setRevision(result.revision);
+    setStatus(`Saved revision ${result.revision} for this cut. Later edits stay in this tab until you save again.`);
+  }
+
+  async function reopen(row: Revision): Promise<TitleDraft> {
+    if (row.cutSha256 !== cut.sha256) throw Error("This set belongs to a different cut.");
+    const pairs: TitleDraft["pairs"] = [];
+    for (const { image, ...text } of row.draft.pairs) pairs.push({ ...text, file: image ? await read(image) : null });
+    return { ...row.draft, pairs };
+  }
+
+  return <section className="card stack project-thumbnails" aria-label="Project thumbnail sets">
+    <strong>{cut.title} · {cut.sha256.slice(0, 12)}</strong>
+    <p className="small">Keep alternatives for this cut. A private revision saves the text, notes, crops and preference with references to existing project images. No images are uploaded.</p>
+    <fieldset disabled={busy || working}>
+      {still ? <div className="row">
+        <img className="thumbnail-choice" src={still.file} alt={still.title} width="112" height="63"/>
+        <label>Saved still<select value={still.id} onChange={e => setSource(e.target.value)}>
+          {images.map(asset => <option key={asset.id} value={asset.id}>{asset.title} · {asset.sha256.slice(0, 8)}</option>)}
+        </select></label>
+        <label>Thumbnail for<select value={target} onChange={e => setTarget(Number(e.target.value))}>
+          {PAIR_IDS.map((id, i) => <option key={id} value={i}>Pair {id.toUpperCase()}</option>)}
+        </select></label>
+        <button type="button" className="secondary" onClick={() => void run(async () => {
+          if (draft.pairs[target].file && !window.confirm("Replace this thumbnail and clear its alt text, hypothesis and preference?")) return;
+          const added = await choose(target, () => read(still));
+          setStatus(added ? `Added ${still.title} to Pair ${PAIR_IDS[target].toUpperCase()}.` : "Check the pair below. Its image was not replaced.");
+        })}>Use saved still</button>
+      </div> : <p>Choose a project with saved stills, or use Save editable draft for local thumbnails.</p>}
+      <div className="row">
+        {canEdit && <button type="button" disabled={!ready || !hasCompletePair} onClick={() => void run(save)}>Save private revision</button>}
+        {selected && <>
+          <label>Saved set<select value={selected.revision} onChange={e => setRevision(Number(e.target.value))}>
+            {history.map(row => <option key={row.revision} value={row.revision}>
+              r{row.revision} · {row.draft.pairs.find(pair => pair.title)?.title.slice(0, 48)}
+              {row.draft.preferredId && " · " + row.draft.preferredId.toUpperCase() + " preferred"}
+            </option>)}
+          </select></label>
+          <button type="button" className="secondary" onClick={() => void run(() => restore(() => reopen(selected)))}>Open revision</button>
+        </>}
+        {more && <button type="button" className="secondary" onClick={() => void run(() => list(true))}>Older revisions</button>}
+        {!ready && <button type="button" className="secondary" onClick={() => void run(() => list())}>Reload revisions</button>}
+      </div>
+    </fieldset>
+    <p role="status">{working ? "Checking project files…" : status || (!canEdit ? "You can open saved sets and download a local draft." : hasCompletePair ? "Saving creates a new revision. Earlier choices stay available." : "Add a title and a saved still to at least one pair.")}</p>
+  </section>;
+}
+
+export default function ProjectThumbnails(props: Project) {
+  return <TitleCompare projectControls={controls => <ProjectControls {...props} {...controls} />} />;
+}

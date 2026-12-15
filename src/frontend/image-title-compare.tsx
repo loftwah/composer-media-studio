@@ -2,8 +2,8 @@
 // Three manually named pairs, previewed at real feed sizes with real CSS
 // truncation and a real cover crop. The same local-file rules as the rest of
 // the page and the same local encode/download path. No upload, provider,
-// account or server state; the only bytes that leave this tab are the ones an
-// explicit download writes to disk.
+// account or server state on the public workbench. A private film viewer can
+// supply explicit save and restore controls for project metadata.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -54,7 +54,7 @@ import {
   type PackagingOriginalOutcome,
   type PackagingVerifyOutcome,
 } from "./image-title-compare-verify.ts";
-import { readTitleDraft, saveTitleDraft, titleCompareDraftName } from "./image-title-compare-draft.ts";
+import { type TitleDraft, readTitleDraft, saveTitleDraft, titleCompareDraftName } from "./image-title-compare-draft.ts";
 import { createZip, ZIP_MIME, type ZipEntryInput } from "./image-zip.ts";
 import "./image-title-compare.css";
 
@@ -254,11 +254,18 @@ async function validateTitleThumbnail(file: File): Promise<Omit<PairImage, "url"
 }
 
 export function TitleCompare({
+  projectControls,
   preparedImage = null,
   sourceFile = null,
   onEditVerifiedPng,
   verifiedPngEditUnavailable = "",
 }: {
+  projectControls?: (controls: {
+    draft: TitleDraft;
+    busy: boolean;
+    restore: (read: () => Promise<TitleDraft>) => Promise<void>;
+    choose: (index: number, read: () => Promise<File>) => Promise<boolean>;
+  }) => React.ReactNode;
   preparedImage?: PreparedTitleImage | null;
   /** The exact loaded original File, offered only when no prepared result exists. */
   sourceFile?: File | null;
@@ -611,15 +618,18 @@ export function TitleCompare({
     }
   }
 
-  function downloadEditableDraft(): void {
-    if (draftReading || pairs.some(pair => pair.busy)) return;
-    const file = saveTitleDraft({
+  function currentDraft(): TitleDraft {
+    return {
       selectedId,
       preferredId,
       pairs: pairs.map(({ title, alt, hypothesis, note, image }, index) => ({
         title, alt, hypothesis, note, anchor: anchors[PAIR_IDS[index]], file: image?.file ?? null,
       })),
-    });
+    };
+  }
+  function downloadEditableDraft(): void {
+    if (draftReading || pairs.some(pair => pair.busy)) return;
+    const file = saveTitleDraft(currentDraft());
     const url = trackUrl(file);
     try {
       const link = document.createElement("a");
@@ -632,7 +642,7 @@ export function TitleCompare({
     }
   }
 
-  async function openEditableDraft(file: File): Promise<void> {
+  async function openEditableDraft(file: File | (() => Promise<TitleDraft>)): Promise<void> {
     if (pairs.some(pair => pair.busy)) return;
     const run = ++draftRun.current;
     const revisions = [...pairEdits.current];
@@ -650,7 +660,7 @@ export function TitleCompare({
     draftReadingRef.current = true;
     setDraftOpenMessage("Reading the draft on this device…");
     try {
-      const draft = await readTitleDraft(file);
+      const draft = typeof file === "function" ? await file() : await readTitleDraft(file);
       if (!stillApplicable()) return;
       if (!draft) throw new Error("This file is not a supported Studio editable draft.");
       const images: (Omit<PairImage, "url"> | null)[] = [];
@@ -1419,6 +1429,18 @@ export function TitleCompare({
           {preferredId ? ` · Pair ${PAIR_LABELS[preferredId]} preferred` : ""}
         </span>
       </div>
+      {projectControls?.({
+        draft: currentDraft(),
+        busy: draftReading || pairs.some(pair => pair.busy),
+        restore: openEditableDraft,
+        choose: async (index, read) => {
+          const revision = pairEdits.current[index];
+          const run = loadRuns.current[index];
+          const file = await read();
+          if (!mounted.current || loadRuns.current[index] !== run || draftReadingRef.current) return false;
+          return chooseImage(index, file, { emptyRevision: revision });
+        },
+      })}
       <div className="title-compare-intro">
         <div className="title-compare-intro-row">
           <p className="trim-note" id="image-title-compare-note">

@@ -45,6 +45,7 @@ import {
 import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/footage-plans.ts";
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
+import { thumbnailHistory, saveThumbnailSet } from "./lib/thumbnail-sets.mjs";
 import { projectBrief,changeBrief } from "./lib/project-brief.mjs";
 import { releaseIndex,releases,updateRelease,recordRelease } from "./lib/release-links.mjs";
 import { planWork,projectWork, reportWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
@@ -705,6 +706,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (projectMatch) {
     const [, projectId, rest] = projectMatch;
     const project = await loadProject(env, projectId);
+
+    const thumbnails = rest?.match(/^assets\/(asset_[a-z0-9_]+)\/thumbnail-sets$/);
+    if (thumbnails && method === "GET")
+      return json(await thumbnailHistory(env, project, thumbnails[1], url.searchParams.get("before")));
+    if (thumbnails && method === "POST")
+      return json(await saveThumbnailSet(env, project, thumbnails[1], await body(request, 16384)), 201);
 
     if (rest === "release-links" && method === "GET") return json(await releases(env,project));
     if (rest === "release-links" && method === "POST") return json(await updateRelease(env,project,await body(request,2048)));

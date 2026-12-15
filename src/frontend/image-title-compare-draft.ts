@@ -22,7 +22,7 @@ export type TitleDraftPair = {
   file: File | null;
 };
 
-type TitleDraft = {
+export type TitleDraft = {
   pairs: TitleDraftPair[];
   selectedId: PairId;
   preferredId: PairId | null;
