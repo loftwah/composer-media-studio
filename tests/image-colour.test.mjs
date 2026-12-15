@@ -18,6 +18,7 @@ import {
   paletteToCss,
   paletteToGpl,
   paletteToJson,
+  paletteToDrawing,
   pickImagePixel,
   rgbToHex,
   rgbToHsl,
@@ -151,6 +152,31 @@ test("CSS palette exports the exact swatches as valid :root custom properties", 
   const values = [...css.matchAll(/--swatch-\d+:\s*(#[0-9a-f]{6});/g)].map((match) => match[1]);
   assert.deepEqual(values, colors.map((colour) => colour.hex));
   assert.equal(values.length, colors.length);
+});
+
+test("LDraw palette keeps editable RGB tiles and labels paired across rows", () => {
+  const { colors } = extractPalette(
+    makePixels(8, 1, x => [x * 36, x % 2 * 255, 0, 255]),
+    { width: 8, height: 1 },
+  );
+  assert.equal(colors.length, 8);
+  const scene = JSON.parse(paletteToDrawing(colors));
+  assert.equal(scene.type, "excalidraw");
+  assert.equal(scene.version, 2);
+  assert.deepEqual(scene.files, {});
+  assert.equal(new Set(scene.elements.map(e => e.id)).size, 16);
+  assert.equal(new Set(scene.elements.flatMap(e => e.groupIds)).size, 8);
+  colors.forEach(({ hex }, i) => {
+    const [tile, label] = scene.elements.slice(2 * i);
+    assert.equal(tile.type, "rectangle");
+    assert.equal(tile.backgroundColor, hex);
+    assert.equal(label.type, "text");
+    assert.equal(label.text, hex);
+    assert.deepEqual(tile.groupIds, label.groupIds);
+    assert.equal(tile.x, label.x);
+    assert.ok(tile.y + tile.height <= label.y);
+    if (i < 4) assert.ok(label.y + label.height < scene.elements[2 * i + 8].y);
+  });
 });
 
 test("JSON palette is a versioned, swatch-only document with clear colour semantics", () => {

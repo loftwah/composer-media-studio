@@ -69,6 +69,7 @@ import {
   paletteToCss,
   paletteToGpl,
   paletteToJson,
+  paletteToDrawing,
   pickImagePixel,
   rgbToHex,
   rgbToHsl,
@@ -3368,7 +3369,7 @@ function Images() {
       setPaletteMessage({
         itemId: item.id,
         text: result.colors.length
-          ? `${result.colors.length} colour${result.colors.length === 1 ? "" : "s"} from a ${width} × ${height} working copy. Fully transparent pixels are ignored.`
+          ? "Palette ready. Fully transparent pixels were ignored."
           : "Every sampled pixel is fully transparent. There is no colour to report.",
       });
     } catch (error) {
@@ -4800,19 +4801,25 @@ function Images() {
                   </a>
                   <a
                     className="button secondary"
-                    href="https://composer-launch-kit.loftwah.workers.dev/#studio-palette"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={`data:application/json;charset=utf-8,${encodeURIComponent(paletteToDrawing(visiblePaletteColors))}`}
+                    download="studio-palette.excalidraw"
                   >
-                    Use palette in Launch Kit
+                    Download editable swatches (.excalidraw)
                   </a>
                 </>
               )}
             </div>
             {!running && !paletteBusy && visiblePalette && visiblePaletteColors.length > 0 && (
-              <p className="trim-note">
-                Download the palette JSON, then select it under “Import a Media Studio palette” in Launch Kit. The file stays on your device.
-              </p>
+              <>
+                <p className="trim-note">
+                  <a href="https://ldraw.loftwah.com/" target="_blank" rel="noopener noreferrer">Open LDraw</a>
+                  {" "}and save any work first. Choose Open to load the .excalidraw file. Set Appearance to Light to see the original colours. Each swatch moves with its hex label.
+                </p>
+                <p className="trim-note">
+                  <a href="https://composer-launch-kit.loftwah.workers.dev/#studio-palette" target="_blank" rel="noopener noreferrer">Use palette in Launch Kit</a>
+                  {" "}by choosing the JSON file under “Import a Media Studio palette”. Both files stay on your device.
+                </p>
+              </>
             )}
             <p className="trim-note" role="status" aria-live="polite">
               {visiblePaletteMessage ||

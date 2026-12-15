@@ -231,6 +231,37 @@ export function paletteToJson(colors: PaletteColour[]): string {
   return `${JSON.stringify(document, null, 2)}\n`;
 }
 
+// Native Excalidraw v2. Keep each colour and its label together when moved,
+// but leave both editable. Export only the RGB swatches, never the artwork.
+export function paletteToDrawing(colors: PaletteColour[]): string {
+  const elements = colors.flatMap(({ hex }, i) => {
+    const x = (i % 4) * 156;
+    const y = Math.floor(i / 4) * 164;
+    const group = `swatch-${i}`;
+    const common = {
+      x, y, width: 136, angle: 0, opacity: 100, roughness: 0,
+      strokeColor: "#222222", strokeWidth: 1, strokeStyle: "solid", fillStyle: "solid",
+      version: 1, isDeleted: false, locked: false, groupIds: [group],
+    };
+    return [
+      {
+        ...common, type: "rectangle", id: `${group}-tile`, seed: i * 2 + 1,
+        height: 108, backgroundColor: hex,
+      },
+      {
+        ...common, type: "text", id: `${group}-label`, seed: i * 2 + 2,
+        y: y + 116, height: 24, backgroundColor: "transparent",
+        fontFamily: 3, fontSize: 20, textAlign: "center", verticalAlign: "top",
+        lineHeight: 1.2, autoResize: false, text: hex, originalText: hex,
+      },
+    ];
+  });
+  return JSON.stringify({
+    type: "excalidraw", version: 2, source: "https://media.loftwah.com",
+    elements, appState: { viewBackgroundColor: "#ffffff" }, files: {},
+  });
+}
+
 // Adobe Swatch Exchange (.ase) bytes for the exact same swatches. A standard
 // ASEF 1.0 header, one colour block per swatch with an "RGB " model and 0-1
 // float channels, UTF-16BE HEX names and the normal colour type. The file
