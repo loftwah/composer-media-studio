@@ -8,7 +8,7 @@ import {
   MAX_SAVED_VIDEO_BYTES,
   fetchPublicVideo,
   fetchSavedStudioVideo,
-  savedStudioVideoFromHash,
+  savedStudioVideoFromHash, savedVideoClipFromHash,
   savedVideoClipUrl,
 } from "../src/frontend/video-clip-source.ts";
 import { sha256Hex } from "../src/lib/util.mjs";
@@ -139,4 +139,15 @@ test("the public signed-out read still uses the one bounded helper", async () =>
     status: 200, headers: { "content-type": "video/mp4", "content-length": "999999999" },
   }), () => fetchPublicVideo({ page: "/p/Film_1", media: "/p/Film_1/media" }, new AbortController().signal));
   assert.match(huge.reason ?? "", /128 MB/);
+});
+
+test("a comparison moment can set a trim point without changing the private file identity", () => {
+  const source = savedStudioVideoFromHash(fragment);
+  assert.deepEqual(savedVideoClipFromHash(fragment), { source, start: null });
+  assert.deepEqual(savedVideoClipFromHash(fragment + "&t=1.125"), { source, start: 1.125 });
+  assert.equal(savedStudioVideoFromHash(fragment + "&t=1.125"), null);
+  for (const time of ["", "-1", "1e2", "1.0001", "NaN", "180", "3&t=4", "3#x", "3\n", "0&path=/evil"]) {
+    assert.equal(savedVideoClipFromHash(fragment + "&t=" + time), null, time);
+  }
+  assert.equal(savedVideoClipFromHash("#studio-video=external&sha256=" + sha + "&t=1"), null);
 });

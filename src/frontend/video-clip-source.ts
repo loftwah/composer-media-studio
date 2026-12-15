@@ -213,6 +213,17 @@ export function savedStudioVideoFromHash(hash: string): { id: string; sha256: st
   return { id: match[1], sha256: match[2], media: `/api/assets/${match[1]}/file` };
 }
 
+/** Keep time separate from the identity passed to the private file reader. */
+export function savedVideoClipFromHash(hash: string) {
+  const plain = savedStudioVideoFromHash(hash);
+  if (plain) return { source: plain, start: null };
+  const match = /^(#studio-video=[^&]+&sha256=[^&]+)&t=(\d{1,3}(?:\.\d{1,3})?)$/.exec(hash);
+  if (!match || match[0] !== hash) return null;
+  const source = savedStudioVideoFromHash(match[1]);
+  const start = Number(match[2]);
+  return source && start < MAX_PUBLIC_VIDEO_SOURCE_SECONDS ? { source, start } : null;
+}
+
 function savedVideoRefusal(response: Response): string | null {
   if (response.status === 401) return "Sign in to Studio, then reopen the saved video.";
   if (response.status === 403) return "Open the saved video from a Studio session with access to its project.";

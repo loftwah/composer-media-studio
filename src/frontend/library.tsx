@@ -262,9 +262,18 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
   const [solo, setSolo] = useState<number | null>(null);
   const [switchNote, setSwitchNote] = useState("");
   const switching = useRef(0);
+  const [pausedAt, setPausedAt] = useState<Record<string, number>>({});
+
+  function rememberMoment(id: string, player: HTMLVideoElement) {
+    const time = player.paused && !player.ended && player.currentTime < player.duration
+      ? Math.floor(player.currentTime * 1000) / 1000 : 0;
+    setPausedAt(current => (current[id] ?? 0) === time ? current : { ...current, [id]: time });
+  }
+
   useEffect(() => {
     setAlignment(null);
     setSolo(null);
+    setPausedAt({});
     setSwitchNote("");
     return () => { switching.current++; };
   }, [comparisonKey]);
@@ -402,9 +411,16 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
           // signed-in session. A new tab keeps this comparison's playback and
           // selection untouched; the link itself triggers no write or download.
           const savedClipUrl = isVideo ? savedVideoClipUrl(asset) : null;
+          const moment = pausedAt[asset.id];
+          const clipLabel = moment ? `Open in Video Clip at ${moment}s` : "Open in Video Clip";
           return <figure className="compare-frame" key={asset.id} hidden={isVideo && selected.length === 2 && solo !== null && solo !== index}>
             {isVideo
-              ? <video ref={element => { videoRefs.current[index] = element; }} className="compare-video" src={asset.file} controls playsInline preload="metadata" aria-label={version ? `${asset.title} · ${version}` : asset.title}/>
+              ? <video ref={element => { videoRefs.current[index] = element; }} className="compare-video" src={asset.file}
+                  onPause={event => rememberMoment(asset.id, event.currentTarget)}
+                  onSeeked={event => rememberMoment(asset.id, event.currentTarget)}
+                  onPlay={event => rememberMoment(asset.id, event.currentTarget)}
+                  onEnded={event => rememberMoment(asset.id, event.currentTarget)}
+                  controls playsInline preload="metadata" aria-label={version ? `${asset.title} · ${version}` : asset.title}/>
               : <img src={asset.file} alt={asset.title}/>}
             <figcaption>
               <div>
@@ -425,11 +441,11 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
                 >Download video</a>}
                 {savedClipUrl && <a
                   className="button secondary"
-                  href={savedClipUrl}
+                  href={moment ? `${savedClipUrl}&t=${moment}` : savedClipUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Open ${asset.title} in Video Clip for local trimming${version ? ` · ${version}` : ""}`}
-                >Open in Video Clip</a>}
+                  aria-label={`${clipLabel} · ${asset.title}${version ? ` · ${version}` : ""}`}
+                >{clipLabel}</a>}
                 <button type="button" className="secondary" data-action="open-asset" data-id={asset.id}>Open</button>
                 <button type="button" className="quiet" data-action="compare-toggle" data-id={asset.id} aria-label={`Remove ${asset.title} from comparison`}>Remove</button>
               </div>

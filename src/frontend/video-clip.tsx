@@ -33,7 +33,7 @@ import {
   fetchPublicVideo,
   fetchSavedStudioVideo,
   publicVideoClipFromHash,
-  savedStudioVideoFromHash,
+  savedVideoClipFromHash,
 } from "./video-clip-source";
 import {
   VIDEO_MP4,
@@ -262,8 +262,8 @@ function VideoClip() {
   // A handoff only offers a source; nothing is fetched until the visitor acts.
   const [sourceHandoff] = useState(() => {
     const hash = window.location.hash;
-    const saved = savedStudioVideoFromHash(hash);
-    if (saved) return { kind: "studio" as const, source: saved };
+    const saved = savedVideoClipFromHash(hash);
+    if (saved) return { kind: "studio" as const, ...saved };
     const published = publicVideoClipFromHash(hash);
     return published ? { kind: "published" as const, ...published } : null;
   });
@@ -768,7 +768,7 @@ function VideoClip() {
       if (controller.signal.aborted) return;
       if (timeout.aborted) throw timeout.reason;
       if ("reason" in read) { setMessage(read.reason); return; }
-      await choose(read.file, sourceHandoff.kind, sourceHandoff.kind === "published" ? sourceHandoff.start : null);
+      await choose(read.file, sourceHandoff.kind, sourceHandoff.start);
     } catch {
       if (!controller.signal.aborted) {
         setMessage(timeout.aborted
@@ -1582,7 +1582,7 @@ function VideoClip() {
         )}
       </div>
       {publicVideo && <p className="trim-note"><a href={publicVideo.page + (sourceHandoff?.kind === "published" && sourceHandoff.start !== null ? `#t=${sourceHandoff.start}` : "")}>Published page</a> · The video is downloaded from this Media Studio only when you choose Load published video. It stays on this device.</p>}
-      {sourceHandoff?.kind === "studio" && <p className="trim-note">Load the saved video using your Studio project access. The edit stays on this device. <a href="/studio">Open Studio</a></p>}
+      {sourceHandoff?.kind === "studio" && <p className="trim-note">Load the saved video using your Studio project access. {sourceHandoff.start !== null && !file && `The trim will start at ${sourceHandoff.start} seconds. `}The edit stays on this device. <a href="/studio">Open Studio</a></p>}
       <p className="trim-note">MP4 or WebM up to 128 MB and 3 minutes; browser support varies. Export up to 60 seconds.</p>
       <ClipPosterVerifyPanel />
       {file && <><p><strong>{file.name}</strong> · {duration.toFixed(2)} seconds</p>
@@ -1606,7 +1606,7 @@ function VideoClip() {
             exampleFocus.current=false;
             event.currentTarget.scrollIntoView({block:"start",behavior:"instant"});
           }
-          if (loadedHandoff === "published" && sourceHandoff?.kind === "published" &&
+          if (sourceHandoff && loadedHandoff === sourceHandoff.kind &&
               sourceHandoff.start === start && start > 0 && start < event.currentTarget.duration) {
             event.currentTarget.currentTime = start;
           }
