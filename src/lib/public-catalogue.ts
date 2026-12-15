@@ -14,7 +14,7 @@ import type { PublicGalleryProject } from "./public-gallery.ts";
 interface PublicWorksStatement {
   bind(...values: unknown[]): PublicWorksStatement;
   first<Row>(): Promise<Row | null>;
-  all<Row>(): Promise<{ results: Row[] }>;
+  all<Row>(): Promise<{ results: Row[]; success?: boolean }>;
 }
 
 export interface PublicCatalogueEnv {
@@ -108,12 +108,13 @@ export interface ListedPublicationSearchRow {
 }
 
 export async function searchListedPublications(env: PublicCatalogueEnv, phrase: string): Promise<ListedPublicationSearchRow[]> {
-  const { results } = await env.DB.prepare(`
+  const { results, success } = await env.DB.prepare(`
     SELECT p.slug,substr(p.title,1,160) AS title,substr(p.description,1,320) AS description,a.kind
     ${listedPublicationJoin}
     WHERE ${listedPublicationPredicate}
       AND (instr(lower(p.title),lower(?1)) > 0 OR instr(lower(p.description),lower(?1)) > 0)
     ${listedPublicationOrder} LIMIT 3`).bind(phrase).all<ListedPublicationSearchRow>();
+  if (success === false || !Array.isArray(results)) throw new Error("Incomplete gallery search");
   return results;
 }
 

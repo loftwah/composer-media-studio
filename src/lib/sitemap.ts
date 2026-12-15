@@ -154,7 +154,7 @@ export function publicAgentGuide(origin: string): string {
     "",
     `Use GET \`${origin}${agentSearchPath}?q=keywords\` or send a text/plain or JSON { "q": "keywords" } body with the HTTP QUERY method. Use a few words such as \`audio trim\` or \`video captions\`. Results are sourced Markdown.`,
     "",
-    `Add \`scope=works\` to search only current listed works by a phrase from the title or description. Example: \`${origin}${agentSearchPath}?scope=works&q=Pick+the+Original\`.`,
+    `Try \`${origin}${agentSearchPath}?scope=works&q=cover\` to find up to three listed works with “cover” in the title or description. Follow each Source link to check the page. Search again before citing a work. If search returns 503, wait and retry without using saved matches.`,
     "",
   ].join("\n");
 }

@@ -197,7 +197,7 @@ async function publicWorksResponse(request: Request, env: PublicCatalogueEnv, qu
   return markdown(request, "# Media Studio gallery search\n\n" + content + "\n", 200, workSearchHeaders);
 }
 
-export async function publicAgentSearch(request: Request, url: URL, origin: string, env: PublicCatalogueEnv): Promise<Response> {
+export async function publicAgentSearch(request: Request, url: URL, origin: string, env: PublicCatalogueEnv & { PAUSE_WORK_SEARCH?: string }): Promise<Response> {
   if (!["GET", "HEAD", "QUERY"].includes(request.method)) {
     return markdown(request, "", 405, { Allow: "GET, HEAD, QUERY" });
   }
@@ -213,7 +213,18 @@ export async function publicAgentSearch(request: Request, url: URL, origin: stri
     return markdown(request, "Supply a search query of 1 to 240 characters.\n", 400, headers);
   }
 
-  if (works) return publicWorksResponse(request, env, query, origin);
+  if (works) {
+    // Never replay an earlier match or report a successful empty search when
+    // we cannot establish current listing eligibility.
+    if (env.PAUSE_WORK_SEARCH !== "true") {
+      try {
+        return await publicWorksResponse(request, env, query, origin);
+      } catch {
+        console.error("Public gallery search unavailable");
+      }
+    }
+    return markdown(request, "Gallery search is temporarily unavailable. Try again later.\n", 503, workSearchHeaders);
+  }
 
   const keywords = [...terms(query)];
   const results = index.flatMap(page => {

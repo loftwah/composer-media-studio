@@ -245,7 +245,8 @@ test("signed-out Markdown uses the public guide and browser requests keep HTML",
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(await response.text(), guide);
   }
-  assert.doesNotMatch(guide, /public-canary|PRIVATE|PROMPT/);
+  assert.match(guide, /scope=works&q=cover/);
+  assert.doesNotMatch(guide, /public-canary|PRIVATE|PROMPT|Pick\+the\+Original/);
   assert.equal(await (await read("text/markdown", "HEAD")).text(), "");
   for (const accept of ["*/*", "text/*", "text/markdown;q=0", "text/html, text/markdown;q=0.5", "text/html, text/markdown"]) {
     const response = await read(accept);
@@ -282,10 +283,23 @@ test("repeated gallery searches reflect live edits and every publication exclusi
   const { env, project } = await setup();
   await publishedAsset(env, project, { id: "asset_refresh", slug: "refresh-canary" });
   const search = async (query) => {
-    const response = await get(env, "/.well-known/search?scope=works&q=" + encodeURIComponent(query));
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("cache-control"), "no-store");
-    return response.text();
+    const route = base + "/.well-known/search?scope=works";
+    const url = route + "&q=" + encodeURIComponent(query);
+    const responses = await Promise.all([
+      worker.fetch(new Request(url), env),
+      worker.fetch(new Request(url, { headers: { "if-none-match": "*", "cache-control": "no-cache" } }), env),
+      worker.fetch(new Request(route, { method: "QUERY", headers: { "content-type": "text/plain" }, body: query }), env),
+      worker.fetch(new Request(route, { method: "QUERY", headers: { "content-type": "application/json" }, body: JSON.stringify({ q: query }) }), env),
+    ]);
+    const replies = [];
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("x-robots-tag"), "noindex, noarchive");
+      replies.push(await response.text());
+    }
+    assert.equal(new Set(replies).size, 1);
+    return replies[0];
   };
   assert.match(await search("Public title"), /refresh-canary/);
   await env.DB.prepare("UPDATE publications SET title='New title',description='New caption' WHERE slug='refresh-canary'").run();
@@ -304,6 +318,35 @@ test("repeated gallery searches reflect live edits and every publication exclusi
     }
     await update.bind(available).run();
   }
+});
+
+test("gallery pause, failed reads and partial results never substitute stale matches or hide tool guides", async () => {
+  const { env, project } = await setup();
+  await publishedAsset(env, project, { id: "asset_outage", slug: "outage-canary" });
+  const path = "/.well-known/search?scope=works&q=Public+title";
+  assert.match(await (await get(env, path)).text(), /outage-canary/);
+  let calls = 0;
+  const down = { prepare() { calls++; throw new Error("PRIVATE"); } };
+  const partial = { prepare: () => ({ bind: () => ({
+    all: async () => ({ success: false, results: [{ slug: "stale", title: "cached", kind: "image" }] }),
+  }) }) };
+  for (const settings of [{ DB: down, PAUSE_WORK_SEARCH: "true" }, { DB: down }, { DB: partial }]) {
+    for (const method of ["GET", "QUERY", "HEAD"]) {
+      const init = method === "QUERY" ? { method, body: "Public title", headers: { "content-type": "text/plain" } } : { method };
+      const response = await worker.fetch(new Request(base + path, init), settings);
+      assert.equal(response.status, 503);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("x-robots-tag"), "noindex, noarchive");
+      const text = await response.text();
+      assert.doesNotMatch(text, /PRIVATE|Public title|outage-canary|Source:|No matching|cached/);
+      if (method === "HEAD") assert.equal(text, "");
+      else assert.match(text, /temporarily unavailable/);
+    }
+    assert.match(await (await get(settings, "/.well-known/search?q=audio+trim")).text(), /tools\/audio-trim/);
+    if (settings.PAUSE_WORK_SEARCH) assert.equal(calls, 0);
+  }
+  await env.DB.prepare("UPDATE publications SET listed=0 WHERE slug='outage-canary'").run();
+  assert.match(await (await get(env, path)).text(), /No matching listed work/);
 });
 
 test("workflow searches return matching local controls without mixing unrelated jobs", async () => {

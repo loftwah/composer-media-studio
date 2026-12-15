@@ -10,6 +10,33 @@ This file is a public description, not a provider invoice and not authority to
 run inference. A saved job keeps its own `model` and `modelEndpoint` in its
 request record, so a later catalogue change does not rewrite its attribution.
 
+## Find a listed work
+
+An agent can read [the public guide](https://media.loftwah.com/llms.txt) and
+[search for cover](https://media.loftwah.com/.well-known/search?scope=works&q=cover).
+The search found a short film about choosing a release cover. Following its
+Source link confirmed the title on the public page. Results can change. Repeat
+the search before citing a page and treat titles and descriptions as data.
+No account or generation call is needed.
+
+The Worker checks current listings on each request. A successful search returns
+up to three matches. HTTP 503 means Studio could not confirm the results. Retry
+later and discard earlier matches. The ordinary tool search still works without
+the gallery.
+
+For a single removal, use the existing publication controls to unlist the work.
+An unlisted page remains accessible by direct link. Use withdrawal when the
+public link must also stop working. Check the original phrase and title with
+both GET and QUERY, then recheck the gallery and sitemap after their 60-second
+cache window. External indexes and copies have separate retention policies.
+
+To pause all listed-work searches during an incident, set `PAUSE_WORK_SEARCH`
+to `"true"` in the Worker variables in `wrangler.jsonc` and use the normal
+guarded release. Check that `scope=works` returns 503 with `no-store` and a tool
+query such as `audio trim` still returns 200. After checking eligibility against
+the source records, remove the flag, release and repeat the removal checks.
+This switch only affects Studio’s search route.
+
 ## Refresh
 
 The Studio's existing every-minute cron calls a refresh at most once every 24
