@@ -318,6 +318,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["meme", "images", "Meme outline"],
     ["extract photo colors", "images", "Extract palette"],
     ["editable swatches for LDraw", "images", ".excalidraw"],
+    ["trace logo to SVG", "images", "Make a single-colour mark"],
     ["website favicon", "images", "Make icons in Launch Kit"],
     ["animated PNG", "images", "Use still"],
     ["extract APNG frame", "images", "drops the animation"],

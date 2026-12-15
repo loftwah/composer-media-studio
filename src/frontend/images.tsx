@@ -1093,11 +1093,16 @@ function AlphaMapCanvas({ map, label }: { map: AlphaMap; label: string }) {
   );
 }
 
+const MarkEditor = lazy(() => import("./mark-editor").catch(() => ({
+  default: () => <p role="alert">Could not load the mark editor. Save any work and reload the page.</p>,
+})));
+
 const PixelMaker = lazy(() => import("./pixel-maker").catch(() => ({
   default: () => <p role="alert">Could not load the pixel editor. Save any work and reload the page.</p>,
 })));
 
 function Images() {
+  const [markLoaded, setMarkLoaded] = useState(false);
   const [pixelsOpen, setPixelsOpen] = useState(location.hash === "#pixel-effects");
   const [pixelsLoaded, setPixelsLoaded] = useState(pixelsOpen);
   const [publicImageSource] = useState(publicImageSourceFromHash);
@@ -3763,6 +3768,7 @@ function Images() {
                 <option value="image-format">Output format</option>
                 <option value="image-palette">Palette for LDraw</option>
                 <option value="image-eyedropper">Eyedropper</option>
+                {selected.result && <option value="image-mark">Single-colour mark</option>}
                 {selected.result && <option value="image-cover">Cover private details</option>}
                 <option value="image-metadata-heading">Inspect metadata</option>
                 <option value="image-icon-kit-heading">Icons for Launch Kit</option>
@@ -4167,6 +4173,12 @@ function Images() {
                   canAddToBatch={!adding && !running && !importing && !socialBusy && !batchExport}
                   batchFull={items.length >= MAX_BATCH_IMAGES}
                 />
+                <details className="image-mark" onToggle={e => { if (e.currentTarget.open) setMarkLoaded(true); }}>
+                  <summary id="image-mark">Make a single-colour mark</summary>
+                  {markLoaded && <Suspense fallback={<p role="status">Loading mark controls…</p>}>
+                    <MarkEditor key={selected.result.sha256} source={selected.result}/>
+                  </Suspense>}
+                </details>
                 <details className="image-technicals">
                   <summary>Result details</summary>
                   <p>
