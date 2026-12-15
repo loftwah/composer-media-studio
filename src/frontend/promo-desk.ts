@@ -151,11 +151,12 @@ export function promoDeskHandoffText(
   brief: Pick<PromoBriefLite, "title" | "revision">,
   next: DeskNextAction,
   origin?: string,
+  status = PROMO_DESK_READ_ONLY_STATUS,
 ): string {
   const lines = [`Next: ${next.text}`, `Brief: ${brief.title} · v${brief.revision}`];
   const destination = next.link ? safeHandoffDestination(next.link, origin) : null;
   if (destination) lines.push(`Destination: ${destination}`);
-  lines.push(`Status: ${PROMO_DESK_READ_ONLY_STATUS}`);
+  lines.push(`Status: ${status}`);
   return lines.join("\n");
 }
 
@@ -312,9 +313,12 @@ export function reviewStage(
   // A cut rendered before later storyboard edits is not the current edit, so
   // its review cannot stand in for approval of this brief.
   if (storyboard.stale) return { state: "stale" };
+  return reviewForCut(storyboard.cut.id, storyboard.ambiguous, rooms, roomsUnavailable);
+}
+
+export function reviewForCut(cutId: string, ambiguous: boolean, rooms: PromoReviewRoomLite[] | null, roomsUnavailable: boolean): ReviewStage {
   if (roomsUnavailable) return { state: "unavailable" };
   if (rooms === null) return { state: "loading" };
-  const cutId = storyboard.cut.id;
   const forCut = rooms.filter((room) => room.assetId === cutId);
   const active = forCut.filter((room) => room.status !== "revoked");
   const revokedCount = forCut.length - active.length;
@@ -326,7 +330,7 @@ export function reviewStage(
   if (approvals) {
     // Several saved takes, cuts or storyboards make the link to this brief an
     // inference. Approval stays attached to the exact cut, not to the brief.
-    if (storyboard.ambiguous) return { state: "ambiguous", roomCount: approvals };
+    if (ambiguous) return { state: "ambiguous", roomCount: approvals };
     return { state: "approved", roomCount: approvals };
   }
   const waiting = active.filter((room) => room.status === "open").length;
@@ -343,7 +347,6 @@ export function nextAction(
   projectId: string,
 ): DeskNextAction {
   const history = { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" };
-  const reviewTab = { href: `#/p/${encodeURIComponent(projectId)}/review`, label: "Open Review" };
   if (script.state === "missing") {
     const first = script.missingSpoken[0] ?? 0;
     return { text: `Finish the spoken words for scene ${first + 1} in the brief below.` };
@@ -364,6 +367,12 @@ export function nextAction(
   if (storyboard.state === "ready" && storyboard.stale) {
     return { text: `“${storyboard.composition.title}” changed since this cut. Render again to include the latest edits; the earlier cut is kept.` };
   }
+  return reviewAction(review, projectId);
+}
+
+export function reviewAction(review: ReviewStage, projectId: string): DeskNextAction {
+  const history = { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" };
+  const reviewTab = { href: `#/p/${encodeURIComponent(projectId)}/review`, label: "Open Review" };
   if (review.state === "loading") return { text: "Review rooms are still loading. This desk has not read a review decision yet; it will update when they arrive." };
   if (review.state === "stale") return { text: "The saved cut predates later storyboard edits. Render again before relying on its review.", link: reviewTab };
   if (review.state === "missing") return { text: "Create a private review link for the current cut in Review.", link: reviewTab };

@@ -45,6 +45,7 @@ import {
 import { createFootagePlan, listFootagePlans, updateFootagePlan } from "./lib/footage-plans.ts";
 import { previewSceneProposal, applySceneProposal } from "./lib/scene-proposals.ts";
 import { proposeSceneDirection, diagnoseShots } from "./lib/director.ts";
+import { promoCut, savePromoCut } from "./lib/promo-cuts.mjs";
 import { thumbnailHistory, saveThumbnailSet } from "./lib/thumbnail-sets.mjs";
 import { projectBrief,changeBrief } from "./lib/project-brief.mjs";
 import { releaseIndex,releases,updateRelease,recordRelease } from "./lib/release-links.mjs";
@@ -1004,6 +1005,9 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
 
     if (rest === "promo-briefs" && method === "GET") return json({ briefs: await listPromoBriefs(env, project) });
     if (rest === "promo-briefs" && method === "POST") return json({ brief: await createPromoBrief(env, project, await body(request)) }, 201);
+    const cutMatch = rest?.match(/^promo-briefs\/(promo_[a-z0-9_]+)\/cut$/);
+    if (cutMatch && method === "GET") return json(await promoCut(env, project, cutMatch[1]));
+    if (cutMatch && method === "POST") return json(await savePromoCut(env, project, cutMatch[1], await body(request, 1024)), 201);
     const promoBriefMatch = rest && rest.match(/^promo-briefs\/([a-z0-9_]+)$/);
     if (promoBriefMatch && method === "PATCH") return json({ brief: await updatePromoBrief(env, project, promoBriefMatch[1], await body(request)) });
 

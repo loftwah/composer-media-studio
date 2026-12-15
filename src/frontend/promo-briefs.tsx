@@ -100,7 +100,7 @@ export function PromoBriefs({requestedId,projectId,canEdit,onVoiceDraft,desk}:{r
     {!canEdit&&<p className="promo-readonly">Read-only connection: you can review saved briefs and scenes. Editing and saving require project edit access.</p>}
     {error&&<p role="alert" className="notice">{error}</p>}{message&&<p role="status" className="notice calm">{message}</p>}
 
-    <PromoDesk projectId={projectId} brief={saved ? { id: saved.id, title: saved.title, revision: saved.revision, aspect: saved.aspect, targetSeconds: saved.targetSeconds, scenes: saved.scenes } : null} assets={desk.assets} compositions={desk.compositions} generations={desk.generations} />
+    <PromoDesk key={JSON.stringify([projectId,saved?.id,saved?.revision])} canLink={canEdit&&!busy&&!dirty&&!conflict} projectId={projectId} brief={saved ? { id: saved.id, title: saved.title, revision: saved.revision, aspect: saved.aspect, targetSeconds: saved.targetSeconds, scenes: saved.scenes } : null} assets={desk.assets} compositions={desk.compositions} generations={desk.generations} />
 
     <div className="promo-workbench">
       <aside className="promo-rail" aria-label="Saved briefs and scenes">

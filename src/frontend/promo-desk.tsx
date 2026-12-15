@@ -1,12 +1,9 @@
-// The read-only promo desk (Studio #489 first delivery). Rendered inside the
-// existing promo workbench section; it owns one small fetch of the project's
-// review rooms and derives every other fact from props the Assemble surface
-// already holds. It starts no job, spends nothing and publishes nothing.
+import { CutPicker, useCutLink } from "./promo-cut";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   PROMO_DESK_READ_ONLY_STATUS,
   parseReviewRoomsResponse,
-  promoDesk,
+  promoDesk, reviewForCut, reviewAction,
   promoDeskHandoffKey,
   promoDeskHandoffText,
   type PromoBriefLite,
@@ -27,13 +24,13 @@ const truncate = (value: string, max = 140) => (value.length > max ? `${value.sl
 type DeskCopyFeedback = { key: string; message: string; fallback: string | null; busy: boolean };
 
 export function PromoDesk({
-  projectId,
+  projectId, canLink,
   brief,
   assets,
   compositions,
   generations,
 }: {
-  projectId: string;
+  projectId: string; canLink: boolean;
   brief: PromoBriefLite | null;
   assets: MediaAssetV1[];
   compositions: CompositionV1[];
@@ -85,8 +82,30 @@ export function PromoDesk({
   }, [loadRooms]);
 
   const desk = brief ? promoDesk(brief, assets, compositions, generations, rooms, roomsFailed, projectId) : null;
-  const handoffText = brief && desk ? promoDeskHandoffText(brief, desk.next, window.location.origin) : "";
-  const handoffKey = brief && desk ? promoDeskHandoffKey(brief, desk.next) : "";
+  const base = "/api/projects/" + encodeURIComponent(projectId);
+  const path = brief ? base + "/promo-briefs/" + encodeURIComponent(brief.id) + "/cut" : "";
+  const { link, failed, reload } = useCutLink(path, loadRooms);
+  const cut = assets.find(a => link?.available && a.id === link.cutId && a.kind === "video" && a.sha256 === link.cutSha256);
+  const current = cut && link && link.briefRevision === brief?.revision && link.currentBrief === brief?.revision;
+  const packageChanged = link && link.packageRevision !== link.latestRevision;
+  let status = PROMO_DESK_READ_ONLY_STATUS;
+  if (desk && link?.cutId) {
+    status = `Cut ${link.cutSha256?.slice(0,8)} · brief v${link.briefRevision} · ${link.packageRevision ? "set v" + link.packageRevision : "no set"}`;
+    desk.review = current ? reviewForCut(cut.id, false, rooms, roomsFailed) : { state: "blocked" };
+    if (!current) desk.next = { text: "Check the saved brief and link a current cut before relying on review." };
+    else if (desk.review.state !== "approved") desk.next = reviewAction(desk.review, projectId);
+    else desk.next = {
+      text: !link.preferred ? "Choose a title and still in the film’s thumbnail sets."
+        : packageChanged ? "Check the newer thumbnail set, then update the link here."
+        : `Open thumbnail set v${link.packageRevision} and download preferred pair ${link.preferred.id.toUpperCase()} for handoff. Only the cut has review approval.`,
+      link: { href: `#/a/${encodeURIComponent(projectId)}/${encodeURIComponent(cut.id)}`, label: "Open film" },
+    };
+  } else if (desk && !link) {
+    status = failed ? "Saved cut unavailable" : "Checking saved cut…";
+    desk.next = { text: failed ? "Retry the saved cut check." : status };
+  }
+  const handoffText = brief && desk ? promoDeskHandoffText(brief, desk.next, window.location.origin, status) : "";
+  const handoffKey = brief && desk ? promoDeskHandoffKey(brief, desk.next) + status : "";
   handoffKeyRef.current = handoffKey;
   const currentCopy = copyFeedback?.key === handoffKey ? copyFeedback : null;
 
@@ -160,6 +179,10 @@ export function PromoDesk({
     "review-missing": ["", "Missing"],
     "review-blocked": ["", "Blocked"],
     "review-unavailable": ["unknown", "Unavailable"],
+    "cut-linked": ["ok", "Linked"],
+    "cut-stale": ["run", "Check link"],
+    "set-linked": ["ok", "Linked"],
+    "set-check": ["run", "Check set"],
     "packaging-local": ["", "Local"],
   };
 
@@ -167,7 +190,7 @@ export function PromoDesk({
     const [tone, label] = pill[key] ?? ["", key];
     const isReview = key.startsWith("review-");
     return (
-      <li>
+      <li key={key}>
         <span className={`status ${tone}`} role={isReview ? "status" : undefined}>{label}</span>
         <strong ref={isReview ? reviewLabelRef : undefined} tabIndex={isReview ? -1 : undefined}>{name}</strong>
         <span className="promo-desk-detail">{detail}</span>
@@ -182,65 +205,73 @@ export function PromoDesk({
   } else {
     rows.push(stage("script-missing", "Script", sceneList(desk.script.missingSpoken)));
   }
-  if (desk.narration.state === "ready") {
-    const ambiguous = desk.narration.ambiguous
-      ? ` · newest of ${desk.narration.matchingSaved} saved takes with this exact script`
-      : "";
-    rows.push(
-      stage(
-        "narration-ready",
-        "Narration (text match)",
-        <>Saved take “{desk.narration.asset.title}” · matched by exact script text, not a saved link{ambiguous}</>,
-        { href: assetHref(desk.narration.asset.id), label: "Open take" },
-      ),
-    );
-  } else if (desk.narration.state === "waiting") {
-    rows.push(stage("narration-waiting", "Narration", <>Job is {desk.narration.job.status}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
-  } else if (desk.narration.state === "failed") {
-    rows.push(stage("narration-failed", "Narration", <>{truncate(desk.narration.job.error?.message || "The job failed")}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
-  } else if (desk.narration.state === "unknown") {
-    rows.push(stage("narration-unknown", "Narration", <>No verifiable outcome saved</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
-  } else if (desk.narration.state === "not-applicable") {
-    rows.push(stage("narration-not-applicable", "Narration", <>No spoken words — this brief does not ask for narration</>));
-  } else {
-    rows.push(stage("narration-missing", "Narration (text match)", <>No saved Studio Voice job has this exact script; a match is inferred, not linked</>));
-  }
-  if (desk.storyboard.state === "ready") {
-    const frames = desk.storyboard.stale || desk.storyboard.ambiguous ? null : savedVideoClipUrl(desk.storyboard.cut);
-    const extras = desk.storyboard.extraCompositions ? ` · ${desk.storyboard.extraCompositions} more saved storyboard${desk.storyboard.extraCompositions === 1 ? "" : "s"} use this take` : "";
-    const stale = desk.storyboard.stale ? " · storyboard changed after this cut" : "";
-    rows.push(
-      stage(
-        "storyboard-ready",
-        "Storyboard (inferred cut)",
-        <>“{desk.storyboard.composition.title}” · cut rendered from the matched take{extras}{stale} · link inferred, not saved with this brief
-          {frames && <> · <a href={frames} target="_blank" rel="noopener noreferrer">Pick thumbnails from this cut (new tab)</a>. Load the saved video and choose 4 or 8 frames.</>}
-        </>,
-        { href: assetHref(desk.storyboard.cut.id), label: "Open cut" },
-      ),
-    );
-  } else if (desk.storyboard.state === "not-rendered") {
-    rows.push(stage("storyboard-not-rendered", "Storyboard", <>“{desk.storyboard.composition.title}” · saved, no render yet</>));
-  } else if (desk.storyboard.state === "waiting") {
-    rows.push(stage("storyboard-waiting", "Storyboard", <>“{desk.storyboard.composition.title}” · job is {desk.storyboard.job.status}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
-  } else if (desk.storyboard.state === "failed") {
-    rows.push(stage("storyboard-failed", "Storyboard", <>“{desk.storyboard.composition.title}” · {truncate(desk.storyboard.job.error?.message || "the render failed")}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
-  } else if (desk.storyboard.state === "unknown") {
-    rows.push(stage("storyboard-unknown", "Storyboard", <>“{desk.storyboard.composition.title}” · no verifiable outcome</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
-  } else if (desk.storyboard.state === "missing") {
-    rows.push(stage("storyboard-missing", "Storyboard (inferred cut)", <>No saved storyboard uses the matched take yet</>));
-  } else if (desk.storyboard.state === "unlinked") {
-    rows.push(stage("storyboard-unlinked", "Storyboard", <>No narration take to anchor a storyboard</>));
-  } else {
-    rows.push(stage("storyboard-blocked", "Storyboard", <>Needs the narration first</>));
+  if (link?.cutId) {
+    rows.push(stage(current ? "cut-linked" : "cut-stale", "Saved cut",
+      cut ? <>{cut.title}{!current && " · brief changed since linking"}</> : "This version is unavailable.",
+      cut ? { href: assetHref(cut.id), label: "Open cut" } : undefined));
+  } else if (link) {
+    if (desk.narration.state === "ready") {
+      const ambiguous = desk.narration.ambiguous
+        ? ` · newest of ${desk.narration.matchingSaved} saved takes with this exact script`
+        : "";
+      rows.push(
+        stage(
+          "narration-ready",
+          "Narration (text match)",
+          <>Saved take “{desk.narration.asset.title}” · matched by exact script text, not a saved link{ambiguous}</>,
+          { href: assetHref(desk.narration.asset.id), label: "Open take" },
+        ),
+      );
+    } else if (desk.narration.state === "waiting") {
+      rows.push(stage("narration-waiting", "Narration", <>Job is {desk.narration.job.status}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
+    } else if (desk.narration.state === "failed") {
+      rows.push(stage("narration-failed", "Narration", <>{truncate(desk.narration.job.error?.message || "The job failed")}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
+    } else if (desk.narration.state === "unknown") {
+      rows.push(stage("narration-unknown", "Narration", <>No verifiable outcome saved</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
+    } else if (desk.narration.state === "not-applicable") {
+      rows.push(stage("narration-not-applicable", "Narration", <>No spoken words — this brief does not ask for narration</>));
+    } else {
+      rows.push(stage("narration-missing", "Narration (text match)", <>No saved Studio Voice job has this exact script; a match is inferred, not linked</>));
+    }
+    if (desk.storyboard.state === "ready") {
+      const frames = desk.storyboard.stale || desk.storyboard.ambiguous ? null : savedVideoClipUrl(desk.storyboard.cut);
+      const extras = desk.storyboard.extraCompositions ? ` · ${desk.storyboard.extraCompositions} more saved storyboard${desk.storyboard.extraCompositions === 1 ? "" : "s"} use this take` : "";
+      const stale = desk.storyboard.stale ? " · storyboard changed after this cut" : "";
+      rows.push(
+        stage(
+          "storyboard-ready",
+          "Storyboard (inferred cut)",
+          <>“{desk.storyboard.composition.title}” · cut rendered from the matched take{extras}{stale} · link inferred, not saved with this brief
+            {frames && <> · <a href={frames} target="_blank" rel="noopener noreferrer">Pick thumbnails from this cut (new tab)</a>. Load the saved video and choose 4 or 8 frames.</>}
+          </>,
+          { href: assetHref(desk.storyboard.cut.id), label: "Open cut" },
+        ),
+      );
+    } else if (desk.storyboard.state === "not-rendered") {
+      rows.push(stage("storyboard-not-rendered", "Storyboard", <>“{desk.storyboard.composition.title}” · saved, no render yet</>));
+    } else if (desk.storyboard.state === "waiting") {
+      rows.push(stage("storyboard-waiting", "Storyboard", <>“{desk.storyboard.composition.title}” · job is {desk.storyboard.job.status}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
+    } else if (desk.storyboard.state === "failed") {
+      rows.push(stage("storyboard-failed", "Storyboard", <>“{desk.storyboard.composition.title}” · {truncate(desk.storyboard.job.error?.message || "the render failed")}</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
+    } else if (desk.storyboard.state === "unknown") {
+      rows.push(stage("storyboard-unknown", "Storyboard", <>“{desk.storyboard.composition.title}” · no verifiable outcome</>, { href: `#/p/${encodeURIComponent(projectId)}/history`, label: "Open History" }));
+    } else if (desk.storyboard.state === "missing") {
+      rows.push(stage("storyboard-missing", "Storyboard (inferred cut)", <>No saved storyboard uses the matched take yet</>));
+    } else if (desk.storyboard.state === "unlinked") {
+      rows.push(stage("storyboard-unlinked", "Storyboard", <>No narration take to anchor a storyboard</>));
+    } else {
+      rows.push(stage("storyboard-blocked", "Storyboard", <>Needs the narration first</>));
+    }
   }
   const reviewTab = { href: `#/p/${encodeURIComponent(projectId)}/review`, label: "Open Review" };
-  if (desk.review.state === "approved") {
+  if (!link) {
+    rows.push(stage("review-blocked", "Review", status));
+  } else if (desk.review.state === "approved") {
     rows.push(
       stage(
         "review-approved",
         "Review (cut review)",
-        <>Approved in {desk.review.roomCount} room{desk.review.roomCount === 1 ? "" : "s"} for this exact cut · cut match is inferred · approval is feedback only, not permission to publish</>,
+        <>Approved in {desk.review.roomCount} room{desk.review.roomCount === 1 ? "" : "s"} for this exact cut{!link?.cutId && " · cut match is inferred"} · approval is feedback only, not permission to publish</>,
         reviewTab,
       ),
     );
@@ -286,24 +317,31 @@ export function PromoDesk({
   } else {
     rows.push(stage("review-blocked", "Review", <>Waiting on a current saved cut</>));
   }
-  // Packaging happens in the signed-out, browser-local Image Tools, not in
-  // Studio: the link carries no project, brief or owner data, and nothing here
-  // claims a packaging status the desk cannot verify.
-  rows.push(
-    stage(
-      "packaging-local",
-      "Packaging (device-local)",
-      <>Title and thumbnail cards are built in Image Tools from files on this device and export as a ZIP — nothing is uploaded, and nothing is saved with this brief</>,
-      { href: "/tools/images#image-title-compare-heading", label: "Open Title + thumbnail compare", newTab: true },
-    ),
-  );
+  if (link?.cutId && cut) {
+    rows.push(stage(packageChanged || !link.preferred ? "set-check" : "set-linked", "Thumbnail set",
+      !link.latestRevision ? "No saved pairs for this cut."
+        : <>v{link.latestRevision} · {link.preferred ? link.preferred.id.toUpperCase() + " · " + link.preferred.title : "No usable preferred pair"}
+          {packageChanged && " · changed since linking"}</>,
+      { href: assetHref(cut.id), label: "Open film" }));
+  } else if (link && !link.cutId) {
+    rows.push(
+      stage(
+        "packaging-local",
+        "Packaging (device-local)",
+        <>Title and thumbnail cards are built in Image Tools from files on this device and export as a ZIP — nothing is uploaded, and nothing is saved with this brief</>,
+        { href: "/tools/images#image-title-compare-heading", label: "Open Title + thumbnail compare", newTab: true },
+      ),
+    );
+  }
 
   return (
     <section className="promo-desk" aria-label={`Promo desk for ${brief.title}`}>
       <div className="promo-desk-head">
         <h3 id="promo-desk-title">Where this promo stands</h3>
-        <span className="small">{PROMO_DESK_READ_ONLY_STATUS}</span>
+        <span className="small">{status}</span>
       </div>
+      {failed && <button type="button" onClick={reload}>Retry cut check</button>}
+      {link && canLink && <CutPicker {...{ base, path, assets, link, reload }} revision={brief.revision} />}
       <ol className="promo-desk-stages">{rows}</ol>
       <p className="promo-desk-next">
         <strong>Next:</strong> {desk.next.text}
@@ -342,12 +380,12 @@ export function PromoDesk({
           />
         </label>
       )}
-      <p className="small promo-desk-note">
+      {!link?.cutId && <p className="small promo-desk-note">
         Narration and storyboard rows are inferred matches, not links saved with this brief revision. A Studio Voice job matches only when
         its saved request prompt exactly equals this script (newest saved take if several match), and a storyboard matches when it uses that
         take (newest if several). Editing either side or saving a new revision changes the evidence. A cut rendered before later storyboard
         edits, a revoked review room, or a cut chosen from several candidates is never read as approval for this brief.
-      </p>
+      </p>}
     </section>
   );
 }

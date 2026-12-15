@@ -162,3 +162,7 @@
 .take-review video { aspect-ratio:16/9; }
 .take-scrub { grid-column:1 / -1; font-variant-numeric:tabular-nums; }
 .take-scrub input { min-height:44px; accent-color:var(--accent); }
+.promo-cut-picker { margin-top: .75rem; overflow-wrap: anywhere; }
+.promo-cut-picker .row { flex-wrap: wrap; }
+.promo-cut-picker select { flex: 1 1 14rem; min-width: 0; max-width: 100%; height: 44px; padding-inline: .5rem; font: inherit; }
+.promo-cut-picker button { min-height: 44px; }

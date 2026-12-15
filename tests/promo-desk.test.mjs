@@ -270,9 +270,10 @@ test('the desk uses one native clipboard write with selectable denial text and s
   assert.equal((copy.match(/navigator\.clipboard\.writeText/g) ?? []).length, 1);
   assert.match(copy, /await navigator\.clipboard\.writeText\(text\)/);
   assert.doesNotMatch(copy, /execCommand|navigator\.permissions|fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|document\.cookie/);
-  assert.match(view, /promoDeskHandoffText\(brief, desk\.next, window\.location\.origin\)/);
+  assert.match(view, /promoDeskHandoffText\(brief, desk\.next, window\.location\.origin, status\)/);
   assert.match(view, /promoDeskHandoffKey\(brief, desk\.next\)/);
-  assert.match(view, /\{PROMO_DESK_READ_ONLY_STATUS\}/);
+  assert.match(view, /let status = PROMO_DESK_READ_ONLY_STATUS/);
+  assert.match(view, /<span className="small">\{status\}/);
   assert.match(view, /copyRun\.current === run && handoffKeyRef\.current === key/);
   assert.match(view, /useEffect\(\(\) => \{\s*copyRun\.current \+= 1;\s*setCopyFeedback\(null\);\s*return \(\) => \{ copyRun\.current \+= 1; \};\s*\}, \[handoffKey\]\);/);
   assert.match(copy, /fallback: text/);
