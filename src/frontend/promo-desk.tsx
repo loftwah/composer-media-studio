@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type R
 import {
   PROMO_DESK_READ_ONLY_STATUS,
   parseReviewRoomsResponse,
-  promoDesk, reviewForCut, reviewAction,
+  promoDesk,
   promoDeskHandoffKey,
   promoDeskHandoffText,
   type PromoBriefLite,
@@ -93,15 +93,8 @@ export function PromoDesk({
   let status = PROMO_DESK_READ_ONLY_STATUS;
   if (desk && link?.cutId) {
     status = `Cut ${link.cutSha256?.slice(0,8)} · brief v${link.briefRevision} · ${link.packageRevision ? "set v" + link.packageRevision : "no set"}`;
-    desk.review = current ? reviewForCut(cut.id, false, rooms, roomsFailed) : { state: "blocked" };
-    if (!current) desk.next = { text: "Check the saved brief and link a current cut before relying on review." };
-    else if (desk.review.state !== "approved") desk.next = reviewAction(desk.review, projectId);
-    else desk.next = {
-      text: !link.preferred ? "Choose a title and still in the film’s thumbnail sets."
-        : packageChanged ? "Check the newer thumbnail set, then update the link here."
-        : `From thumbnail set v${link.packageRevision}, download preferred pair ${link.preferred.id.toUpperCase()} for handoff. Only the cut has review approval.`,
-      link: { href: `#/a/${encodeURIComponent(projectId)}/${encodeURIComponent(cut.id)}`, label: "Open film" },
-    };
+    desk.review = current ? link.review : { state: "blocked" };
+    desk.next = current ? link.next : { text: "Check the saved brief and link a current cut before relying on review." };
   } else if (desk && !link) {
     status = failed ? "Saved cut unavailable" : "Checking saved cut…";
     desk.next = { text: failed ? "Retry the saved cut check." : status };
@@ -342,6 +335,7 @@ export function PromoDesk({
         <h3 id="promo-desk-title">Where this promo stands</h3>
         <span className="small">{status}</span>
       </div>
+      {current && <button type="button" onClick={reload}>Refresh review</button>}
       {failed && <button type="button" onClick={reload}>Retry cut check</button>}
       {link && canLink && <CutPicker {...{ base, path, assets, link, reload }} revision={brief.revision} />}
       <ol className="promo-desk-stages">{rows}</ol>

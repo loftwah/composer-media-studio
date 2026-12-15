@@ -109,6 +109,20 @@ and cut list text. It ignores imported editorial notes, directions, rights
 and asset IDs. A receipt does not authenticate its author. The kit excludes
 source media. Keep the private project archive for complete recovery.
 
+## Check a promo before handoff
+
+Use `studio_list_promo_briefs` and `studio_get_promo_cut` with the same project.
+For an explicit link, check the cut SHA, brief revision, linked and latest set
+revisions, preferred pair, review status and next action. An unlinked brief can
+still have inferred matches on the desk. Inspect them before choosing a film.
+
+To link a video, pass its `candidateCutId` to the read tool first. With edit
+access, send the returned candidate fields to `studio_link_promo_cut` alongside
+the project and brief IDs, `revision` as `expectedRevision` and `currentBrief`
+as `briefRevision`. On conflict, read again and compare before proceeding.
+Approval applies to the exact cut only. The title, still and permission to
+publish each need a separate check.
+
 ## Follow a project brief
 
 Read `studio_get_brief` with the granted project ID. Use `current.brief` for the adopted goal, audience, deliverables, criteria and exclusions. A null current value means the studio has no adopted brief yet. Check the existing creative direction too. The latest 40 events include past proposals and decision reasons. A pending proposal carries no authority.

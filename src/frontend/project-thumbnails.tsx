@@ -141,6 +141,8 @@ export function LinkedHandoff({ projectId, cut, images, path, linkRevision, revi
     if (link.revision !== linkRevision || link.briefRevision !== link.currentBrief || !link.available ||
         link.cutSha256 !== cut.sha256 || link.latestRevision !== revision || !link.preferred)
       throw Error("The promo changed. Reload it to check the linked cut and thumbnail set.");
+    if (link.review.state !== "approved")
+      throw Error("Review changed. Refresh review to check the latest feedback.");
     return readStill(source, images);
   }
   return <div>

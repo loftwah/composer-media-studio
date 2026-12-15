@@ -415,8 +415,34 @@ test('promo brief tools obey OAuth project and edit scopes, revision checks and 
     assert.equal(created.isError,undefined,JSON.stringify(created));const brief=created.structuredContent.brief;assert.equal(brief.revision,1);
     assert.equal((await reader.callTool({name:'studio_list_promo_briefs',arguments:{projectId:project.id}})).structuredContent.briefs[0].id,brief.id);
     assert.equal((await reader.callTool({name:'studio_list_promo_briefs',arguments:{projectId:'prj_wrong'}})).isError,true);
+    await addAsset(env,project,{id:'asset_film',kind:'video'});
+    const sha='a'.repeat(64);
+    await env.DB.prepare("UPDATE assets SET sha256=?1,mime='video/mp4' WHERE id='asset_film'").bind(sha).run();
+    const target={projectId:project.id,briefId:brief.id};
+    const inspect=(extra={})=>reader.callTool({name:'studio_get_promo_cut',arguments:{...target,...extra}});
+    assert.equal((await inspect({projectId:'prj_wrong'})).isError,true);
+    assert.equal((await inspect({candidateCutId:'asset_missing'})).isError,true);
+    const preview=(await inspect({candidateCutId:'asset_film'})).structuredContent;
+    assert.deepEqual(preview.candidate,{cutId:'asset_film',cutSha256:sha,packageRevision:0});
+    const link={name:'studio_link_promo_cut',arguments:{...target,...preview.candidate,expectedRevision:preview.revision,briefRevision:preview.currentBrief}};
+    assert.equal((await reader.callTool(link)).isError,true);
+    assert.equal((await editor.callTool(link)).structuredContent.revision,1);
+    assert.equal((await editor.callTool(link)).isError,true);
+    assert.equal((await inspect()).structuredContent.review.state,'missing');
+    // The first room requests changes. Fifty newer approvals must not hide it.
+    await env.DB.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
+      INSERT INTO review_rooms(id,project_id,asset_id,asset_sha256,asset_kind,asset_mime,asset_title,asset_bytes,version_label,token_hash,expires_at,decision,reviewer_name,created_at,updated_at)
+      SELECT 'r'||n,?1,'asset_film',?2,'video','video/mp4','Film',8,'v1','privatehash'||n,?3,
+      CASE WHEN n=1 THEN 'changes_requested' ELSE 'approved' END,'Private reviewer',n,n FROM seq`).bind(project.id,sha,Date.now()+3600000).run();
+    const blocked=(await inspect()).structuredContent;
+    assert.equal(blocked.review.state,'changes');
+    assert.equal(blocked.review.roomCount,51);
+    assert.doesNotMatch(JSON.stringify(blocked),/privatehash|Private reviewer/);
+    await env.DB.prepare("UPDATE review_rooms SET revoked_at=1 WHERE id='r1'").run();
+    assert.deepEqual((await inspect()).structuredContent.review,{state:'approved',roomCount:50});
     const updateArgs={...args,briefId:brief.id,expectedRevision:1,title:'Updated fictional promo'};
     assert.equal((await editor.callTool({name:'studio_update_promo_brief',arguments:updateArgs})).structuredContent.brief.revision,2);
+    assert.equal((await inspect()).structuredContent.review.state,'blocked');
     assert.equal((await editor.callTool({name:'studio_update_promo_brief',arguments:updateArgs})).isError,true);
     assert.equal((await reader.callTool({name:'studio_update_promo_brief',arguments:{...updateArgs,expectedRevision:2}})).isError,true);
     assert.equal((await editor.callTool({name:'studio_create_promo_brief',arguments:{...args,unexpected:'secret'}})).isError,true);

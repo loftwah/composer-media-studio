@@ -3,6 +3,8 @@ import type { MediaAssetV1 } from "./contracts";
 import { PAIR_IDS } from "./image-title-compare-plan";
 
 export type CutLink = {
+  review: import("./promo-desk").ReviewStage;
+  next: import("./promo-desk").DeskNextAction;
   revision: number;
   currentBrief: number;
   available: number;

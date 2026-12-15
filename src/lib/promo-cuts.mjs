@@ -1,7 +1,54 @@
 import { HttpError, now } from "./util.mjs";
 import { PAIR_IDS } from "../frontend/image-title-compare-plan.ts";
 
-export async function promoCut(env, project, briefId) {
+import { reviewAction, reviewCounts } from "../frontend/promo-desk.ts";
+
+// Count the whole cut history, independent of the project inbox and its pages.
+// Never send reviewer details, raw notes or access links with the summary.
+async function exactReview(env, projectId, link) {
+  const counts = await env.DB.prepare(
+    `SELECT COUNT(*) FILTER (WHERE revoked_at IS NULL) AS total,
+            COUNT(revoked_at) AS revokedCount,
+            COUNT(*) FILTER (WHERE revoked_at IS NULL AND decision='approved') AS approvals,
+            COUNT(*) FILTER (WHERE revoked_at IS NULL AND decision='changes_requested') AS changes,
+            COUNT(*) FILTER (WHERE revoked_at IS NULL AND expires_at>?4) AS waiting,
+            COALESCE(SUM(CASE WHEN revoked_at IS NULL THEN (
+              SELECT COUNT(*) FROM review_feedback f WHERE f.room_id=r.id AND f.project_id=r.project_id
+              AND f.version_sha256=r.asset_sha256 AND f.resolved_at IS NULL
+            ) END),0) AS unresolved
+     FROM review_rooms r WHERE project_id=?1 AND asset_id=?2 AND asset_sha256=?3`
+  ).bind(projectId, link.cutId, link.cutSha256, now()).first();
+  return reviewCounts(counts);
+}
+
+export async function promoCut(env, project, briefId, candidateId = null) {
+  const projectId = project.id;
+  const link = { projectId, briefId, ...await savedLink(env, project, briefId) };
+  if (candidateId !== null) {
+    link.candidate = await env.DB.prepare(
+      `SELECT id AS cutId, sha256 AS cutSha256,
+        COALESCE((SELECT MAX(revision) FROM thumbnail_sets WHERE project_id=?1 AND cut_id=?2),0) AS packageRevision
+       FROM assets WHERE project_id=?1 AND id=?2 AND kind='video' AND deleted_at IS NULL`
+    ).bind(projectId, candidateId).first();
+    if (!link.candidate) throw new HttpError(404, "Cut unavailable.", "not_found");
+  }
+  if (!link.available || link.briefRevision !== link.currentBrief) {
+    return { ...link, review: { state: "blocked" }, next: { text: link.cutId
+      ? "Check the saved brief and link a current cut before relying on review."
+      : "No saved cut link. Check possible matches on the promo desk." } };
+  }
+  const review = await exactReview(env, projectId, link);
+  const packageChanged = link.packageRevision !== link.latestRevision;
+  const next = review.state !== "approved" ? reviewAction(review, projectId) : {
+    text: !link.preferred ? "Choose a title and still in the film’s thumbnail sets."
+      : packageChanged ? "Check the newer thumbnail set, then update the link here."
+      : `From thumbnail set v${link.packageRevision}, download preferred pair ${link.preferred.id.toUpperCase()} for handoff. Only the cut has review approval.`,
+    link: { href: `#/a/${encodeURIComponent(projectId)}/${encodeURIComponent(link.cutId)}`, label: "Open film" },
+  };
+  return { ...link, review, next };
+}
+
+async function savedLink(env, project, briefId) {
   const link = await env.DB.prepare(
     `SELECT b.revision AS currentBrief, c.revision, c.brief_revision AS briefRevision,
             c.cut_id AS cutId, c.cut_sha256 AS cutSha256, c.package_revision AS packageRevision,

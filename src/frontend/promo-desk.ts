@@ -1,18 +1,5 @@
-// Truthful, read-only promo-desk predicates for Studio #489's first delivery.
-//
-// Every stage state is a small typed predicate over records this project
-// already saved: the promo brief itself, Studio Voice narration jobs whose
-// persisted request prompt equals the brief's script, storyboards that use the
-// matched narration take, the render jobs attached to such a storyboard, and
-// review rooms pinned to the rendered cut. Exact prompt/text equality is an
-// inferred match, not a link persisted with one brief revision, so ambiguous
-// candidates, stale cuts and revoked rooms are disclosed rather than promoted
-// to approval. Nothing here infers packaging or handoff: those contracts do not
-// exist yet, so the desk stops at the recorded review decision and points at
-// the existing surfaces.
-//
-// Kept free of React and the DOM so the rules can be tested without a browser.
-
+// Inferred matches use the project inbox. Saved cut links use all rooms
+// pinned to those exact bytes. Both share the same decision rules.
 import type { CompositionV1, ComposeGenerationV1, MediaAssetV1 } from "./contracts";
 
 /** The saved promo brief fields the desk reads (a listPromoBriefs view). */
@@ -321,19 +308,28 @@ export function reviewForCut(cutId: string, ambiguous: boolean, rooms: PromoRevi
   if (rooms === null) return { state: "loading" };
   const forCut = rooms.filter((room) => room.assetId === cutId);
   const active = forCut.filter((room) => room.status !== "revoked");
-  const revokedCount = forCut.length - active.length;
-  if (active.length === 0) return revokedCount ? { state: "missing", revokedCount } : { state: "missing" };
-  const unresolved = active.reduce((sum, room) => sum + (room.unresolvedCount || 0), 0);
-  if (active.some((room) => room.decision === "changes_requested")) return { state: "changes", unresolvedCount: unresolved, roomCount: active.length };
-  if (unresolved > 0) return { state: "unresolved", unresolvedCount: unresolved, roomCount: active.length };
-  const approvals = active.filter((room) => room.decision === "approved").length;
+  return reviewCounts({
+    total: active.length,
+    revokedCount: forCut.length - active.length,
+    unresolved: active.reduce((sum, room) => sum + (room.unresolvedCount || 0), 0),
+    changes: active.filter(room => room.decision === "changes_requested").length,
+    approvals: active.filter(room => room.decision === "approved").length,
+    waiting: active.filter(room => room.status === "open").length,
+  }, ambiguous);
+}
+
+export function reviewCounts({total, revokedCount, unresolved, changes, approvals, waiting}: {
+  total: number; revokedCount: number; unresolved: number; changes: number; approvals: number; waiting: number;
+}, ambiguous = false): ReviewStage {
+  if (!total) return revokedCount ? { state: "missing", revokedCount } : { state: "missing" };
+  if (changes) return { state: "changes", unresolvedCount: unresolved, roomCount: total };
+  if (unresolved > 0) return { state: "unresolved", unresolvedCount: unresolved, roomCount: total };
   if (approvals) {
     // Several saved takes, cuts or storyboards make the link to this brief an
     // inference. Approval stays attached to the exact cut, not to the brief.
     if (ambiguous) return { state: "ambiguous", roomCount: approvals };
     return { state: "approved", roomCount: approvals };
   }
-  const waiting = active.filter((room) => room.status === "open").length;
   if (waiting) return { state: "open", roomCount: waiting };
   return { state: "missing" };
 }

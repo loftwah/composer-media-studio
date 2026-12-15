@@ -1006,7 +1006,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     if (rest === "promo-briefs" && method === "GET") return json({ briefs: await listPromoBriefs(env, project) });
     if (rest === "promo-briefs" && method === "POST") return json({ brief: await createPromoBrief(env, project, await body(request)) }, 201);
     const cutMatch = rest?.match(/^promo-briefs\/(promo_[a-z0-9_]+)\/cut$/);
-    if (cutMatch && method === "GET") return json(await promoCut(env, project, cutMatch[1]));
+    if (cutMatch && method === "GET") return json(await promoCut(env, project, cutMatch[1], url.searchParams.get("candidate")));
     if (cutMatch && method === "POST") return json(await savePromoCut(env, project, cutMatch[1], await body(request, 1024)), 201);
     const promoBriefMatch = rest && rest.match(/^promo-briefs\/([a-z0-9_]+)$/);
     if (promoBriefMatch && method === "PATCH") return json({ brief: await updatePromoBrief(env, project, promoBriefMatch[1], await body(request)) });
