@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  LOCAL_MIX_CHANNEL, MAX_LOCAL_MIX_BYTES, VIDEO_MP4,
+  LOCAL_MIX_CHANNEL, MAX_LOCAL_MIX_BYTES, VIDEO_MP4, localTrimFits, MAX_MIX_AUDIO_BYTES,
   isLocalMixReady, localMixBlobFits, localMixDeliver, localMixReady,
   localMixTokenFromHash, localMixToolUrl, newLocalMixToken, parseLocalMixDeliver,
 } from "../src/frontend/local-mix-handoff.ts";
@@ -71,4 +71,17 @@ test("a delivery must be one bounded MP4 File for this token", () => {
   ]) assert.equal(parseLocalMixDeliver({ ...good, ...change }, token), null, JSON.stringify(change));
   for (const data of [null, "deliver", [], undefined])
     assert.equal(parseLocalMixDeliver(data, token), null);
+});
+
+test("only Add Music opts into trimmed WAV delivery within its existing audio bound", () => {
+  const wav = new File(["fixture"], "trim.wav", {type:"audio/wav"});
+  const message = localMixDeliver(wav, token);
+  assert.equal(parseLocalMixDeliver(message, token), null);
+  assert.equal(parseLocalMixDeliver(message, token, true), wav);
+  assert.equal(parseLocalMixDeliver(message, newLocalMixToken(), true), null);
+  assert.equal(localTrimFits({ type:"audio/wav", size:0 }), false);
+  assert.equal(localTrimFits({ type:"audio/wav", size:MAX_MIX_AUDIO_BYTES }), true);
+  assert.equal(localTrimFits({ type:"audio/wav", size:MAX_MIX_AUDIO_BYTES + 1 }), false);
+  assert.equal(localTrimFits({ type:"audio/mpeg", size:1 }), false);
+  assert.equal(parseLocalMixDeliver({ ...message, file: new Blob(["x"], { type:"audio/wav" }) }, token, true), null);
 });

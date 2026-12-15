@@ -2,7 +2,10 @@ import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { localAudioFits, trimWavFits, MAX_LOCAL_AUDIO_SECONDS, MAX_LOCAL_PCM_BYTES, MAX_TRIM_SECONDS, DEFAULT_TRIM_SECONDS } from "./local-audio-limits.ts";
 import { probeMediaTrack } from "./media-probe";
 import { LocalImport } from "./local-import";
-import { useEffect, useRef, useState } from "react";
+import {
+  localMixToolUrl, localTrimFits, newLocalMixToken, openLocalMixHandoff, type LocalMixHandoff,
+} from "./local-mix-handoff";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { encodeWav } from "../../public/wav.js";
 import { createTrimLowCut, LOW_CUT_HZ } from "./audio-trim-low-cut";
@@ -120,6 +123,39 @@ function AudioTrim() {
   // one on every render, so returning to the same settings drops the note.
   const draft = [start, end, fadeIn, fadeOut, lowCut].join("|");
   const previous = applied !== null && applied.settings !== draft;
+  const handoff = useRef<LocalMixHandoff | null>(null);
+  const [sending, setSending] = useState(false);
+  const currentWav = useRef<Blob | null>(null);
+  useLayoutEffect(() => {
+    currentWav.current = previous || locked ? null : outputBlob;
+    return () => { currentWav.current = null; };
+  }, [previous, locked, outputBlob]);
+  useEffect(() => () => handoff.current?.close(), []);
+
+  function addToVideo() {
+    const wav = currentWav.current;
+    if (!wav || !applied || handoff.current || !localTrimFits(wav)) return;
+    stopLoop();
+    original.current?.pause();
+    exported.current?.pause();
+    const token = newLocalMixToken();
+    const url = localMixToolUrl("addMusic", token);
+    const fallback = "Save WAV, then choose it as the audio in Add Music.";
+    if (!url) { setMessage(fallback); return; }
+    handoff.current = openLocalMixHandoff({
+      popup: window.open(url, "_blank"), token, origin: window.location.origin,
+      file: new File([wav], applied.filename, { type: wav.type }),
+      isCurrent: () => currentWav.current === wav,
+      onStatus: status => setMessage(status === "sent"
+        ? "Sent the WAV to Add Music. Choose your video there."
+        : status === "stale" ? "The trim changed. Check the current WAV and try again."
+        : "Add Music did not receive the clip. " + fallback),
+      onDone: () => { handoff.current = null; setSending(false); },
+    });
+    if (!handoff.current) { setMessage("The new tab was blocked. " + fallback); return; }
+    setSending(true);
+    setMessage("Opening Add Music…");
+  }
   useEffect(() => {
     if (!buffer || !canvas.current) return;
     const ctx = canvas.current.getContext("2d");
@@ -327,6 +363,11 @@ function AudioTrim() {
         <audio ref={exported} onPlay={() => { stopLoop(); original.current?.pause(); }} controls src={outputUrl} aria-label="Trimmed audio" />
         <a className="button" href={outputUrl} download={applied.filename}>Save WAV</a>
         <p className="trim-note">The original is unchanged.</p>
+        {outputBlob && !previous && (localTrimFits(outputBlob) ? <>
+          <button type="button" className="secondary" disabled={locked} aria-disabled={sending}
+            onClick={addToVideo}>Use this WAV in a video</button>
+          <p className="trim-note">Opens Add Music with this clip in a new tab on your device. Choose the video there.</p>
+        </> : <p className="trim-note">Add Music takes audio up to 16 MiB. Make a shorter clip to use it in a video.</p>)}
         {outputBlob && <div inert={busy || undefined}>
           <LocalImport key={outputUrl} blob={outputBlob} filename={applied.filename} operation="trim audio" format="wav" onBusyChange={setImporting} />
         </div>}

@@ -6,7 +6,7 @@ import { localMixRange } from "./local-mix-range";
 import { musicPlacement } from "./music-fades";
 import { MAX_MIX_SETTINGS_BYTES, mixSettingsJson, parseMixSettings, type MixSettings } from "./mix-settings.ts";
 import {
-  VIDEO_MP4,
+  VIDEO_MP4, MAX_MIX_AUDIO_BYTES as MAX_AUDIO_BYTES,
   localMixBlobFits, localMixTokenFromHash, localMixToolUrl, newLocalMixToken,
   openLocalMixHandoff, receiveLocalMix,
   type LocalMixHandoff, type LocalMixHandoffStatus,
@@ -24,7 +24,6 @@ import "./audio-trim.css";
 import "./video-clip.css";
 
 const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 const MAX_SECONDS = 60;
 const FPS = 30;
 function check(signal: AbortSignal) { if (signal.aborted) throw new DOMException("Cancelled", "AbortError"); }
@@ -213,6 +212,7 @@ function AddMusic() {
   const musicAbort = useRef<AbortController | null>(null);
   const videoAbort = useRef<AbortController | null>(null);
   const videoChoice = useRef(0);
+  const audioChoice = useRef(0);
   const receiptRequest = useRef(0), outputRevision = useRef(0);
   const resultBlobRef = useRef<Blob | null>(null);
   const handoff = useRef<LocalMixHandoff | null>(null);
@@ -227,27 +227,33 @@ function AddMusic() {
     receiptRequest.current++; outputRevision.current++;
     handoff.current?.close();
   }, []);
-  // Reverse handoff from Video Clip: restore the delivered File into the exact
-  // same video chooser validation a manual pick uses, before music is chosen.
+  // Each delivered file follows the regular picker checks. A later manual
+  // choice always wins for that input, independent of the other track.
   useEffect(() => {
     if (!localMixToken) return;
-    const chosen = videoChoice.current;
+    const initialVideo = videoChoice.current;
+    const initialAudio = audioChoice.current;
     return receiveLocalMix({
       token: localMixToken,
       origin: window.location.origin,
       opener: window.opener,
-      onDeliver: (file) => { if (chosen === videoChoice.current) void choose(file, "video"); },
-      onStatus: (status) => { if (chosen === videoChoice.current) setMessage(
-        status === "no-opener" ? "Choose your video on this device, then add music."
-          : status === "failed" ? "The clip handoff could not start. Choose the MP4 file on this device."
-            : "Add Music did not receive the clip. Choose the MP4 file on this device."
-      ); },
+      acceptWav: true,
+      onDeliver: file => {
+        if (file.type === VIDEO_MP4) {
+          if (initialVideo === videoChoice.current) void choose(file, "video");
+        } else if (initialAudio === audioChoice.current) void choose(file, "audio");
+      },
+      onStatus: () => {
+        if (initialVideo === videoChoice.current && initialAudio === audioChoice.current)
+          setMessage("Add Music did not receive the clip. Choose your files on this device.");
+      },
     });
   }, [localMixToken]);
   async function choose(file: File | undefined, kind: "video" | "audio", fromPublication = false) {
     if (!file || controller.current || importing || settingsLoading || preparingSettings) return;
     const isVideo = kind === "video";
     if (isVideo) videoChoice.current++;
+    else audioChoice.current++;
     // A manual video pick replaces any in-flight published read, so its File
     // cannot land afterwards on top of the file the person just chose.
     if (isVideo && !fromPublication && publicRequest.current) {
@@ -499,7 +505,7 @@ function AddMusic() {
       </div>}
       <p role="status" aria-live="polite">{message}</p>{result && <div className="trim-result"><h2>{previous ? "Previous export" : "Your film"}</h2>{previous && <p className="trim-note">Your settings changed after this MP4 was made. Make MP4 updates it; until then this is your last successful export.</p>}<video ref={resultPlayer} onPlay={()=>pauseOthers(resultPlayer.current)} className="video-tool-player" src={result} controls playsInline aria-label="Finished video with added audio"/><a className="button" href={result} download={`${video?.name.replace(/\.[^.]+$/, "") || "video"}-with-music.mp4`}>Save MP4</a><button type="button" className="button secondary" disabled={!resultBlob || handoffBusy || busy !== null || importing || settingsLoading || preparingSettings} aria-disabled={handoffBusy || undefined} onClick={() => void openInVideoClip()}>{handoffBusy ? "Opening Video Clip…" : "Open finished mix in Video Clip"}</button>{applied && <details>
         <summary>Mix settings receipt</summary>
-        <p className="trim-note">Save the settings and SHA-256 digests of this MP4 and the exact video and audio behind it. It stays on this device until you share it; it is not an upload.</p>
+        <p className="trim-note">Save the mix settings and SHA-256 digests of the two source files. It stays on this device until you share it; it is not an upload.</p>
         <button type="button" className="secondary" disabled={preparingSettings || Boolean(preparedSettings) || busy !== null || settingsLoading} aria-disabled={preparingSettings || Boolean(preparedSettings)} onClick={() => void prepareSettings()}>{preparingSettings ? "Preparing…" : "Prepare mix settings JSON"}</button>
         <p role="status" aria-live="polite" className="trim-note">{prepareMessage}</p>
         {preparedSettings && <p><a className="button secondary" href={preparedSettings} download={`${video?.name.replace(/\.[^.]+$/, "") || "video"}-mix-settings.json`}>Save mix settings JSON</a></p>}

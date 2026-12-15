@@ -1,5 +1,5 @@
-// MIT. One-shot, in-browser handoff of an exact finished MP4 between the two
-// signed-out tools: Add Music -> Video Clip and Video Clip -> Add Music. No
+// MIT. One-shot, in-browser handoff of a finished MP4 or trimmed WAV between
+// signed-out tools: Add Music ↔ Video Clip and Audio Trim → Add Music. No
 // server, upload, account, cache, storage or published route is involved: the
 // sender opens a same-origin tool tab carrying a one-time token, and the two
 // tabs exchange exactly one bounded postMessage. Every other origin, window,
@@ -9,6 +9,7 @@
 export const MAX_LOCAL_MIX_BYTES = 128 * 1024 * 1024;
 export const LOCAL_MIX_HANDOFF_MS = 15_000;
 export const LOCAL_MIX_CHANNEL = "media-studio/local-mix-handoff";
+export const MAX_MIX_AUDIO_BYTES = 16 * 1024 * 1024;
 export const VIDEO_MP4 = "video/mp4";
 
 // The only two destinations this helper can ever open. No caller-supplied path.
@@ -43,6 +44,10 @@ export function localMixBlobFits(blob: Blob): boolean {
   return blob.type === VIDEO_MP4 && blob.size > 0 && blob.size <= MAX_LOCAL_MIX_BYTES;
 }
 
+export function localTrimFits(blob: Blob): boolean {
+  return blob.type === "audio/wav" && blob.size > 0 && blob.size <= MAX_MIX_AUDIO_BYTES;
+}
+
 export function localMixReady(token: string) {
   return { channel: LOCAL_MIX_CHANNEL, type: "ready", token } as const;
 }
@@ -62,13 +67,13 @@ export function localMixDeliver(file: File, token: string) {
  * intake when every bound holds. The origin and WindowProxy are checked by the
  * caller, since they cannot be carried in the message itself.
  */
-export function parseLocalMixDeliver(data: unknown, token: string): File | null {
+export function parseLocalMixDeliver(data: unknown, token: string, acceptWav = false): File | null {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
   const message = data as Record<string, unknown>;
   if (message.channel !== LOCAL_MIX_CHANNEL || message.type !== "deliver" || message.token !== token) return null;
   const { file } = message;
   if (!(file instanceof File)) return null;
-  if (!localMixBlobFits(file)) return null;
+  if (!localMixBlobFits(file) && !(acceptWav && localTrimFits(file))) return null;
   return file;
 }
 
@@ -139,6 +144,7 @@ export function receiveLocalMix(opts: {
   token: string;
   origin: string;
   opener: Window | null;
+  acceptWav?: boolean;
   onDeliver: (file: File) => void;
   onStatus: (status: LocalMixReceiverStatus) => void;
   timeoutMs?: number;
@@ -160,7 +166,7 @@ export function receiveLocalMix(opts: {
   };
   listener = (event: MessageEvent) => {
     if (done || event.origin !== origin || event.source !== opener) return;
-    const delivered = parseLocalMixDeliver(event.data, token);
+    const delivered = parseLocalMixDeliver(event.data, token, opts.acceptWav);
     if (!delivered) return;
     stop();
     onDeliver(delivered);
