@@ -621,3 +621,15 @@ fieldset.review-anchor {
     scroll-behavior: auto !important;
   }
 }
+
+.review-film {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 0.75rem;
+}
+.review-room-card .review-film video { width: auto; max-width: 100%; }
+.review-film [data-plane] { position: absolute; inset: 0; cursor: crosshair; }
+.review-film .review-marker { background: transparent; border-color: #fff; box-shadow: 0 0 0 2px #111, inset 0 0 0 2px #111; }
+.review-stage [data-pin], .review-stage [data-clear-pin] { margin-bottom: .6rem; }
+.review-stage [hidden], .review-anchor[hidden] { display: none; }

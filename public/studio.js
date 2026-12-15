@@ -1183,8 +1183,9 @@ function reviewFeedbackItems(room) {
     <li${item.resolvedAt ? ' class="resolved"' : ""}>
       <div class="spread"><strong>${esc(item.author)}</strong><span class="small">${esc(reviewWhen(item.createdAt))}${item.resolvedAt ? " · resolved" : ""}</span></div>
       ${Number.isFinite(item.atMs)
-        ? `<button type="button" class="review-timecode" data-action="review-seek" data-room="${esc(room.id)}" data-ms="${Number(item.atMs)}" aria-label="Play this version from ${esc(reviewTimecode(item.atMs))}">${esc(reviewTimecode(item.atMs))}${Number.isFinite(item.endMs) ? `–${esc(reviewTimecode(item.endMs))}` : ""}</button>`
-        : item.region
+        ? `<button type="button" class="review-timecode" data-action="review-seek" data-room="${esc(room.id)}" data-ms="${Number(item.atMs)}" ${item.region ? `data-x="${Number(item.region.x)}" data-y="${Number(item.region.y)}"` : ""} aria-label="${item.region ? "Show point at" : "Play this version from"} ${esc(reviewTimecode(item.atMs))}">${esc(reviewTimecode(item.atMs))}${Number.isFinite(item.endMs) ? `–${esc(reviewTimecode(item.endMs))}` : ""}</button>`
+        : ""}
+      ${item.region
           ? `<span class="review-point">Point ${Math.round(Number(item.region.x) * 100)}% across, ${Math.round(Number(item.region.y) * 100)}% down</span>`
           : ""}
       <p>${esc(item.body)}</p>
@@ -1205,7 +1206,7 @@ function reviewRoomCard(room) {
   const duration = room.durationMs ? `${(room.durationMs / 1000).toFixed(1)}s` : "";
   const meta = [room.kind, dimensions, duration, room.sourceKind === "storyboard_render" ? (room.compositionRevision ? `storyboard revision ${reviewWhen(room.compositionRevision)}` : "storyboard render") : "saved asset", room.decision === "approved" ? "Reviewer approved" : room.decision === "changes_requested" ? "Changes requested" : "Awaiting review", `SHA-256 ${room.sha256.slice(0, 12)}…`, `Expires ${reviewWhen(room.expiresAt)}`].filter(Boolean).join(" · ");
   const preview = room.kind === "video"
-    ? `<video controls playsinline preload="metadata" data-review-video="${esc(room.id)}" src="/api/assets/${encodeURIComponent(room.assetId)}/file" aria-label="Saved version: ${esc(room.versionLabel)}"></video>`
+    ? `<div class="review-film"><video controls playsinline preload="metadata" data-review-video="${esc(room.id)}" src="/api/assets/${encodeURIComponent(room.assetId)}/file" aria-label="Saved version: ${esc(room.versionLabel)}"></video><span class="review-marker" hidden></span></div>`
     : `<img src="/api/assets/${encodeURIComponent(room.assetId)}/file" alt="Saved version: ${esc(room.versionLabel)}" loading="lazy">`;
   return `<article class="review-room-card" data-review-room="${esc(room.id)}">
     ${outputOrigin(state.project.assets.find(asset=>asset.id===room.assetId))}
@@ -2304,8 +2305,17 @@ async function handleAction(action, element, keyboard = false) {
         notify("This version has no playable film in this panel.", "bad");
         return;
       }
-      video.currentTime = Number(element.dataset.ms) / 1000;
-      video.play().catch(() => {});
+      const marker = video.parentElement.querySelector(".review-marker");
+      const seconds = Number(element.dataset.ms) / 1000;
+      video.currentTime = seconds;
+      marker.hidden = !element.dataset.x;
+      if (!marker.hidden) {
+        video.pause();
+        marker.style.left = Number(element.dataset.x) * 100 + "%";
+        marker.style.top = Number(element.dataset.y) * 100 + "%";
+        video.onplay = () => marker.hidden = true;
+        video.onseeking = () => { if (Math.abs(video.currentTime - seconds) > 0.001) marker.hidden = true; };
+      } else video.play().catch(() => {});
       video.focus();
       return;
     }

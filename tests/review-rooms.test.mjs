@@ -171,7 +171,7 @@ test("timecoded film feedback and image regions persist against the pinned hash"
 
   const posted = await call(env, `/api/review/${videoRoom.token}/feedback`, {
     method: "POST",
-    body: { reviewerName: "Sam Reviewer", body: "Hold the cut through the turn.", atMs: 1537, endMs: 2401 },
+    body: { reviewerName: "Sam Reviewer", body: "Hold the cut through the turn.", atMs: 1537, endMs: 2401, region: {x:0.25, y:0.5} },
   });
   assert.equal(posted.status, 201);
   const postedBody = await posted.json();
@@ -186,6 +186,13 @@ test("timecoded film feedback and image regions persist against the pinned hash"
   const stored = await env.DB.prepare("SELECT * FROM review_feedback WHERE room_id=?1").bind(videoRoom.room.id).first();
   assert.equal(stored.version_sha256, video.sha256);
   assert.equal(stored.at_ms, 1537);
+  assert.deepEqual(readBody.room.feedback[0].region, {x:0.25,y:0.5,w:0,h:0});
+  for (const point of [{region:{x:0,y:0}}, {atMs:1,region:{x:2,y:0}}]) {
+    const bad = await call(env, `/api/review/${videoRoom.token}/feedback`, {
+      method: "POST", body: {reviewerName:"Sam",body:"Invalid point", ...point}
+    });
+    assert.equal(bad.status,400);
+  }
 
   const page = await call(env, `/r/${videoRoom.token}`);
   assert.equal(page.status, 200);

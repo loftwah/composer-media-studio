@@ -18,7 +18,7 @@ import { constantTimeEqual, HttpError, id, now, safeJson, sha256Hex, text } from
 /** The three states a saved room can be in, derived from stored time/revocation. */
 export type ReviewRoomStatus = "open" | "expired" | "revoked";
 
-/** A review point/region on an image, each coordinate within 0..1. */
+/** A review point/region on an image or paused video, each coordinate within 0..1. */
 export interface ReviewRegion {
   x: number;
   y: number;
@@ -732,7 +732,9 @@ export async function addReviewFeedback(env: ReviewStorageEnv, room: ReviewRoomR
     throw new HttpError(400, "The end time must follow the start time", "review_time_invalid");
   if (room.asset_kind === "image" && atMs !== null)
     throw new HttpError(400, "Use a position for image feedback, not a timecode", "review_time_invalid");
-  const region = room.asset_kind === "image" ? parseRegion(input?.region) : null;
+  const region = parseRegion(input?.region);
+  if (region && room.asset_kind === "video" && atMs === null)
+    throw new HttpError(400, "Choose a start time for the point on this video", "review_time_invalid");
 
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM review_feedback WHERE room_id=?1")
     .bind(room.id)

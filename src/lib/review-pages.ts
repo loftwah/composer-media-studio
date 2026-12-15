@@ -56,12 +56,13 @@ function reviewFeedbackList(feedback: readonly ReviewFeedbackRow[]) {
     try { region = item.region_json ? JSON.parse(item.region_json) : null; } catch { region = null; }
     const anchor = item.at_ms !== null && item.at_ms !== undefined
       ? `<button type="button" class="review-timecode" data-review-seek="${Number(item.at_ms)}" aria-label="Play from ${reviewTime(item.at_ms)}">${reviewTime(item.at_ms)}${item.end_ms !== null && item.end_ms !== undefined ? `–${reviewTime(item.end_ms)}` : ""}</button>`
-      : region
+      : "";
+    const position = region
         ? `<span class="review-point">Point ${Math.round(Number(region.x) * 100)}% across, ${Math.round(Number(region.y) * 100)}% down</span>`
         : "";
     return `<li class="review-feedback-item${item.resolved_at ? " resolved" : ""}">
       <div class="review-feedback-head"><strong>${escapeHtml(item.reviewer_name)}</strong><span class="small">${new Date(item.created_at).toUTCString()}</span>${item.resolved_at ? '<span class="review-tag">Resolved</span>' : ""}</div>
-      ${anchor}
+      ${anchor}${position}
       <p class="review-feedback-body">${escapeHtml(item.body)}</p>
     </li>`;
   }).join("")}</ol>`;
@@ -141,10 +142,13 @@ export function reviewRoomPage({ room, feedback = [], mediaPath, reviewPath = ""
       <section class="review-stage" aria-labelledby="review-media-title">
         <h2 id="review-media-title" class="sr-only">Saved version under review</h2>
         ${isVideo
-          ? `<video controls playsinline preload="metadata" data-review-media src="${escapeHtml(mediaPath)}" aria-describedby="review-media-help"></video>`
+          ? `<div class="review-film"><video controls playsinline preload="metadata" data-review-media src="${escapeHtml(mediaPath)}" aria-describedby="review-media-help"></video>
+            <div data-plane hidden></div><span class="review-marker" data-review-marker hidden aria-hidden="true"></span></div>
+            <button type="button" data-pin disabled aria-pressed="false">Pin a point</button>
+            <button type="button" data-clear-pin hidden class="secondary">Clear point</button>`
           : `<div class="review-image-frame" data-review-image><img data-review-image-target src="${escapeHtml(mediaPath)}" alt="${escapeHtml(room.version_label)}"><span class="review-marker" data-review-marker hidden aria-hidden="true"></span></div>`}
         <p class="small" id="review-media-help">${isVideo
-          ? "Use the player controls or the keyboard to pause at the moment you mean. “Use current time” attaches that timecode to your comment."
+          ? "Choose “Pin a point” to pause, then tap the picture or enter percentages below. The note includes the time."
           : "Select the image to pin a point, or type a position below. The point is saved with your comment."}</p>
       </section>
     </div>
@@ -157,7 +161,8 @@ export function reviewRoomPage({ room, feedback = [], mediaPath, reviewPath = ""
           <label>Your name <input name="reviewerName" maxlength="60" autocomplete="name" required></label>
           <label>Comment <textarea name="body" maxlength="2000" rows="5" required></textarea></label>
           ${isVideo
-            ? `<div class="review-anchor"><label>Start timecode in seconds <input name="atSeconds" type="number" min="0" step="0.001" inputmode="decimal"></label><label>End timecode (optional) <input name="endSeconds" type="number" min="0" step="0.001" inputmode="decimal"></label><button type="button" class="secondary" data-use-current-time>Use current time</button></div>`
+            ? `<div class="review-anchor"><label>Start timecode in seconds <input name="atSeconds" type="number" min="0" step="0.001" inputmode="decimal"></label><label>End timecode (optional) <input name="endSeconds" type="number" min="0" step="0.001" inputmode="decimal"></label><button type="button" class="secondary" data-use-current-time>Use current time</button></div>
+            <fieldset class="review-anchor" data-coordinates hidden><legend>Point on the paused video</legend><label>Across (%) <input name="regionX" type="number" min="0" max="100" step="1" inputmode="numeric"></label><label>Down (%) <input name="regionY" type="number" min="0" max="100" step="1" inputmode="numeric"></label></fieldset>`
             : `<fieldset class="review-anchor"><legend>Pin this note to a point (optional)</legend><label>Across (%) <input name="regionX" type="number" min="0" max="100" step="1" inputmode="numeric"></label><label>Down (%) <input name="regionY" type="number" min="0" max="100" step="1" inputmode="numeric"></label></fieldset>`}
           <button type="submit" class="button">Post feedback</button>
           <p class="small">Feedback is saved against this exact version. It never edits, generates, publishes or charges anything.</p>

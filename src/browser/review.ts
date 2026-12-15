@@ -144,7 +144,13 @@ function renderFeedback(items: readonly ReviewFeedbackItem[]): void {
       seek.textContent = range;
       seek.setAttribute("aria-label", `Play from ${timecode(item.atMs)}`);
       entry.append(seek);
-    } else if (item.region) {
+      if (item.region) {
+        seek.dataset.x = String(item.region.x);
+        seek.dataset.y = String(item.region.y);
+        seek.setAttribute("aria-label", `Show point at ${timecode(item.atMs)}`);
+      }
+    }
+    if (item.region) {
       const point = document.createElement("span");
       point.className = "review-point";
       point.textContent = `Point ${Math.round(Number(item.region.x) * 100)}% across, ${Math.round(Number(item.region.y) * 100)}% down`;
@@ -231,6 +237,58 @@ function syncFeedbackAnchorInputs(): void {
   const video = document.querySelector<HTMLVideoElement>("video[data-review-media]");
   const useCurrent = document.querySelector("[data-use-current-time]");
   if (video && useCurrent) {
+    const plane = document.querySelector<HTMLElement>("[data-plane]")!;
+    const pin = document.querySelector<HTMLButtonElement>("[data-pin]")!;
+    const clear = document.querySelector<HTMLButtonElement>("[data-clear-pin]")!;
+    const coordinates = document.querySelector<HTMLFieldSetElement>("[data-coordinates]")!;
+    const x = feedbackForm.elements.regionX!, y = feedbackForm.elements.regionY!;
+    const start = feedbackForm.elements.atSeconds!;
+    const ready = () => pin.disabled = !video.videoWidth;
+    video.addEventListener("loadedmetadata", ready);
+    ready();
+    function placing(active: boolean) {
+      plane.hidden = !active;
+      pin.textContent = active ? "Done placing" : "Pin a point";
+      pin.setAttribute("aria-pressed", String(active));
+    }
+    function update() {
+      const marker = document.querySelector<HTMLElement>("[data-review-marker]")!;
+      video!.onseeking = () => { if (Math.abs(video!.currentTime - Number(start.value)) > 0.001) marker.hidden = true; };
+      marker.hidden = !x.value || !y.value;
+      marker.style.left = x.value + "%";
+      marker.style.top = y.value + "%";
+    }
+    clear.addEventListener("click", () => {
+      placing(false);
+      clear.hidden = coordinates.hidden = true;
+      x.required = y.required = false;
+      x.value = y.value = "";
+      update();
+    });
+    pin.addEventListener("click", () => {
+      if (!plane.hidden) return placing(false);
+      video.pause();
+      start.value = video.currentTime.toFixed(3);
+      clear.hidden = coordinates.hidden = false;
+      x.required = y.required = true;
+      x.value ||= "50";
+      y.value ||= "50";
+      placing(true);
+      update();
+    });
+    plane.addEventListener("click", event => {
+      const box = plane.getBoundingClientRect();
+      x.value = String(Math.round((event.clientX - box.left) * 100 / box.width));
+      y.value = String(Math.round((event.clientY - box.top) * 100 / box.height));
+      placing(false);
+      update();
+      setStatus(`Point set at ${x.value}% across, ${y.value}% down.`);
+    });
+    for (const input of [x, y]) input.addEventListener("input", update);
+    video.addEventListener("play", () => {
+      placing(false);
+      document.querySelector<HTMLElement>("[data-review-marker]")!.hidden = true;
+    });
     useCurrent.addEventListener("click", () => {
       const atMs = Math.round(Math.max(0, video.currentTime) * 1000);
       feedbackForm.elements.atSeconds!.value = (atMs / 1000).toFixed(3);
@@ -266,7 +324,19 @@ document.addEventListener("click", (event) => {
     const video = document.querySelector<HTMLVideoElement>("video[data-review-media]");
     if (!video) return;
     video.currentTime = Number(seek.dataset.reviewSeek) / 1000;
-    video.play().catch(() => {});
+    const marker = document.querySelector<HTMLElement>("[data-review-marker]")!;
+    marker.hidden = !seek.dataset.x;
+    if (seek.dataset.x) {
+      video.pause();
+      document.querySelector<HTMLElement>("[data-plane]")!.hidden = true;
+      const pin = document.querySelector<HTMLElement>("[data-pin]")!;
+      pin.textContent = "Pin a point";
+      pin.setAttribute("aria-pressed", "false");
+      marker.style.left = Number(seek.dataset.x) * 100 + "%";
+      marker.style.top = Number(seek.dataset.y) * 100 + "%";
+      const at = Number(seek.dataset.reviewSeek) / 1000;
+      video.onseeking = () => { if (Math.abs(video.currentTime - at) > 0.001) marker.hidden = true; };
+    } else video.play().catch(() => {});
     video.focus({ preventScroll: false });
   }
   const choice = target.closest<HTMLElement>("[data-decision-choice]");
@@ -300,7 +370,8 @@ if (feedbackForm) {
       const end = data.get("endSeconds");
       if (seconds !== "" && seconds !== null) payload.atMs = Math.round(Number(seconds) * 1000);
       if (end !== "" && end !== null) payload.endMs = Math.round(Number(end) * 1000);
-    } else {
+    }
+    {
       const x = data.get("regionX");
       const y = data.get("regionY");
       if (x !== "" && y !== "" && x !== null && y !== null)
@@ -312,6 +383,7 @@ if (feedbackForm) {
       const result = await post("/feedback", payload);
       render(result.room as ReviewRoomView);
       feedbackForm.elements.body!.value = "";
+      document.querySelector<HTMLButtonElement>("[data-clear-pin]")?.click();
       setStatus("Feedback saved against this exact saved version.", "ok");
     } catch (error) {
       setStatus((error as Error).message, "bad");
