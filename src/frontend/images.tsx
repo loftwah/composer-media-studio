@@ -191,6 +191,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./audio-trim.css";
 import "./images.css";
+import { PhotoPages } from "./photo-pages";
 
 type ResizeMode = "long-edge" | "max-long-edge" | "exact";
 type ResampleMode = "smooth" | "nearest";
@@ -1094,6 +1095,7 @@ function Images() {
   const [publicImageLoading, setPublicImageLoading] = useState(false);
   const [sourceDiagnostic, setSourceDiagnostic] = useState("");
   const publicImageRequest = useRef<AbortController | null>(null);
+  const [pdfOpen, setPdfOpen] = useState(location.hash === "#pdf");
   const [items, setItems] = useState<WorkItem[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -3741,6 +3743,7 @@ function Images() {
               Go to social sizes
             </button>
           )}
+          {items.length > 0 && <a className="button secondary" href="#pdf" onClick={() => setPdfOpen(true)}>Make a PDF</a>}
           {items.length > 1 && <a className="button secondary" href="#image-batch">Go to batch</a>}
           {items.length > 0 && (
             <button type="button" className="quiet" onClick={resetAll} disabled={running || adding || importing}>
@@ -3793,6 +3796,13 @@ function Images() {
           </details>
         )}
       </section>
+
+      <details className="trim-work photo-pages" id="pdf" open={pdfOpen} onToggle={e => setPdfOpen(e.currentTarget.open)}>
+        <summary>Make a PDF from images</summary>
+        {items.length
+          ? <PhotoPages key={items.map(item => item.id + item.result?.url).join(",")} items={items} disabled={running || adding || importing || socialBusy}/>
+          : <p className="trim-note"><a href="#image-source-heading">Add images</a>, then arrange the pages here. You can fill in the PDF or sign it in Paperwork.</p>}
+      </details>
 
       <section className="trim-work" aria-labelledby="image-icon-kit-heading">
         <h2 id="image-icon-kit-heading">Site icon kit</h2>

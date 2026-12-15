@@ -51,6 +51,8 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
 // Require every meaningful word to match the same task. Only explicit
 // trigger words select a recipe, so "image" keeps the general tool overview.
 const tasks = [
+  ["/tools/images", "pdf paperwork", "photo photos jpeg png image images pages scans margins",
+    "Add images and open Make a PDF from images. Choose paper size and margins, arrange the pages, then choose Make PDF. Download it and open the file in Paperwork to add text or a signature."],
   ["/tools/images", "exif gps metadata", "delete erase remove location camera data jpeg jpg lossless",
     "Choose Strip metadata and verify. Check the verification result before you share the new copy."],
   ["/tools/images", "atlas sprite sprites phaser spritesheet", "game animations sheet pack frames transparency transparent",

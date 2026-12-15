@@ -1227,3 +1227,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.photo-pages summary { cursor: pointer; font-size: 1.15rem; font-weight: 750; }
+.pdf-controls, .photo-pages fieldset { display: grid; gap: 1rem; }
+.pdf-controls { margin-top: 1rem; }
+.photo-pages fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.photo-pages label { display: grid; gap: .35rem; font-weight: 600; }
+.pdf-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.pdf-pages li { display: grid; align-content: end; justify-items: center; gap: .6rem; min-width: 0; }
+.pdf-pages strong { max-width: 100%; }
+.pdf-sheet {
+  width: min(100%, 12rem);
+  display: grid;
+  place-items: center;
+  background: white;
+  outline: 1px solid #878395;
+  box-shadow: 0 4px 9px #12082d24;
+}
+.pdf-sheet img { display: block; }

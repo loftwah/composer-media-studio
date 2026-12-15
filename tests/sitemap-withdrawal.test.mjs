@@ -309,6 +309,7 @@ test("repeated gallery searches reflect live edits and every publication exclusi
 test("workflow searches return matching local controls without mixing unrelated jobs", async () => {
   const { env } = await setup();
   for (const [q, path, steps] of [
+    ["photos to PDF", "images", "open the file in Paperwork"],
     ["strip EXIF", "images", "Strip metadata and verify"],
     ["sprite atlas", "images", "Phaser JSON"],
     ["make a contact sheet", "images", "contact sheet"],
