@@ -2,7 +2,7 @@ import { localAudioFits, MAX_LOCAL_AUDIO_SECONDS, MAX_LOCAL_PCM_BYTES } from "./
 import { probeMediaTrack } from "./media-probe";
 import { LocalImport } from "./local-import";
 import { encodeWav } from "../../public/wav.js";
-import { localMixRange } from "./local-mix-range";
+import { scheduleSoundtrack } from "./soundtrack";
 import { musicPlacement } from "./music-fades";
 import { MAX_MIX_SETTINGS_BYTES, mixSettingsJson, parseMixSettings, type MixSettings } from "./mix-settings.ts";
 import {
@@ -19,7 +19,7 @@ import {
 import { sha256Hex } from "../lib/util.mjs";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from "mediabunny";
+import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferTarget, CanvasSink, CanvasSource, Input, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from "mediabunny";
 import "./audio-trim.css";
 import "./video-clip.css";
 
@@ -110,25 +110,7 @@ async function makeFilm(videoFile: File, musicFile: File, offset: number, delay:
       progress("Reading the original soundtrack on this device…");
       const original = await probeMediaTrack(() => input.getPrimaryAudioTrack(), "audio"); check(signal);
       if (original) {
-        if (!await original.canDecode()) throw new Error("This browser cannot decode the original soundtrack. Set original sound to 0% or try another browser.");
-        const channels = await original.getNumberOfChannels(), rate = await original.getSampleRate();
-        if (!Number.isFinite(rate) || rate <= 0 || rate > 96000 || !Number.isInteger(channels) || channels < 1 || channels > 2) throw new Error("The original soundtrack exceeds this tool's local audio limits. Set original sound to 0% or use a supported source.");
-        const originalVolume = offline.createGain(); originalVolume.gain.value = originalGain; originalVolume.connect(offline.destination);
-        const sink = new AudioBufferSink(original);
-        let decodedBytes = 0, chunks = 0, precedingTimestamp: number | undefined;
-        const addChunk = (sample: Awaited<ReturnType<AudioBufferSink["getBuffer"]>>) => {
-          if (!sample) return;
-          const {buffer, timestamp} = sample;
-          if (!Number.isFinite(timestamp) || !Number.isFinite(buffer.duration) || buffer.duration <= 0 || buffer.numberOfChannels > 2 || buffer.sampleRate > 96000) throw new Error("The original soundtrack has unsupported timing or format.");
-          decodedBytes += buffer.length * buffer.numberOfChannels * 4; chunks++;
-          if (decodedBytes > 64 * 1024 * 1024 || chunks > 5000) throw new Error("The original soundtrack exceeds this tool's local memory limit.");
-          const range = localMixRange(timestamp, buffer.duration, first, duration);
-          if (!range) return;
-          const part = offline.createBufferSource(); part.buffer = buffer; part.connect(originalVolume); part.start(range.start, range.skip, range.duration);
-        };
-        const preceding = await sink.getBuffer(first); check(signal);
-        if (preceding) { precedingTimestamp = preceding.timestamp; addChunk(preceding); }
-        for await (const sample of sink.buffers(first, end)) { check(signal); if (sample.timestamp !== precedingTimestamp) addChunk(sample); }
+        await scheduleSoundtrack(original, offline, first, duration, originalGain, signal);
       }
     }
     check(signal); const mixed = await offline.startRendering(); check(signal);

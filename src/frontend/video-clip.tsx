@@ -19,6 +19,7 @@ import { MAX_RECEIPT_BYTES, parseClipReceipt } from "./clip-receipt-open";
 import { clipCropRectangle, cropObjectPosition, type CropAnchor, type CropRectangle } from "./clip-crop";
 import { ClipPoster } from "./clip-poster";
 import { ClipPosterVerifyPanel } from "./clip-poster-verify-panel";
+import { ClipAudio } from "./clip-audio";
 import { ClipWaveform } from "./clip-waveform";
 import { sha256Hex } from "../lib/util.mjs";
 import { REVIEWED_CAPTION_WATCH_PATH, reviewedCaptionFor } from "../lib/public-captions";
@@ -1673,6 +1674,8 @@ function VideoClip() {
         </div>
       </details>}
       {validTrim && <FrameSheet key={JSON.stringify([source,start,end])} file={file} start={start} end={end} demo={frameDemo && start===0 && end===duration} seek={seconds=>{seekOriginalVideo(seconds);sourceVideo.current?.scrollIntoView({block:"center",behavior:"instant"})}}/>}
+      {validTrim && <ClipAudio key={"audio:" + JSON.stringify([source, start, end])} file={file} start={start} end={end}
+        video={sourceVideo} disabled={captionActionsBusy}/>}
       {file && validTrim && <ClipWaveform file={file} startSeconds={start} endSeconds={end} video={sourceVideo} onSeek={seekOriginalVideo}/>}
       <div className="trim-fields clip-framing-fields">
       <label>Frame<select value={shape} disabled={busy || importing || receiptLoading} onChange={e => {setShape(e.target.value as Shape);}}><option value="portrait">9:16 · portrait</option><option value="landscape">16:9 · landscape</option><option value="square">1:1 · square</option></select></label><label>Quality<select value={quality} disabled={busy || importing || receiptLoading} onChange={e => {setQuality(e.target.value as Quality);}}><option value="standard">Standard</option><option value="hd">HD · 720p</option></select></label><label>Fit<select value={fit} disabled={busy || importing || receiptLoading} onChange={e => {setFit(e.target.value as Fit);}}><option value="contain">Fit entire picture (bars)</option><option value="cover">Fill frame (crop)</option></select></label>

@@ -79,6 +79,8 @@ const tasks = [
     "Process the images in Batch. Arrange the finished images in list order, then choose Make contact sheet and download the PNG."],
   ["/tools/images", "Convert a batch of images to a ZIP", "", "zip batch", "convert photos images multiple jpg jpeg webp",
     "In Batch, choose the output format and process the images. Download ZIP collects the completed files in list order."],
+  ["/tools/video-clip", "Extract audio from a video", "", "extract soundtrack wav", "audio sound separate mp4 webm convert music save clip cut",
+    "Choose a video and set up to 60 seconds. Choose Extract clip audio and listen before choosing Save clip WAV. This uses the original soundtrack even if you mute the MP4."],
   ["/tools/video-clip", "Make a video contact sheet", "", "filmstrip storyboard contact", "video clip sheet timestamps timecode frame frames mp4",
     "Choose a video and set the clip range. Under Video contact sheet choose 4 frames or 8 frames. Select a frame to jump there, or Save contact sheet PNG for a timecoded copy."],
   ["/tools/video-clip", "Time a script as captions", "", "script untimed", "text captions subtitle subtitles video timing convert paste",
