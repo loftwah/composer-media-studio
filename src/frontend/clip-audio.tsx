@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { localMixToolUrl, localTrimFits, newLocalMixToken, openLocalMixHandoff, type LocalMixHandoff } from "./local-mix-handoff";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { encodeWav } from "../../public/wav.js";
 import { probeMediaTrack } from "./media-probe";
@@ -40,6 +41,37 @@ export function ClipAudio({ file, start, end, disabled }: Props) {
     return () => URL.revokeObjectURL(url);
   }, [url]);
 
+  const clip = useRef<Blob | null>(null);
+  const player = useRef<HTMLAudioElement>(null);
+  const handoff = useRef<LocalMixHandoff | null>(null);
+  const [sending, setSending] = useState(false);
+  useLayoutEffect(() => () => {
+    clip.current = null;
+    handoff.current?.close();
+  }, []);
+
+  function openTrim() {
+    const wav = clip.current;
+    if (disabled || !wav || !localTrimFits(wav) || handoff.current) return;
+    player.current?.pause();
+    const token = newLocalMixToken();
+    const target = localMixToolUrl("audioTrim", token);
+    const fallback = "Save the WAV and choose it in Audio Trim.";
+    if (!target) { setMessage(fallback); return; }
+    handoff.current = openLocalMixHandoff({
+      popup: window.open(target, "_blank"), token, origin: window.location.origin,
+      file: new File([wav], "clip.wav", { type: wav.type }),
+      isCurrent: () => clip.current === wav,
+      onStatus: status => setMessage(status === "sent"
+        ? "Sent the soundtrack to Audio Trim on this device."
+        : "Audio Trim did not receive the clip. " + fallback),
+      onDone: () => { handoff.current = null; setSending(false); },
+    });
+    if (!handoff.current) { setMessage("The new tab was blocked. " + fallback); return; }
+    setSending(true);
+    setMessage("Opening Audio Trim…");
+  }
+
   async function prepare() {
     if (disabled || request.current) return;
     const job = new AbortController();
@@ -49,8 +81,9 @@ export function ClipAudio({ file, start, end, disabled }: Props) {
     try {
       const wav = await extract(file, start, end, job.signal);
       if (job.signal.aborted) return;
+      clip.current = wav;
       setUrl(URL.createObjectURL(wav));
-      setMessage("Stereo WAV ready at 44.1 kHz. Open the file in Audio Trim to add fades.");
+      setMessage("Stereo WAV ready at 44.1 kHz. Add fades in a new Audio Trim tab on this device.");
     } catch (error) {
       if (!job.signal.aborted)
         setMessage(error instanceof Error && error.name === "Error" ? error.message : "Could not read this soundtrack. Try a shorter clip or another video.");
@@ -76,8 +109,9 @@ export function ClipAudio({ file, start, end, disabled }: Props) {
         aria-disabled={working || !!url} onClick={() => { if (!url) void prepare(); }}>Extract clip audio</button>
       {working && <button type="button" className="secondary" onClick={cancel}>Cancel audio export</button>}
       {url && <a className="button" href={url} download={`${file.name.replace(/\.[^.]+$/, "")}-${Math.round(start*1000)}-${Math.round(end*1000)}ms.wav`}>Save clip WAV</a>}
+      {url && <button type="button" className="secondary" disabled={disabled || sending} onClick={openTrim}>Open in Audio Trim</button>}
     </div>
     <p className="trim-note" role="status">{message || "Save the original soundtrack between these points. Mute applies only to the MP4."}</p>
-    {url && <audio controls src={url} aria-label="Extracted clip audio"/>}
+    {url && <audio ref={player} controls src={url} aria-label="Extracted clip audio"/>}
   </section>;
 }

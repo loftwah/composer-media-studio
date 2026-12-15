@@ -13,17 +13,20 @@ import {
 const token = newLocalMixToken();
 const mp4 = () => new File([new Uint8Array([0, 1, 2, 3])], "mix-with-music.mp4", { type: VIDEO_MP4 });
 
-test("a one-time token produces only one of two strict same-origin URLs", () => {
+test("a one-time token produces only one of three strict same-origin URLs", () => {
   assert.match(token, /^[A-Za-z0-9_-]{16,128}$/);
   const toClip = localMixToolUrl("videoClip", token);
   const toMusic = localMixToolUrl("addMusic", token);
   assert.equal(toClip, `/tools/video-clip#local-mix=${token}`);
   assert.equal(toMusic, `/tools/add-music#local-mix=${token}`);
-  for (const url of [toClip, toMusic])
+  const toTrim = localMixToolUrl("audioTrim", token);
+  assert.equal(toTrim, `/tools/audio-trim#local-mix=${token}`);
+  for (const url of [toClip, toMusic, toTrim])
     assert.equal(localMixTokenFromHash(new URL(url, "https://media.example").hash), token);
   assert.notEqual(newLocalMixToken(), token);
   for (const bad of ["", "short", "a".repeat(129), "has space", `${token}/p/1`, `${token}&x=1`]) {
     assert.equal(localMixToolUrl("videoClip", bad), null, bad);
+    assert.equal(localMixToolUrl("audioTrim", bad), null, bad);
     assert.equal(localMixToolUrl("addMusic", bad), null, bad);
   }
   // No arbitrary or caller-supplied target path can be opened.
@@ -73,11 +76,15 @@ test("a delivery must be one bounded MP4 File for this token", () => {
     assert.equal(parseLocalMixDeliver(data, token), null);
 });
 
-test("only Add Music opts into trimmed WAV delivery within its existing audio bound", () => {
+test("Add Music and Audio Trim accept bounded WAVs but only Add Music also accepts MP4", () => {
   const wav = new File(["fixture"], "trim.wav", {type:"audio/wav"});
   const message = localMixDeliver(wav, token);
   assert.equal(parseLocalMixDeliver(message, token), null);
   assert.equal(parseLocalMixDeliver(message, token, true), wav);
+  assert.equal(parseLocalMixDeliver(message, token, "only"), wav);
+  assert.equal(parseLocalMixDeliver(message, newLocalMixToken(), "only"), null);
+  assert.equal(parseLocalMixDeliver(localMixDeliver(mp4(), token), token, "only"), null);
+  assert.equal(parseLocalMixDeliver(localMixDeliver(new File([], "empty.wav", {type:"audio/wav"}), token), token, "only"), null);
   assert.equal(parseLocalMixDeliver(message, newLocalMixToken(), true), null);
   assert.equal(localTrimFits({ type:"audio/wav", size:0 }), false);
   assert.equal(localTrimFits({ type:"audio/wav", size:MAX_MIX_AUDIO_BYTES }), true);

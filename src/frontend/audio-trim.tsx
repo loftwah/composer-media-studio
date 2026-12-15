@@ -4,7 +4,7 @@ import { localAudioFits, trimWavFits, MAX_LOCAL_AUDIO_SECONDS, MAX_LOCAL_PCM_BYT
 import { probeMediaTrack } from "./media-probe";
 import { LocalImport } from "./local-import";
 import {
-  localMixToolUrl, localTrimFits, newLocalMixToken, openLocalMixHandoff, type LocalMixHandoff,
+  localMixTokenFromHash, receiveLocalMix, localMixToolUrl, localTrimFits, newLocalMixToken, openLocalMixHandoff, type LocalMixHandoff,
 } from "./local-mix-handoff";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -182,6 +182,19 @@ function AudioTrim() {
       ctx.fillRect(x, height / 2 - peak * height / 2, 1, Math.max(1, peak * height));
     }
   }, [buffer]);
+  const [incoming] = useState(() => localMixTokenFromHash(window.location.hash));
+  const stopReceive = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!incoming || revision.current || exampleRequest.current) return;
+    setMessage("Waiting for the soundtrack from Video Clip…");
+    stopReceive.current = receiveLocalMix({
+      token: incoming, origin: window.location.origin, opener: window.opener, acceptWav: "only",
+      onDeliver: wav => { void choose(wav); },
+      onStatus: () => setMessage("The soundtrack didn’t arrive. Save the WAV in Video Clip and choose it here."),
+    });
+    return () => stopReceive.current?.();
+  }, [incoming]);
+
   function refuse(text: string, retained: boolean) {
     setMessage(retained ? `${text} Your current track is still ready.` : text);
     const element = chooser.current;
@@ -192,6 +205,7 @@ function AudioTrim() {
   async function choose(next: File | undefined) {
     if (busy || importing) return;
     if (!next) return;
+    stopReceive.current?.();
     stopLoop();
     const current = ++revision.current;
     const retained = file !== null;
@@ -236,6 +250,7 @@ function AudioTrim() {
   }
   async function loadExample() {
     if (busy || importing || exampleRequest.current) return;
+    stopReceive.current?.();
     stopLoop();
     const controller = new AbortController();
     exampleRequest.current = controller;
