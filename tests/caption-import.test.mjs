@@ -112,3 +112,14 @@ test('a missing SRT separator cannot collapse two cues into one in Video Clip', 
   assert.throws(() => parse(first + '\n\n' + next.replace('01,000', '00.990')), /overlaps/);
   assert.throws(() => parse(first.replace('01,000', '01.0000')));
 });
+
+test('Video Clip reads escaped speaker names, lyrics and musical symbols once', () => {
+  const source = 'WEBVTT\n\n00:00.100 --> 00:00.750\n<v O&#39;Neil>Ready&nbsp;&amp; set &#x1F3B5; &amp;lt; &quot;go&quot;</v>';
+  const options = { voices:true, clipFile:true };
+  const cues = parseCaptionFile(source, 0, 1000, options);
+  assert.deepEqual(cues, [{ startMs:100, endMs:750, speaker:"O'Neil", text:'Ready\u00a0& set 🎵 &lt; "go"' }]);
+  assert.throws(() => parseCaptionFile(source, 0, 1000, {voices:true}), /unsupported character/);
+  for (const entity of ['&#0;', '&#10;', '&#xD800;', '&#x110000;', '&#x2028;', '&copy;']) {
+    assert.throws(() => parseCaptionFile(source.replace('&#39;',entity), 0, 1000, options), /unsupported character/);
+  }
+});

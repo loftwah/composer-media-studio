@@ -30,28 +30,42 @@ function timestamp(value:string, format:'srt'|'vtt'):number {
   if (!Number.isSafeInteger(valueMs)) return fail('A caption timestamp is too large.');
   return valueMs;
 }
-function vttEntities(value:string):string {
-  if (/&(?!(?:amp|lt|gt);)(?:#\d+|#x[\da-f]+|[a-z]+);/i.test(value)) return fail('This WebVTT uses unsupported character entities.');
-  return value.replace(/&(?:amp|lt|gt);/g,entity=>({'&amp;':'&','&lt;':'<','&gt;':'>'}[entity]!));
+const basicEntities = new Map([['amp', '&'], ['lt', '<'], ['gt', '>']]);
+const clipEntities = new Map([...basicEntities, ['nbsp', '\u00a0'], ['lrm', '\u200e'], ['rlm', '\u200f'], ['quot', '"'], ['apos', "'"]]);
+
+// Decode once, after parsing cue structure. Escaped words stay text even if
+// they look like a voice tag. Saved tracks retain their smaller vocabulary.
+function vttEntities(value:string, clipFile:boolean):string {
+  return value.replace(/&(#\d+|#x[\da-f]+|[a-z]+);/gi, (_, key:string) => {
+    const named = (clipFile ? clipEntities : basicEntities).get(key);
+    if (named !== undefined) return named;
+    if (clipFile && key.startsWith('#')) {
+      const code = key[1].toLowerCase() === "x" ? Number.parseInt(key.slice(2), 16) : Number(key.slice(1));
+      if (code >= 32 && code <= 0x10ffff && !(code >= 0x7f && code <= 0x9f)
+        && !(code >= 0xd800 && code <= 0xdfff) && code !== 0xfffd && code !== 0x2028 && code !== 0x2029)
+        return String.fromCodePoint(code);
+    }
+    return fail('This WebVTT uses unsupported character entities.');
+  });
 }
-function plainText(value:string, format:'srt'|'vtt'):string {
+function plainText(value:string, format:'srt'|'vtt', clipFile:boolean):string {
   let result=value.split('\n').map(line=>line.trim()).join(' ').trim();
   if (format === 'srt') result=result.replace(/&(?:lt|gt);/g,entity=>({'&lt;':'<','&gt;':'>'}[entity]!));
-  if (format === 'vtt') result=vttEntities(result);
+  if (format === 'vtt') result=vttEntities(result, clipFile).trim();
   if (!result || result.length>300 || /[\u0000-\u001f\u007f\ufffd]/.test(result)) return fail('Each caption needs plain text of at most 300 characters.');
   return result;
 }
 // One WebVTT voice annotation may wrap the whole cue. The opening tag must be
 // the first thing in the cue; the closing tag is optional only when it ends the
 // cue. Names are bounded plain text and native output escapes them.
-function voiceCue(value:string, format:'srt'|'vtt', enabled:boolean):Readonly<{speaker:string;text:string}> {
+function voiceCue(value:string, format:'srt'|'vtt', enabled:boolean, clipFile:boolean):Readonly<{speaker:string;text:string}> {
   if (!enabled || format !== 'vtt' || !value.startsWith('<v')) return {speaker:'',text:value};
   const opening=/^<v(?:\.([^<>\s]+))?(?:[ \t]+([^<>\n]*))?>/.exec(value);
   if (!opening) return fail('Use one plain <v Speaker> voice annotation around the whole cue.');
   if (opening[1] !== undefined) return fail('Remove voice annotation classes and styling before import.');
   const name=(opening[2] ?? '').trim();
   if (!name) return fail('Name the speaker in the voice annotation.');
-  const speaker=normalizeSpeaker(vttEntities(name));
+  const speaker=normalizeSpeaker(vttEntities(name, clipFile));
   if (!speaker) return fail('A speaker name needs one line of up to 80 plain characters.');
   let text=value.slice(opening[0].length);
   const closing=text.lastIndexOf('</v>');
@@ -137,9 +151,9 @@ export function parseCaptionFile(source:string, segmentStartMs:number, segmentEn
     if(from<previousEnd || to<=from || to>segmentEndMs-segmentStartMs)return fail(`Caption ${index+1} overlaps another or lies outside the selected segment.`);
     if (clipVtt && lines.some(line => line.includes('-->')))
       return fail('Separate WebVTT captions with a blank line.');
-    const raw=lines.join('\n').trim(),voice=voiceCue(raw,format,options.voices===true);
+    const raw=lines.join('\n').trim(),voice=voiceCue(raw,format,options.voices===true,clipVtt);
     if(/<\/?[a-z][^>]*>/i.test(voice.text))return fail('Remove caption markup and styling before import.');
-    cues.push({startMs:segmentStartMs+from,endMs:segmentStartMs+to,text:plainText(voice.text,format),speaker:voice.speaker});previousEnd=to;
+    cues.push({startMs:segmentStartMs+from,endMs:segmentStartMs+to,text:plainText(voice.text,format,clipVtt),speaker:voice.speaker});previousEnd=to;
   }
   return cues;
 }
