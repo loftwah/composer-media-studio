@@ -50,6 +50,24 @@ impl Envelope {
     }
 }
 
+#[cfg(test)]
+impl Envelope {
+    pub(super) fn fixture() -> Self {
+        Self {
+            rate: 48000,
+            frames_per_window: 4800,
+            samples: vec![
+                Sample {
+                    rms: 0.25,
+                    peak: 0.5
+                };
+                OVERVIEW_BARS
+            ],
+            overview: [0.5; OVERVIEW_BARS],
+        }
+    }
+}
+
 fn read_envelope(reader: impl Read, cancelled: &AtomicBool) -> Result<Envelope, &'static str> {
     let mut wav = WavReader::new(reader).map_err(|_| UNREADABLE)?;
     let spec = wav.spec();

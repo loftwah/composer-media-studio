@@ -11,6 +11,19 @@ cargo run --locked -- --check-origin https://your-studio.example
 
 Rune is pinned to `ea6ddf8f2c3cd476a3797caad7d77cbe04641d9c`, the revision used by Liferaft, with its required consumer patches. Rust is pinned in `rust-toolchain.toml`. The lockfile records the exact dependency graph. Rune is MIT licensed; dependency notices must be gathered before any package release.
 
+### Test the review controls
+
+Run `cargo test --locked ui_states` from `native`. To reproduce the reduced motion
+check alone at the smallest window size, run
+`cargo test --locked ui_states::minimum_window::audio`. It clicks Waveform while
+motion is reduced and checks that Level is still selected when motion returns.
+
+The [headless tests](src/ui_states.rs) drive the real view and poll loop at two
+window sizes. They supply connection, file check and export replies through local
+channels. The Mac workflow runs them before the remaining Rust tests. Keep the
+[local WAV check](#inspect-a-local-wav) and [clip check](#save-a-local-clip-on-macos)
+for playback, file dialogs and the actual output file.
+
 ### Build and open the local Mac preview
 
 From a clean Studio checkout on Apple silicon, use the pinned Rust toolchain

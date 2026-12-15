@@ -26,6 +26,17 @@ pub struct Session {
     _token: String,
     pub expires: Instant,
 }
+
+#[cfg(test)]
+impl Session {
+    pub(super) fn fixture(expires: Instant) -> Self {
+        Self {
+            _token: String::new(),
+            expires,
+        }
+    }
+}
+
 fn random() -> Result<String, &'static str> {
     let mut bytes = [0u8; 32];
     SystemRandom::new()

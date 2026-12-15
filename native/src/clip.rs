@@ -37,6 +37,16 @@ pub struct ExportJob {
     cancelled: Arc<AtomicBool>,
 }
 
+#[cfg(test)]
+impl ExportJob {
+    pub(super) fn fixture(
+        result: Receiver<Result<String, &'static str>>,
+        cancelled: Arc<AtomicBool>,
+    ) -> Self {
+        Self { result, cancelled }
+    }
+}
+
 impl ExportJob {
     pub fn start(source: PathBuf, destination: PathBuf, range: Range, waker: Waker) -> Self {
         let (send, result) = mpsc::channel();

@@ -198,7 +198,9 @@ impl State {
             let floor = if media.is_playing() {
                 0.0
             } else {
-                self.media_source.as_ref().map_or(0.0, |source| source.preview_start)
+                self.media_source
+                    .as_ref()
+                    .map_or(0.0, |source| source.preview_start)
             };
             media.seek((media.time() + seconds).max(floor));
         }
@@ -451,7 +453,7 @@ fn audio_preview(s: &State, player: &Player, reduced_motion: bool) -> El {
         } else {
             title.into()
         };
-        row()
+        let button = row()
             .key(key)
             .h(44.0)
             .px(12.0)
@@ -478,8 +480,13 @@ fn audio_preview(s: &State, player: &Player, reduced_motion: bool) -> El {
                 } else {
                     ink
                 },
-            ))
-            .on_press(move |s: &mut State| s.audio_treatment = value)
+            ));
+        // Rune's disabled flag removes focus but leaves pointer handlers active.
+        if disabled {
+            button
+        } else {
+            button.on_press(move |s: &mut State| s.audio_treatment = value)
+        }
     };
     col()
         .w_full()
@@ -522,10 +529,14 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             },
             15.0,
             Color::WHITE,
-        ))
-        .on_press(|s: &mut State| s.check());
+        ));
+    let button = if s.waiting {
+        button
+    } else {
+        button.on_press(State::check)
+    };
     let control = |key: &'static str, title: &'static str, disabled: bool, f: fn(&mut State)| {
-        row()
+        let button = row()
             .key(key)
             .h(44.0)
             .px(12.0)
@@ -537,8 +548,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             .focusable(true)
             .disabled(disabled)
             .focus_ring(2.0, 2.0, ink)
-            .child(label(title, 14.0, if disabled { muted } else { ink }))
-            .on_press(f)
+            .child(label(title, 14.0, if disabled { muted } else { ink }));
+        if disabled { button } else { button.on_press(f) }
     };
     let action = |key, title, f| control(key, title, false, f);
     if s.review_mode {
@@ -886,6 +897,9 @@ fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
     }
     changed
 }
+
+#[cfg(test)]
+mod ui_states;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
