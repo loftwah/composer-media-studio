@@ -231,6 +231,7 @@ export async function validateTitleThumbnail(file: File): Promise<Omit<PairImage
         : "This file did not read as a valid image.",
     );
   }
+  if (source.pngAnimated || source.webpAnimated) throw new Error("Animated images need a still. Open the file in Add images and choose Use still.");
   const pixelProblem = imagePixelProblem(source.orientedWidth, source.orientedHeight);
   if (pixelProblem) throw new Error(pixelProblem);
   // A valid header still proves nothing about pixels: probe the same

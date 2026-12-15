@@ -221,3 +221,8 @@ test("a file with no removable metadata is reported unchanged", () => {
   assert.deepEqual(result.removed, []);
   assert.equal(result.verified.all, true);
 });
+
+test("PNG animation control is distinguished from a still before decode", () => {
+  assert.equal(inspectImage(pngFixture()).pngAnimated, false);
+  assert.equal(inspectImage(pngFixture({ animated: true })).pngAnimated, true);
+});

@@ -41,7 +41,8 @@ export function assertSocialReproducible(expected, actual, size, format) {
 }
 
 export function assertSocialSourceEligible(bytes) {
-  const { mime, webpAnimated } = inspectImage(bytes);
+  const { mime, webpAnimated, pngAnimated } = inspectImage(bytes);
+  assert(!pngAnimated, "The selected PNG is animated. Choose a still image.");
   assert(
     socialSourceEligible(mime, false, webpAnimated),
     "The selected WebP is animated. Choose a still WebP, JPEG or PNG.",

@@ -1258,3 +1258,5 @@
 @media (max-width: 560px) {
   .image-lettering .image-controls { grid-template-columns: minmax(0, 1fr); }
 }
+.image-rejections li { min-width: 0; overflow-wrap: anywhere; }
+.image-rejections button { display: block; margin: .35rem 0 .55rem; max-width: 100%; overflow-wrap: anywhere; }

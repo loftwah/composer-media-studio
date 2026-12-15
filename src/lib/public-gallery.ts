@@ -224,7 +224,8 @@ ${studioLead ? `<nav class="studio-example-links" aria-label="Try the tools with
   <a href="/tools/audio-trim#example=after-hours">Fade a music clip <span>After Hours · LoftwahFM</span></a>
 </nav>` : ""}
 ${home ? `<nav class="gallery-tool-links" aria-label="Media Studio tools">
-  <a href="/tools/images#pdf">Make a PDF for Paperwork <span aria-hidden="true">→</span></a>
+  <div><a href="/tools/images#pdf">Make a PDF for Paperwork <span aria-hidden="true">→</span></a>
+    <p class="small">On a phone or desktop, try two images first. Reorder them and save a PDF. Larger batches and physical phones still need testing.</p></div>
   ${buildUrl ? `<a href="${escapeHtml(buildUrl)}">Build your own studio <span aria-hidden="true">→</span></a>` : ""}
   ${storyUrl ? `<a href="${escapeHtml(storyUrl)}">Read the story <span aria-hidden="true">→</span></a>` : ""}
 </nav>` : ""}

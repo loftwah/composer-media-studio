@@ -361,7 +361,7 @@ type WorkItem = {
   socialPost?: SocialPostText;
 };
 
-type Rejection = { name: string; message: string };
+type Rejection = { name: string; message: string; still?: File };
 
 type PublicImageSource =
   | { kind: "poster"; path: string }
@@ -1777,6 +1777,7 @@ function Images() {
     publicImage?: PublicImageSource,
     onAdded?: (item: WorkItem) => void,
     onRejected?: (reason: string, intakeRevision: number) => void,
+    extractStill = false,
   ): Promise<void> {
     if (!files.length) return;
     if (addingRef.current || runningRef.current || socialController.current) {
@@ -1799,12 +1800,12 @@ function Images() {
     const candidates = files.slice(0, available);
     if (files.length > available)
       setMessage(`Only ${available} more image${available === 1 ? "" : "s"} can join this ${MAX_BATCH_IMAGES}-image batch.`);
-    const localRejections: Rejection[] = [];
+    const localRejections: Rejection[] = extractStill ? rejections.filter(row => row.still !== files[0]) : [];
     let added = 0;
     for (let index = 0; index < candidates.length; index += 1) {
       if (currentRevision !== revision.current) break;
-      const file = candidates[index];
-      const problem = imageInputProblem({ name: file.name, type: file.type, size: file.size });
+      let file = candidates[index];
+      const problem = imageInputProblem({ name: file.name, type: file.type === "image/apng" || (!file.type && /\.apng$/i.test(file.name)) ? "image/png" : file.type, size: file.size });
       if (problem) {
         localRejections.push({ name: file.name, message: problem });
         continue;
@@ -1813,7 +1814,7 @@ function Images() {
         const buffer = await file.arrayBuffer();
         if (currentRevision !== revision.current) break;
         if (buffer.byteLength > MAX_IMAGE_INPUT_BYTES) throw new Error(`Keep image files at or below ${MAX_IMAGE_INPUT_BYTES / 1024 / 1024} MiB.`);
-        const bytes = new Uint8Array(buffer);
+        let bytes = new Uint8Array(buffer);
         const sniffed = sniffLocalImage(bytes);
         if (!sniffed.supported)
           throw new Error(sniffed.reason ?? "This is not a JPEG, PNG or WebP image.");
@@ -1829,6 +1830,34 @@ function Images() {
         }
         const pixelProblem = imagePixelProblem(source.orientedWidth, source.orientedHeight);
         if (pixelProblem) throw new Error(pixelProblem);
+        if (source.pngAnimated || source.webpAnimated) {
+          if (!extractStill) {
+            const reason = `Animated ${source.format.toUpperCase()}. A still keeps only the browser’s default image. The original stays unchanged.`;
+            localRejections.push({ name: file.name, message: reason, still: publicImage ? undefined : file });
+            onRejected?.(reason, currentRevision);
+            continue;
+          }
+          const bitmap = await createImageBitmap(file);
+          const canvas = document.createElement("canvas");
+          try {
+            if (currentRevision !== revision.current) break;
+            if (bitmap.width !== source.orientedWidth || bitmap.height !== source.orientedHeight)
+              throw new Error("The decoded still does not match the source dimensions.");
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("This browser cannot draw that still.");
+            context.drawImage(bitmap, 0, 0);
+            const blob = await canvasToBlob(canvas, "image/png");
+            if (blob.size > MAX_IMAGE_INPUT_BYTES) throw new Error("The still exceeds 32 MiB. Choose a smaller image.");
+            file = new File([blob], safeStem(file.name) + "-still.png", { type: "image/png" });
+            bytes = new Uint8Array(await file.arrayBuffer());
+            source = inspectImage(bytes);
+          } finally {
+            bitmap.close();
+            canvas.width = canvas.height = 0;
+          }
+        }
         // The header and pixel limits cannot prove there are pixels: a
         // structurally valid PNG can carry IHDR and IEND with no image data.
         // Refuse it here, before the first queued item or export reset.
@@ -3785,7 +3814,7 @@ function Images() {
         </p>
         <p className="trim-note">
           JPEG EXIF orientation is applied before editing. The source facts and the
-          sample are read from the actual bytes and pixels, not from the filename.
+          sample come from the file contents. For animated PNG or WebP, choose Use still to keep the browser’s default image.
         </p>
         <p role="status" aria-live="polite" className="image-status">
           {adding ? "Checking files on this device…" : publicImageLoading ? `Downloading the ${publicImageLabel}…` : message}
@@ -3812,9 +3841,13 @@ function Images() {
           <details className="image-rejections" open>
             <summary>{rejections.length} refused file{rejections.length === 1 ? "" : "s"}</summary>
             <ul>
-              {rejections.map((rejection) => (
-                <li key={`${rejection.name}:${rejection.message}`}>
+              {rejections.map((rejection, index) => (
+                <li key={`${index}:${rejection.name}:${rejection.message}`}>
                   <strong>{rejection.name}</strong> — {rejection.message}
+                  {rejection.still && <button type="button" className="secondary" disabled={adding || running || socialBusy || importing}
+                    onClick={() => { if (rejection.still) void addFiles([rejection.still], false, undefined, undefined, undefined, true); }}>
+                    Use still from {rejection.name}
+                  </button>}
                 </li>
               ))}
             </ul>
@@ -3824,6 +3857,7 @@ function Images() {
 
       <details className="trim-work photo-pages" id="pdf" open={pdfOpen} onToggle={e => setPdfOpen(e.currentTarget.open)}>
         <summary>Make a PDF from images</summary>
+        <p className="trim-note">On a phone or desktop, start with two images. Reorder the pages and save a PDF for Paperwork. Larger batches and physical phones still need testing.</p>
         {items.length
           ? <PhotoPages key={items.map(item => item.id + item.result?.url).join(",")} items={items} disabled={running || adding || importing || socialBusy}/>
           : <p className="trim-note"><a href="#image-source-heading">Add images</a>, then arrange the pages here. You can fill in the PDF or sign it in Paperwork.</p>}

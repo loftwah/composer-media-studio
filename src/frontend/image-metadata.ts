@@ -49,6 +49,7 @@ export type ImageMetadataSummary = {
   alpha: boolean;
   /** True when VP8X animation or ANIM/ANMF chunks were read from the source bytes. */
   webpAnimated: boolean;
+  pngAnimated?: boolean;
   exif: ExifSummary;
   gps: boolean;
   camera: { make: string | null; model: string | null } | null;
@@ -545,6 +546,7 @@ function inspectPng(bytes: Uint8Array): PngMetadata {
     orientedWidth: oriented.width,
     orientedHeight: oriented.height,
     alpha,
+    pngAnimated: chunks.some(chunk => ["acTL", "fcTL", "fdAT"].includes(chunk.type)),
     webpAnimated: false,
     exif,
     gps: exif.gps,

@@ -1096,3 +1096,5 @@ input::file-selector-button {
 #art-compare > label { margin:.75rem auto; width:min(100%,99.56vh); }
 #art-compare input { width:100%; min-height:44px; accent-color:var(--accent); padding:0; }
 @media(max-width:600px){.art-choices {grid-template-columns:minmax(0,1fr);gap:.6rem;} }
+.gallery-tool-links > div { max-width: 42ch; }
+.gallery-tool-links > div p { margin: 0 0 .65rem; }

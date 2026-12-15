@@ -144,7 +144,7 @@ function pngChunk(type, data) {
   return concat(u32be(data.length), typeBytes, data, u32be(crc32(concat(typeBytes, data))));
 }
 
-export function pngFixture({ width = 3, height = 2, orientation = 1, colorType = 6 } = {}) {
+export function pngFixture({ animated = false, width = 3, height = 2, orientation = 1, colorType = 6 } = {}) {
   const ihdr = concat(
     u32be(width),
     u32be(height),
@@ -153,6 +153,7 @@ export function pngFixture({ width = 3, height = 2, orientation = 1, colorType =
   return concat(
     bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk("IHDR", ihdr),
+    ...(animated ? [pngChunk("acTL", concat(u32be(2), u32be(0)))] : []),
     pngChunk("iCCP", concat(ascii("sRGB\0\0"), new Uint8Array(16))),
     pngChunk("eXIf", tiffExif({ orientation, gps: true })),
     pngChunk("tEXt", ascii("Comment\0A synthetic local fixture")),
