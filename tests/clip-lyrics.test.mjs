@@ -33,7 +33,13 @@ test("plain line lyrics reject ambiguous timing, markup, overlong tracks and uns
     "[00:01]A\n[00:01]B",
     "[00:01]A\n[00:06]B",
     "[00:05]X",
-    "[00:01]<00:01.000>Word",
+    "[00:01]<00:01.000>Word<00:00.10>back",
+    "[00:01]First<00:01.000>same",
+    "[00:01][00:02]First<00:03>word",
+    "[00:01]<00:03>over<00:06>",
+    "[00:01]First<00:03>overlap\n[00:02]Next",
+    "[00:01]bad<00:66>seconds",
+    "[00:01]bad<00:03><b>markup</b>",
     "[00:01]One\nuntimed",
     "[00:01]<i>Style</i>",
     "[offset:100]\n[00:00]A",
@@ -64,4 +70,23 @@ test("LRC downloads preserve exact times and gaps, flatten supplied speakers and
   ])
     assert.equal(clipLyricsFile(bad, 4000), null);
   assert.equal(clipLyricsFile(input, 2999), null);
+});
+
+test("word times become editable cues, with trailing silence and adjacent lines", () => {
+  const source =
+    "[00:01]<00:01>Move <00:01.530>the <00:02>mountain<00:02.98>\n[00:04]Go<00:04.2>!<00:04.50>\n[00:04.50]End";
+  const cues = parseClipLyrics(source, 5000);
+  assert.deepEqual(
+    cues.map(({ startMs, endMs, text }) => [startMs, endMs, text]),
+    [
+      [1000, 1530, "Move"],
+      [1530, 2000, "the"],
+      [2000, 2980, "mountain"],
+      [4000, 4200, "Go"],
+      [4200, 4500, "!"],
+      [4500, 5000, "End"],
+    ],
+  );
+  const vtt = serializeClipCaptions(cues, 0, 5, 0);
+  assert.deepEqual(parseClipLyrics(clipLyricsFile(vtt, 5000), 5000), cues);
 });

@@ -1,6 +1,6 @@
 import { parseCaptionFile, type ImportedCue } from "./caption-import.ts";
 
-// Plain, line-timed LRC. Repeated stamps replay the same line. A timestamp
+// Line-timed and word-timed LRC. Repeated stamps replay the same line. A timestamp
 // without words ends the preceding line without inventing a subtitle.
 export function parseClipLyrics(
   source: string,
@@ -9,6 +9,7 @@ export function parseClipLyrics(
   if (!Number.isSafeInteger(durationMs) || durationMs <= 0)
     throw Error("Open a video before adding lyrics.");
   if (source.length > 65536) throw Error("Choose lyrics up to 64 KB.");
+  const lines: { start: number; last: number }[] = [];
   const entries: { startMs: number; text: string }[] = [];
   for (const [i, raw] of source.split(/\r\n?|\n/).entries()) {
     let text = raw.trim();
@@ -30,10 +31,49 @@ export function parseClipLyrics(
         throw Error("Use up to 100 lyrics and 101 breaks.");
       text = text.slice(stamp[0].length).trimStart();
     }
-    if (!starts.length || /\[\s*\d+:|<\d+:/.test(text))
+    if (!starts.length || /\[\s*\d+:/.test(text))
       throw Error(
-        `Check line ${i + 1}. Start each lyric with a time like [00:12.50] and remove word timings.`,
+        `Check line ${i + 1}. Start each lyric with a time like [00:12.50].`,
       );
+    if (/<\d+:/.test(text)) {
+      if (starts.length !== 1)
+        throw Error(`Use one line time for word timings on line ${i + 1}.`);
+      // A trailing stamp ends the last word. Preserve that silent interval
+      // unless the next line starts at precisely the same time.
+      const pieces = text.split(/<(\d{1,4}:[0-5]\d(?:\.\d{1,3})?)>/);
+      if (pieces.some((piece) => /[<>]/.test(piece)))
+        throw Error(
+          `Check the word timestamps on line ${i + 1}. Use <00:12.50> before a word.`,
+        );
+      let at = starts[0];
+      const words: { startMs: number; text: string }[] = [];
+      for (let k = 0; k < pieces.length; k += 2) {
+        if (k > 0) {
+          const [m, s] = pieces[k - 1].split(":");
+          const next = Number(m) * 60000 + Math.round(Number(s) * 1000);
+          if (next < at || (next === at && (k > 2 || words.length > 0)))
+            throw Error(`Put the word times in order on line ${i + 1}.`);
+          at = next;
+        }
+        const word = pieces[k].trim();
+        if (!word && k === 0) continue;
+        if (
+          word.length > 300 ||
+          /[\x00-\x1f\x7f\ufffd\u2028\u2029]/.test(word) ||
+          at > durationMs ||
+          (word && at === durationMs)
+        )
+          throw Error(
+            `Check the words and times on line ${i + 1}. Keep each cue inside the video and use up to 300 characters.`,
+          );
+        words.push({ startMs: at, text: word });
+        if (entries.length + words.length > 201)
+          throw Error("Use up to 100 lyrics and 101 breaks.");
+      }
+      lines.push({ start: starts[0], last: at });
+      entries.push(...words);
+      continue;
+    }
     if (
       text.length > 300 ||
       /[\x00-\x1f\x7f\ufffd\u2028\u2029]|<\/?[a-z][^>]*>/i.test(text)
@@ -44,18 +84,25 @@ export function parseClipLyrics(
         throw Error(
           `Line ${i + 1} starts outside this video. Check the timestamp.`,
         );
+      lines.push({ start: startMs, last: startMs });
       entries.push({ startMs, text });
     }
   }
-  entries.sort((a, b) => a.startMs - b.startMs);
+  lines.sort((a, b) => a.start - b.start);
+  if (lines.some((line, i) => lines[i + 1] && line.last > lines[i + 1].start))
+    throw Error("Check the word times. A word extends past the next line.");
+  entries.sort(
+    (a, b) => a.startMs - b.startMs || a.text.length - b.text.length,
+  );
   const cues: ImportedCue[] = [];
   for (const [i, { startMs, text }] of entries.entries()) {
     const endMs = entries[i + 1]?.startMs ?? durationMs;
+    if (!text) continue;
     if (entries[i + 1]?.startMs === startMs)
       throw Error(
         "Two lyrics start at the same time. Combine them or change a timestamp.",
       );
-    if (text) cues.push({ startMs, endMs, text, speaker: "" });
+    cues.push({ startMs, endMs, text, speaker: "" });
   }
   if (!cues.length || cues.length > 100)
     throw Error("Use 1 to 100 timed lyrics.");

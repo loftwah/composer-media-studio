@@ -1635,7 +1635,7 @@ function VideoClip() {
           void chooseCaptions(input.files?.[0]);
           input.value = "";
         }}/></label>
-        <p id="caption-paste-help" className="trim-note">For LRC, write <code>[00:01.50]First line</code>. Each line lasts until the next timestamp or the end of the video. Put a timestamp on its own for a break. WebVTT keeps speaker names in <code>&lt;v Alex&gt;words&lt;/v&gt;</code>.</p>
+        <p id="caption-paste-help" className="trim-note">For LRC, write <code>[00:01.50]First line</code>. Put a timestamp on its own for a break. For word timing, try <code>[00:01]Move &lt;00:01.50&gt;the &lt;00:02&gt;mountain</code>. Each timed word or phrase becomes a separate editable cue. Use up to 100 cues. WebVTT keeps speaker names in <code>&lt;v Alex&gt;words&lt;/v&gt;</code>.</p>
         <label className="trim-file">Paste captions<textarea rows={6} spellCheck={false}
           aria-describedby="caption-paste-help"
           placeholder={"WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nYour first caption"}
