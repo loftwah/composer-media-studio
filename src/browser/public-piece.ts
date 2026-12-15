@@ -122,7 +122,7 @@
       if (params.get(key) === "") params.delete(key);
     }
     if (params.get("page") === "1") params.delete("page");
-    if (params.get("order") === "newest") params.delete("order");
+    if (params.get("order") === "best" || (!params.has("q") && params.get("order") === "newest")) params.delete("order");
     params.sort();
     return params.toString();
   }

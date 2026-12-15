@@ -187,3 +187,32 @@ test("a reload keeps existing focus and a rebuilt history return consumes the ma
   returned.click(returned.results.cards[1], { detail: 1 });
   assert.deepEqual(plain(returned.state()), { other: "kept" });
 });
+
+test('Back to gallery compares ranked search and explicit date order before restoring keyboard focus', () => {
+  const script = readFileSync(new URL('../public/public-piece.js', import.meta.url), 'utf8');
+  function returnsTo(previous, expected) {
+    const origin = 'https://studio.test';
+    let traversed = false, click;
+    const navigation = {
+      canGoBack: true, currentEntry: { index: 1 },
+      entries: () => [{ key: 'filtered', url: origin + previous }],
+      traverseTo(key) { assert.equal(key, 'filtered'); traversed = true; return {}; },
+    };
+    const link = {
+      href: origin + expected,
+      addEventListener(name, handler) { if (name === 'click') click = handler; },
+    };
+    vm.runInNewContext(script, {
+      URL, window: { navigation }, location: { origin },
+      document: { querySelector: selector => selector === '[data-gallery-back]' ? link : null },
+    });
+    click({ button: 0, preventDefault() {} });
+    return traversed;
+  }
+  const target = '/gallery?q=night&page=1#gallery-results';
+  assert.equal(returnsTo('/gallery?q=night&order=best#gallery-results', target), true);
+  assert.equal(returnsTo('/gallery?q=night&order=newest', target), false);
+  assert.equal(returnsTo('/gallery?q=night&order=oldest', target), false);
+  assert.equal(returnsTo('/gallery?q=night&order=newest', '/gallery?q=night&order=newest&page=1'), true);
+  assert.equal(returnsTo('/gallery?order=newest', '/gallery'), true);
+});
