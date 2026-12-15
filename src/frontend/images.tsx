@@ -1135,6 +1135,7 @@ function Images() {
   const [gifOutput, setGifOutput] = useState<GifOutput | null>(null);
   const [gifBusy, setGifBusy] = useState(false);
   const [gifMessage, setGifMessage] = useState("");
+  const [gifProcessed, setGifProcessed] = useState(false);
   const [gifFrameSize, setGifFrameSize] = useState<number>(GIF_DEFAULT_FRAME_SIZE);
   const [gifDelayMs, setGifDelayMs] = useState<number>(GIF_DEFAULT_DELAY_MS);
   const [gifMatte, setGifMatte] = useState("#ffffff");
@@ -1466,15 +1467,19 @@ function Images() {
     snippets && selected?.result?.sha256 === snippets.key ? snippets.data : null;
   const snippetText = visibleSnippets ? visibleSnippets.snippets[snippetKind] : "";
   const doneItems = items.filter((item) => item.result);
-  // GIFs use the admitted source files in list order, never the processed
-  // results or per-row overrides. Only an add, remove or reorder invalidates an
-  // existing GIF; finishing a batch render leaves the same stills in place.
-  const gifSourceKey = items.map((item) => `${item.id}:${item.sourceHash}`).join("|");
+  // Only the selected set of bytes affects the animation. Completing an edit
+  // must not retire an original-source GIF, or swap a missing result for a source.
+  const gifSourceKey = items.map(item => gifProcessed
+    ? `${item.id}:result:${item.result?.sha256 ?? "missing"}`
+    : `${item.id}:source:${item.sourceHash}`).join("|");
   // A blank per-row override inherits the batch delay. The vector is derived
   // from the current list order and the rows' stable ids, never from an index
   // saved earlier, so reordering moves each override with its row.
   const gifFrameDelays = items.map((item) => item.gifDelayMsOverride ?? gifDelayMs);
-  const gifProblem =
+  const gifMissing = gifProcessed && doneItems.length !== items.length
+    ? "Process every image in Batch first. Missing frames won’t be replaced with originals."
+    : null;
+  const gifProblem = gifMissing ??
     gifSettingsProblem({
       frameCount: items.length,
       frameSize: gifFrameSize,
@@ -1604,7 +1609,7 @@ function Images() {
     setContactSheet(null);
   }
 
-  // A GIF is a snapshot of the source stills and the four GIF controls. Any
+  // A GIF is a snapshot of the chosen stills and GIF controls. Any
   // change to those retires the old blob immediately; an encode that is already
   // running checks the same revision before it can publish a stale result.
   function invalidateGif(message: string): void {
@@ -2478,7 +2483,7 @@ function Images() {
     // delay here, and later row edits cannot change this run's settings.
     const hasOverrides = snapshot.some((item) => item.gifDelayMsOverride !== undefined);
     const frameDelaysMs = snapshot.map((item) => item.gifDelayMsOverride ?? delayMs);
-    const problem =
+    const problem = gifMissing ??
       gifSettingsProblem({ frameCount: snapshot.length, frameSize: size, delayMs }) ??
       gifFrameDelaysProblem({ frameCount: snapshot.length, frameDelaysMs });
     if (problem) {
@@ -2500,12 +2505,14 @@ function Images() {
         let bitmap: ImageBitmap | null = null;
         let oriented: HTMLCanvasElement | null = null;
         try {
+          const input = gifProcessed ? item.result?.blob : item.file;
+          if (!input) throw new Error("Process every image in Batch first.");
           let explicitNone = false;
           try {
-            bitmap = await createImageBitmap(item.file, { imageOrientation: "none" });
+            bitmap = await createImageBitmap(input, { imageOrientation: "none" });
             explicitNone = true;
           } catch {
-            bitmap = await createImageBitmap(item.file);
+            bitmap = await createImageBitmap(input);
           }
           if (attempt !== gifRevision.current) return;
           if (!bitmap || bitmap.width < 1 || bitmap.height < 1)
@@ -2514,7 +2521,7 @@ function Images() {
             item.source.width !== item.source.height &&
             bitmap.width === item.source.height &&
             bitmap.height === item.source.width;
-          const browserAppliedOrientation = explicitNone
+          const browserAppliedOrientation = !gifProcessed && explicitNone
             ? item.source.orientation >= 5 && swapped
             : true;
           oriented = drawOriented(bitmap, browserAppliedOrientation ? 1 : item.source.orientation);
@@ -5546,14 +5553,24 @@ function Images() {
         <fieldset className="image-gif" aria-describedby="image-gif-note">
           <legend>Make an animated GIF</legend>
           <p className="trim-note" id="image-gif-note">
-            Use {GIF_MIN_FRAMES}–{GIF_MAX_FRAMES} source stills in batch order.
+            Use {GIF_MIN_FRAMES}–{GIF_MAX_FRAMES} stills in batch order.
             Every frame uses the same square size and matte. The batch delay
             applies to every frame unless a row below sets its own. The fixed
             256-colour palette can cause banding in gradients. Compact file
             reuses repeated pixels for a smaller download; frames, palette and
             timing do not change.
           </p>
+          <p className="trim-note">{gifProcessed
+            ? "Each frame uses its last processed image, including text. Process again after editing."
+            : "Originals include everything in the source files. Choose processed images to include edits and captions."}</p>
           <div className="image-gif-settings">
+            <label className="image-sheet-columns">Frame images
+              <select value={gifProcessed ? "processed" : "original"} disabled={gifBusy}
+                onChange={event => setGifProcessed(event.target.value === "processed")}>
+                <option value="original">Original images</option>
+                <option value="processed">Processed images</option>
+              </select>
+            </label>
             <label className="image-sheet-columns">
               GIF frame size
               <select
