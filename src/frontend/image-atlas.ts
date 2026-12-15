@@ -119,3 +119,41 @@ export function atlasDocument(
     tiles,
   };
 }
+
+export function phaserAtlas(
+  layout: AtlasLayout,
+  sha256: string,
+  tiles: ContactSheetTile[],
+  durations: number[],
+) {
+  if (tiles.length !== layout.count || durations.length !== layout.count || atlasBoundsProblem(layout)) {
+    throw new RangeError("The atlas needs one delay and one rectangle per frame.");
+  }
+  const { cellWidth, cellHeight, columns } = layout;
+  const frames = tiles.map(({ index, rect }, i) => {
+    const { x, y, width: w, height: h } = rect;
+    const expected = atlasPlacement(layout, i, w, h);
+    if (index !== i || x !== expected.x || y !== expected.y || !Number.isSafeInteger(durations[i]) || durations[i] < 1) {
+      throw new RangeError("The frame order, position or delay changed.");
+    }
+    return {
+      filename: `frame-${String(i).padStart(3, "0")}`,
+      frame: { x, y, w, h },
+      rotated: false,
+      trimmed: w !== cellWidth || h !== cellHeight,
+      spriteSourceSize: { x: x % cellWidth, y: y % cellHeight, w, h },
+      sourceSize: { w: cellWidth, h: cellHeight },
+      pivot: { x: 0.5, y: 0.5 },
+      duration: durations[i],
+    };
+  });
+  return {
+    frames,
+    meta: {
+      image: `media-studio-sprite-atlas-${layout.count}.png`,
+      size: { w: columns * cellWidth, h: layout.height },
+      scale: "1",
+      sha256,
+    },
+  };
+}

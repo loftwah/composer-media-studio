@@ -121,6 +121,8 @@ import {
   atlasDocument,
   atlasLayout,
   atlasPlacement,
+  phaserAtlas,
+  type AtlasLayout,
 } from "./image-atlas.ts";
 import {
   GIF_DEFAULT_DELAY_MS,
@@ -367,7 +369,7 @@ type ListFocus =
   | { kind: "picker" }
   | { kind: "editor" };
 
-type ContactSheet = { url: string; blob: Blob; layoutUrl: string; layoutText: string; count: number; columns: number; tileSize: number; width: number; height: number; mode: SheetMode };
+type ContactSheet = { atlas?: { layout: AtlasLayout; sha256: string; tiles: ContactSheetTile[]; ids: string[] }; url: string; blob: Blob; layoutUrl: string; layoutText: string; count: number; columns: number; tileSize: number; width: number; height: number; mode: SheetMode };
 type SheetMode = "contact-sheet" | "sprite-atlas";
 type GifOutput = {
   url: string;
@@ -1469,6 +1471,14 @@ function Images() {
     width: result.width,
     height: result.height,
   })), sheetColumns) : null;
+  const savedAtlas = contactSheet?.atlas;
+  const atlasDelays = savedAtlas?.ids.map(id => {
+    const item = items.find(row => row.id === id);
+    return item ? item.gifDelayMsOverride ?? gifDelayMs : NaN;
+  });
+  const phaser = savedAtlas && atlasDelays && !gifFrameDelaysProblem({
+    frameCount: savedAtlas.layout.count, frameDelaysMs: atlasDelays,
+  }) ? phaserAtlas(savedAtlas.layout, savedAtlas.sha256, savedAtlas.tiles, atlasDelays) : null;
   const atlasProblem = atlasPlan ? atlasBoundsProblem(atlasPlan) : null;
   const importBlob = selected?.result?.blob ?? selected?.stripped?.blob ?? null;
   const importFormat: "png" | "jpeg" | "webp" | null = selected?.result
@@ -2411,6 +2421,7 @@ function Images() {
       releaseUrl(contactSheet?.url);
       releaseUrl(contactSheet?.layoutUrl);
       setContactSheet({
+        atlas: atlas ? { layout: atlas, sha256: sheetHash, tiles, ids: entries.map(({ item }) => item.id) } : undefined,
         url,
         blob,
         layoutUrl,
@@ -5390,6 +5401,13 @@ function Images() {
               <a className="button secondary" href={contactSheet.layoutUrl} download={`media-studio-sprite-atlas-${contactSheet.count}.json`}>
                 Download atlas layout JSON
               </a>
+              {phaser && (
+                <a className="button secondary" aria-describedby="phaser-atlas-help"
+                  href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(phaser))}`}
+                  download={`media-studio-sprite-atlas-${contactSheet.count}.phaser.json`}>
+                  Download Phaser JSON
+                </a>
+              )}
             </>
           ) : contactSheet && (
             <>
@@ -5465,6 +5483,13 @@ function Images() {
               </p>
             )}
           </>
+        )}
+        {savedAtlas && (
+          <p id="phaser-atlas-help" className="trim-note" role="status">
+            {phaser
+              ? "Load the PNG and Phaser JSON together. Frames start at frame-000 and share a centre pivot. Each frame stores its GIF delay in customData.duration in milliseconds."
+              : "Check the GIF delays below to enable the Phaser JSON download."}
+          </p>
         )}
         <fieldset className="image-gif" aria-describedby="image-gif-note">
           <legend>Make an animated GIF</legend>

@@ -9,6 +9,7 @@ import {
   atlasDocument,
   atlasLayout,
   atlasPlacement,
+  phaserAtlas,
 } from "../src/frontend/image-atlas.ts";
 import { contactSheetDocument, contactSheetLayout } from "../src/frontend/image-contact-sheet.ts";
 
@@ -67,4 +68,25 @@ test("the atlas document is a sibling schema and does not repurpose a v1 field",
   assert.equal(v1.version, 1);
   assert.equal(v1.layout.kind, "fixed-contact-sheet");
   assert.equal(v1.layout.tileSize, 240);
+});
+
+test("Phaser preserves native rectangles and the shared pivot across rows without including filenames", () => {
+  const dimensions = [{ width: 6, height: 5 }, { width: 3, height: 6 }, { width: 2, height: 1 }];
+  const layout = atlasLayout(dimensions, 2);
+  const tiles = dimensions.map(({ width, height }, index) => ({
+    index, rect: atlasPlacement(layout, index, width, height), source: { name: "private.png" },
+  }));
+  const doc = phaserAtlas(layout, "abc", tiles, [100, 200, 400]);
+  assert.deepEqual(doc.frames.map(frame => frame.filename), ["frame-000", "frame-001", "frame-002"]);
+  assert.equal(doc.meta.image, "media-studio-sprite-atlas-3.png");
+  assert.equal(doc.meta.sha256, "abc");
+  assert.deepEqual(doc.frames[2], {
+    filename: "frame-002", frame: { x: 2, y: 8, w: 2, h: 1 }, rotated: false, trimmed: true,
+    spriteSourceSize: { x: 2, y: 2, w: 2, h: 1 }, sourceSize: { w: 6, h: 6 },
+    pivot: { x: 0.5, y: 0.5 }, duration: 400,
+  });
+  assert.ok(!JSON.stringify(doc).includes("private"));
+  assert.throws(() => phaserAtlas(layout, "abc", tiles, [100, 200]));
+  assert.throws(() => phaserAtlas(layout, "abc", tiles, [100, NaN, 200]));
+  assert.throws(() => phaserAtlas(layout, "abc", tiles.reverse(), [100, 200, 400]));
 });
