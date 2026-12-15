@@ -110,3 +110,7 @@
 .frame-sheet canvas { width:100%; height:auto; max-height:14rem; object-fit:contain; }
 .frame-sheet button[aria-current] { outline:2px solid var(--accent); }
 @media(max-width:640px){.frame-sheet {grid-template-columns:repeat(2,minmax(0,1fr))}}
+.trim-work .frame-sheet button { width: 100%; border-radius: 12px; }
+.trim-work .frame-pick { display:flex; justify-content:center; align-items:center; gap:.45rem; min-height:44px; cursor:pointer; }
+.trim-work .frame-pick input { width:1.2rem; height:1.2rem; margin:0; accent-color:var(--accent); }
+.trim-work .frame-pick:has(:checked) { font-weight:700; text-decoration:underline; text-underline-offset:.22em; }
