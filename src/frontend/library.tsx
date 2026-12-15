@@ -259,7 +259,57 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
   const isVideo = comparisonKind === "video";
   const comparisonKey = isVideo ? compareIds.join(",") : "";
 
-  useEffect(() => { setAlignment(null); }, [comparisonKey]);
+  const [solo, setSolo] = useState<number | null>(null);
+  const [switchNote, setSwitchNote] = useState("");
+  const switching = useRef(0);
+  useEffect(() => {
+    setAlignment(null);
+    setSolo(null);
+    setSwitchNote("");
+    return () => { switching.current++; };
+  }, [comparisonKey]);
+
+  function changeView(next: number | null) {
+    if (next === solo) return;
+    const attempt = ++switching.current;
+    setAlignment(null);
+    setSwitchNote("");
+    // Keep both original players mounted. Moving from a paused pair into a
+    // single view selects that player's own frame. Further switches follow it.
+    if (next !== null) {
+      const target = videoRefs.current[next];
+      const source = videoRefs.current[1 - next];
+      if (!source || !target) return;
+      if (solo !== null || !source.paused) {
+        const time = source.currentTime;
+        if (!Number.isFinite(target.duration) || target.duration <= 0) {
+          setSwitchNote("The other clip isn’t ready. Open Both clips and check playback.");
+          return;
+        }
+        if (time >= target.duration) {
+          setSwitchNote(`The other clip ends at ${target.duration.toFixed(2)} seconds. Try an earlier point.`);
+          return;
+        }
+        const resume = !source.paused;
+        try {
+          target.currentTime = time;
+          target.muted = source.muted;
+          target.playbackRate = source.playbackRate;
+          try { target.volume = source.volume; } catch { /* device volume only */ }
+        } catch {
+          setSwitchNote("Couldn’t match this moment. Try an earlier point or choose Both clips.");
+          return;
+        }
+        source.pause();
+        if (resume) {
+          void target.play().catch(() => {
+            if (attempt === switching.current) setSwitchNote("Press play to continue from this point.");
+          });
+        }
+      }
+    }
+    setSolo(next);
+  }
 
   function toggleComparisonMaterial() {
     const solid = !solidControls;
@@ -320,7 +370,15 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
         <button type="button" className="quiet" data-action="compare-clear" disabled={selected.length === 0}>Clear selection</button>
       </div></div>
       <p className="sr-only" role="status">{selected.length} of 2 {isVideo ? "videos" : "images"} selected</p>
-      <div className="compare-grid" onPlayCapture={event => {
+      {isVideo && selected.length === 2 && <>
+        <div className="row compare-actions compare-view" role="group" aria-label="Video comparison view">
+          <button type="button" className="secondary" aria-pressed={solo === null} onClick={() => changeView(null)}>Both clips</button>
+          {[0, 1].map(index => <button type="button" key={index} className="secondary"
+            aria-pressed={solo === index} onClick={() => changeView(index)}>Clip {index === 0 ? "A" : "B"}</button>)}
+        </div>
+        <p className="small" role="status">{switchNote || "Choose one clip, then switch to the other at the same moment."}</p>
+      </>}
+      <div className="compare-grid" data-single={isVideo && solo !== null || undefined} onPlayCapture={event => {
         const playing = event.target;
         if (!(playing instanceof HTMLVideoElement)) return;
         for (const video of event.currentTarget.querySelectorAll("video")) {
@@ -344,17 +402,17 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
           // signed-in session. A new tab keeps this comparison's playback and
           // selection untouched; the link itself triggers no write or download.
           const savedClipUrl = isVideo ? savedVideoClipUrl(asset) : null;
-          return <figure className="compare-frame" key={asset.id}>
+          return <figure className="compare-frame" key={asset.id} hidden={isVideo && selected.length === 2 && solo !== null && solo !== index}>
             {isVideo
               ? <video ref={element => { videoRefs.current[index] = element; }} className="compare-video" src={asset.file} controls playsInline preload="metadata" aria-label={version ? `${asset.title} · ${version}` : asset.title}/>
               : <img src={asset.file} alt={asset.title}/>}
             <figcaption>
               <div>
-                <strong>{asset.title}</strong>
+                <strong>{isVideo && selected.length === 2 && (index === 0 ? "A · " : "B · ")}{asset.title}</strong>
                 <span className="small">{facts.join(" · ")}</span>
                 {version && <span className="small compare-clip-version">{version}</span>}
               </div>
-              {isVideo && selected.length === 2 && <div className="compare-transport-actions">
+              {isVideo && selected.length === 2 && solo === null && <div className="compare-transport-actions">
                 <button type="button" className="secondary" onClick={() => matchTime(index)} aria-label={`Match other clip to this time from ${asset.title} (clip ${index === 0 ? "A" : "B"})`}>Match other clip to this time</button>
                 <p className="compare-align-status small" role="status">{alignment?.clip === index ? alignment.message : ""}</p>
               </div>}

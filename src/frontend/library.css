@@ -115,3 +115,11 @@
 @media (forced-colors: active) {
   .compare-actions button[aria-pressed="true"] { border: 2px solid Highlight; }
 }
+
+.compare-view { margin-top: .75rem; width: fit-content; max-width: 100%; }
+.compare-grid[data-single] { grid-template-columns: minmax(0, 1fr); }
+.compare-grid[data-single] .compare-video { height: clamp(220px, 53svh, 680px); }
+@media (max-width: 480px) {
+  .compare-panel .compare-view { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: .25rem; width: 100%; }
+  .compare-view button { padding-inline: .25rem; min-width: 0; }
+}
