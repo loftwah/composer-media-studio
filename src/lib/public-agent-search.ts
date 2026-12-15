@@ -61,6 +61,8 @@ const tasks = [
     "Add a photo. In Find an image tool choose Meme or caption, then Open tool. Enter top or bottom text and choose Meme outline or Dark label. Choose Make this image to see the result."],
   ["/tools/images", "Save a colour palette for LDraw", "#image-palette", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
     "Add a photo. In Find an image tool choose Palette for LDraw, then Open tool. Choose Extract palette and Download editable swatches. Save any open LDraw work before opening the .excalidraw file."],
+  ["/tools/images", "Prepare a profile card for Launch Kit", "#image-profile", "profile avatar", "portrait photo picture image card crop banner cover",
+    "Choose an image and select Make this image. Open Prepare a profile card for Launch Kit, choose a crop and enter a name. Save the artwork and recipe. In Launch Kit profiles choose Open saved card and select both files."],
   ["/tools/images", "Trace a logo as SVG", "#image-mark", "silhouette vector wordmark logo monochrome", "trace export convert png svg single colour color",
     "Choose Make this image. Open Make a single-colour mark. Choose an ink source, adjust the threshold and choose Make mark. Download the mark ZIP for colour, black and white SVG and PNG copies. Use the PNG in Launch Kit. Studio cannot open SVG input."],
   ["/tools/images", "Make app icons in Launch Kit", "#image-icon-kit-heading", "favicon favicons icons icon", "app web website browser site touch",

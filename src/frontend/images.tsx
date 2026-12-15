@@ -1107,6 +1107,10 @@ function AlphaMapCanvas({ map, label }: { map: AlphaMap; label: string }) {
   );
 }
 
+const ProfileEditor = lazy(() => import("./profile-editor").catch(() => ({
+  default: () => <p role="alert">Could not open the profile controls. Save your artwork and reload the page.</p>,
+})));
+
 const MarkEditor = lazy(() => import("./mark-editor").catch(() => ({
   default: () => <p role="alert">Could not load the mark editor. Save any work and reload the page.</p>,
 })));
@@ -1116,6 +1120,7 @@ const PixelMaker = lazy(() => import("./pixel-maker").catch(() => ({
 })));
 
 function Images() {
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [markLoaded, setMarkLoaded] = useState(false);
   const [pixelsOpen, setPixelsOpen] = useState(location.hash === "#pixel-effects");
   const [pixelsLoaded, setPixelsLoaded] = useState(pixelsOpen);
@@ -3840,6 +3845,7 @@ function Images() {
                 <option value="image-format">Output format</option>
                 <option value="image-palette">Palette for LDraw</option>
                 <option value="image-eyedropper">Eyedropper</option>
+                {selected.result && <option value="image-profile">Profile card for Launch Kit</option>}
                 {selected.result && <option value="image-mark">Single-colour mark</option>}
                 {selected.result && <option value="image-cover">Cover private details</option>}
                 <option value="image-metadata-heading">Inspect metadata</option>
@@ -4280,6 +4286,12 @@ function Images() {
                   canAddToBatch={!adding && !running && !importing && !socialBusy && !batchExport}
                   batchFull={items.length >= MAX_BATCH_IMAGES}
                 />
+                <details className="image-profile" onToggle={e => { if (e.currentTarget.open) setProfileLoaded(true); }}>
+                  <summary id="image-profile">Prepare a profile card for Launch Kit</summary>
+                  {profileLoaded && <Suspense fallback={<p role="status">Loading profile controls…</p>}>
+                    <ProfileEditor key={selected.result.sha256} source={selected.result}/>
+                  </Suspense>}
+                </details>
                 <details className="image-mark" onToggle={e => { if (e.currentTarget.open) setMarkLoaded(true); }}>
                   <summary id="image-mark">Make a single-colour mark</summary>
                   {markLoaded && <Suspense fallback={<p role="status">Loading mark controls…</p>}>

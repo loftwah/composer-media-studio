@@ -322,6 +322,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["website favicon", "images", "Make icons in Launch Kit"],
     ["animated PNG", "images", "Use still"],
     ["extract APNG frame", "images", "drops the animation"],
+    ["profile card for Launch Kit", "images", "Open saved card"],
     ["strip EXIF", "images", "Strip metadata and verify"],
     ["pixel effect for Phaser", "images", "effect.json"],
     ["sprite atlas", "images", "Phaser JSON"],
