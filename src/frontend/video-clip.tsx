@@ -1,3 +1,4 @@
+import { FrameStep } from "./frame-step";
 import { usePreviewSound } from "./preview-sound";
 import { fitClipCaptions } from "./clip-fit-captions";
 import { PhraseTrim } from "./phrase-trim";
@@ -1615,6 +1616,7 @@ function VideoClip() {
         onEnded={event => endSourceVideo(event.currentTarget)} onError={event => failSourceVideo(event.currentTarget)}>
         {sourceCaptionUrl && <track ref={sourceCaptions} kind="captions" label="Draft captions · original video" src={sourceCaptionUrl}/>}
       </video>
+      <FrameStep key={"step:"+source} video={sourceVideo} file={file} duration={duration} seek={seekOriginalVideo} disabled={busy || importing || checking || receiptLoading}/>
       <OriginalFrame key={source} video={sourceVideo}/>
       <details className="script-panel" id="script" open={scriptOpen} onToggle={e=>setScriptOpen(e.currentTarget.open)}>
         <summary>{captionDraft ? "Review and save captions" : "Turn a script into captions"}</summary>
