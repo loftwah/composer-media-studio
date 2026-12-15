@@ -139,6 +139,8 @@ import {
   gifFrameDelaysProblem,
   gifFramePlacement,
   gifSettingsProblem,
+  gifSequence,
+  type GifOrder,
 } from "./image-gif.ts";
 import { createZip, truncateUtf8, ZIP_MIME } from "./image-zip.ts";
 import {
@@ -1131,6 +1133,7 @@ function Images() {
   const [gifOutput, setGifOutput] = useState<GifOutput | null>(null);
   const [gifBusy, setGifBusy] = useState(false);
   const [gifMessage, setGifMessage] = useState("");
+  const [gifOrder, setGifOrder] = useState<GifOrder>("forward");
   const [gifProcessed, setGifProcessed] = useState(false);
   const [gifFrameSize, setGifFrameSize] = useState<number>(GIF_DEFAULT_FRAME_SIZE);
   const [gifDelayMs, setGifDelayMs] = useState<number>(GIF_DEFAULT_DELAY_MS);
@@ -1486,7 +1489,10 @@ function Images() {
   const gifMissing = gifProcessed && doneItems.length !== items.length
     ? "Process every image in Batch first. Missing frames won’t be replaced with originals."
     : null;
-  const gifProblem = gifMissing ??
+  const sequence = gifSequence(items.length, gifOrder, gifLoop);
+  const gifProblem = gifOrder === "bounce" && sequence.length > GIF_MAX_FRAMES
+    ? `This bounce needs ${sequence.length} frames. Use up to ${gifLoop ? 5 : 4} images or change the playback order.`
+    : gifMissing ??
     gifSettingsProblem({
       frameCount: items.length,
       frameSize: gifFrameSize,
@@ -2115,6 +2121,8 @@ function Images() {
     gifRevision.current += 1;
     setGifOutput(null);
     setGifMessage("");
+    setGifOrder("forward");
+    setGifProcessed(false);
     setBatchMessage("");
     for (const url of urls.current) URL.revokeObjectURL(url);
     urls.current.clear();
@@ -2511,7 +2519,9 @@ function Images() {
 
   async function makeGif(): Promise<void> {
     if (gifBusy || batchExport || addingRef.current || runningRef.current || socialController.current || importing) return;
-    const snapshot = items.slice();
+    if (gifProblem) return;
+    const originals = items.slice();
+    const snapshot = sequence.map(index => originals[index]);
     const size = gifFrameSize;
     const delayMs = gifDelayMs;
     const matte = gifMatte;
@@ -2535,11 +2545,11 @@ function Images() {
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
-    const frames: Uint8Array[] = [];
+    const decoded: Uint8Array[] = [];
     try {
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) throw new Error("This browser could not draw the GIF frames.");
-      for (const [index, item] of snapshot.entries()) {
+      for (const [index, item] of originals.entries()) {
         let bitmap: ImageBitmap | null = null;
         let oriented: HTMLCanvasElement | null = null;
         try {
@@ -2577,8 +2587,8 @@ function Images() {
           if (attempt !== gifRevision.current) return;
           const pixels = context.getImageData(0, 0, size, size).data;
           // Copy out of the canvas buffer; the next frame reuses this surface.
-          frames.push(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength).slice());
-          setGifMessage(`Rendering frame ${index + 1} of ${snapshot.length}…`);
+          decoded.push(new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength).slice());
+          setGifMessage(`Reading image ${index + 1} of ${originals.length}…`);
         } finally {
           bitmap?.close();
           if (oriented) {
@@ -2587,6 +2597,7 @@ function Images() {
           }
         }
       }
+      const frames = sequence.map(index => decoded[index]);
       const bytes = encodeGif({
         frames,
         width: size,
@@ -5616,7 +5627,7 @@ function Images() {
         <fieldset className="image-gif" aria-describedby="image-gif-note">
           <legend id="image-gif" tabIndex={-1}>Make an animated GIF</legend>
           <p className="trim-note" id="image-gif-note">
-            Use {GIF_MIN_FRAMES}–{GIF_MAX_FRAMES} stills in batch order.
+            Use {GIF_MIN_FRAMES}–{GIF_MAX_FRAMES} stills. Changing the playback order leaves the batch unchanged.
             Every frame uses the same square size and matte. The batch delay
             applies to every frame unless a row below sets its own. The fixed
             256-colour palette can cause banding in gradients. Compact file
@@ -5627,6 +5638,16 @@ function Images() {
             ? "Each frame uses its last processed image, including text. Process again after editing."
             : "Originals include everything in the source files. Choose processed images to include edits and captions."}</p>
           <div className="image-gif-settings">
+            <label className="image-sheet-columns">Playback order
+              <select value={gifOrder} disabled={gifBusy} onChange={event => {
+                setGifOrder(event.target.value as GifOrder);
+                if (gifOutput) invalidateGif("Playback order changed. Make the GIF again.");
+              }}>
+                <option value="forward">Batch order</option>
+                <option value="reverse">Reverse</option>
+                <option value="bounce">Back and forth</option>
+              </select>
+            </label>
             <label className="image-sheet-columns">Frame images
               <select value={gifProcessed ? "processed" : "original"} disabled={gifBusy}
                 onChange={event => setGifProcessed(event.target.value === "processed")}>
@@ -5704,6 +5725,11 @@ function Images() {
               Compact file
             </label>
           </div>
+          {sequence.length >= GIF_MIN_FRAMES && sequence.length <= GIF_MAX_FRAMES && (
+            <p className="trim-note" aria-live="polite">
+              Playback · {sequence.map(index => index + 1).join(" → ")}{gifLoop ? " · repeats" : " · plays once"}
+            </p>
+          )}
           {items.length > 0 && items.length <= GIF_MAX_FRAMES && (
             <details className="image-gif-delays">
               <summary>Per-frame delays (optional)</summary>
@@ -5769,7 +5795,7 @@ function Images() {
                 void makeGif();
               }}
             >
-              {gifBusy ? "Making GIF…" : `Make GIF${items.length >= GIF_MIN_FRAMES && items.length <= GIF_MAX_FRAMES ? ` (${items.length} frames)` : ""}`}
+              {gifBusy ? "Making GIF…" : `Make GIF${sequence.length >= GIF_MIN_FRAMES && sequence.length <= GIF_MAX_FRAMES ? ` (${sequence.length} frames)` : ""}`}
             </button>
             {gifOutput && (
               <a

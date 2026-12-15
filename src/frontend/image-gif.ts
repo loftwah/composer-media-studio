@@ -37,6 +37,18 @@ export function gifDelayUnits(delayMs: number): number {
   return Math.round(delayMs / GIF_DELAY_STEP_MS);
 }
 
+export type GifOrder = "forward" | "reverse" | "bounce";
+
+// Reuse the decoded frames. In a loop the first frame starts the next pass,
+// so neither end of the return trip needs a second hold.
+export function gifSequence(count: number, order: GifOrder, repeat: boolean): number[] {
+  if (!Number.isSafeInteger(count) || count < 0 || count > GIF_MAX_FRAMES) return [];
+  const indices = Array.from({ length: count }, (_, index) => index);
+  if (order === "reverse") return indices.reverse();
+  if (order === "bounce") return indices.concat(indices.slice(repeat ? 1 : 0, -1).reverse());
+  return indices;
+}
+
 export function gifSettingsProblem({
   frameCount,
   frameSize,

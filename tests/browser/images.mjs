@@ -28,9 +28,10 @@ const TYPES = {
   ".woff2": "font/woff2",
 };
 
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+const PAGE = `<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Image tools — local evidence</title>
+<link rel="stylesheet" href="/studio.css">
 <link rel="stylesheet" href="/creative/home.css">
 </head><body><div id="images"><main id="main"><h1>Image tools</h1>
 <p>JavaScript is required.</p></main></div>

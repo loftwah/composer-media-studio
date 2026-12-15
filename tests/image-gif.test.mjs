@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import {
+  gifSequence,
   GIF_DELAY_STEP_MS,
   GIF_FRAME_SIZES,
   GIF_MAX_DELAY_MS,
@@ -469,4 +470,14 @@ test("compact mode measurably shrinks typical filled frames", () => {
   const compactPixels = imageData(parseGif(compact));
   const legacyPixels = imageData(parseGif(legacy));
   assert.deepEqual(compactPixels.map((block) => block.indices), legacyPixels.map((block) => block.indices));
+});
+
+test("GIF playback order returns through the middle without holding the endpoints twice", () => {
+  assert.deepEqual(gifSequence(3, "reverse", true), [2, 1, 0]);
+  assert.deepEqual(gifSequence(3, "bounce", true), [0, 1, 2, 1]);
+  assert.deepEqual(gifSequence(3, "bounce", false), [0, 1, 2, 1, 0]);
+  assert.deepEqual(gifSequence(2, "bounce", false), [0, 1, 0]);
+  assert.equal(gifSequence(5, "bounce", true).length, 8);
+  assert.equal(gifSequence(5, "bounce", false).length, 9);
+  assert.deepEqual(gifSequence(9, "forward", true), []);
 });

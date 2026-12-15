@@ -51,8 +51,8 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
 // Require every meaningful word to match the same task. Only explicit
 // trigger words select a recipe, so "image" keeps the general tool overview.
 const tasks = [
-  ["/tools/images", "gif", "animation animate photos pictures create captions delay looping speed",
-    "Add 2–8 still images. In Find an image tool choose Animated GIF, then Open tool. Set frame delays and choose Make GIF. To include captions, process the batch first and choose Processed images."],
+  ["/tools/images", "gif", "animation animate photos pictures create captions delay looping speed reverse bounce",
+    "Add 2–8 still images. In Find an image tool choose Animated GIF, then Open tool. Set frame delays and choose a playback order. Reverse plays from the end. Back and forth returns through the middle frames. Choose Make GIF. To include captions, process the batch first and choose Processed images."],
   ["/tools/images", "meme memes label text caption captions", "add photo picture write overlay top bottom",
     "Add a photo. In Find an image tool choose Meme or caption, then Open tool. Enter top or bottom text and choose Meme outline or Dark label. Choose Make this image to see the result."],
   ["/tools/images", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
