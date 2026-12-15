@@ -230,6 +230,98 @@ async function post(path: string, body: unknown): Promise<ReviewApiPayload> {
   }
 }
 
+// Decode from the same private, version-pinned media URL. The preview player
+// stays on its own clock until the reviewer explicitly chooses a frame.
+function bindReviewFrames(video: HTMLVideoElement, form: ReviewForm) {
+  const panel = document.querySelector<HTMLDetailsElement>("[data-scan]");
+  if (!panel) return;
+  const frames = panel.querySelector<HTMLElement>("[data-frames]")!;
+  const status = panel.querySelector<HTMLElement>("[role=status]")!;
+  const buttons = [...panel.querySelectorAll<HTMLButtonElement>("[data-count]")];
+  const cancel = panel.querySelector<HTMLButtonElement>("[data-cancel-scan]")!;
+  let running: AbortController | null = null;
+  const stop = () => running?.abort();
+  cancel.addEventListener("click", stop);
+  panel.addEventListener("toggle", () => { if (!panel.open) stop(); });
+  window.addEventListener("pagehide", stop);
+
+  for (const button of buttons) button.addEventListener("click", async () => {
+    if (running) return;
+    if (!Number.isFinite(video.duration) || !video.videoWidth) {
+      status.textContent = "Load the film in the player first.";
+      return;
+    }
+    video.pause();
+    const count = Number(button.dataset.count);
+    const span = count === 4 ? video.duration : Math.min(2, video.duration);
+    const start = Math.max(0, Math.min(video.duration - span, video.currentTime - span / 2));
+    const reader = document.createElement("video");
+    reader.muted = true;
+    reader.playsInline = true;
+    const job = new AbortController();
+    running = job;
+    buttons.forEach(item => item.disabled = true);
+    cancel.hidden = false;
+    const wait = (event: string) => new Promise<void>((resolve,reject) => {
+      const timeout = setTimeout(fail, 12000);
+      function cleanup() {
+        clearTimeout(timeout);
+        reader.removeEventListener(event, done);
+        reader.removeEventListener("error", fail);
+        job.signal.removeEventListener("abort", fail);
+      }
+      function done() { cleanup(); resolve(); }
+      function fail() { cleanup(); reject(); }
+      reader.addEventListener(event, done);
+      reader.addEventListener("error", fail);
+      job.signal.addEventListener("abort", fail);
+    });
+    try {
+      const group = document.createDocumentFragment();
+      status.textContent = "Reading the saved film…";
+      reader.src = video.src;
+      await wait("loadedmetadata");
+      for (let i=0; i<count; i++) {
+        const ms = Math.floor((start + span * (i + .5) / count) * 1000);
+        status.textContent = `Reading frame ${i+1} of ${count}…`;
+        reader.currentTime = ms / 1000;
+        await wait("seeked");
+        const canvas = document.createElement("canvas");
+        const scale = 360 / Math.max(reader.videoWidth, reader.videoHeight);
+        canvas.width = Math.max(1, Math.round(reader.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(reader.videoHeight * scale));
+        canvas.getContext("2d")!.drawImage(reader,0,0,canvas.width,canvas.height);
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "secondary";
+        pick.append(canvas, timecode(ms));
+        pick.addEventListener("click", () => {
+          document.querySelector<HTMLButtonElement>("[data-clear-pin]")?.click();
+          video.pause();
+          video.currentTime = ms / 1000;
+          form.elements.atSeconds!.value = (ms/1000).toFixed(3);
+          form.elements.endSeconds!.value = "";
+          frames.querySelector("[aria-current]")?.removeAttribute("aria-current");
+          pick.setAttribute("aria-current","true");
+          status.textContent = `Note time set to ${timecode(ms)}.`;
+          video.scrollIntoView({block:"nearest"});
+        });
+        group.append(pick);
+      }
+      frames.replaceChildren(group);
+      status.textContent = "Select a frame to pause there and replace the time and point on your draft note.";
+    } catch {
+      status.textContent = job.signal.aborted ? "Frame scan cancelled." : "Couldn’t read these frames. Check playback and try again.";
+    } finally {
+      reader.removeAttribute("src");
+      reader.load();
+      buttons.forEach(item => item.disabled = false);
+      cancel.hidden = true;
+      running = null;
+    }
+  });
+}
+
 function syncFeedbackAnchorInputs(): void {
   if (!feedbackForm) return;
   const name = feedbackForm.elements.reviewerName;
@@ -237,6 +329,7 @@ function syncFeedbackAnchorInputs(): void {
   const video = document.querySelector<HTMLVideoElement>("video[data-review-media]");
   const useCurrent = document.querySelector("[data-use-current-time]");
   if (video && useCurrent) {
+    bindReviewFrames(video,feedbackForm);
     const plane = document.querySelector<HTMLElement>("[data-plane]")!;
     const pin = document.querySelector<HTMLButtonElement>("[data-pin]")!;
     const clear = document.querySelector<HTMLButtonElement>("[data-clear-pin]")!;

@@ -633,3 +633,10 @@ fieldset.review-anchor {
 .review-film .review-marker { background: transparent; border-color: #fff; box-shadow: 0 0 0 2px #111, inset 0 0 0 2px #111; }
 .review-stage [data-pin], .review-stage [data-clear-pin] { margin-bottom: .6rem; }
 .review-stage [hidden], .review-anchor[hidden] { display: none; }
+.review-stage [data-scan] summary { padding-block:.8rem; cursor:pointer; font-weight:700; }
+.review-stage [data-scan] button { margin-bottom:.4rem; min-height:44px; }
+.review-stage [data-frames] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr)); gap:.5rem; }
+.review-stage [data-frames] button { display:grid; place-items:center; padding:.25rem; border-radius:10px; font-size:.8rem; font-variant-numeric:tabular-nums; }
+.review-stage [data-frames] button[aria-current] { outline:2px solid var(--accent); }
+.review-stage [data-frames] canvas { width:100%; height:5rem; object-fit:contain; }
+.review-media-column:has([data-scan][open]) { position:static; }

@@ -397,6 +397,8 @@ test("the private page redacts the project and sets no-cache, no-referrer and no
   assert.doesNotMatch(html, /<canvas|<script>alert/);
   assert.doesNotMatch(html, /og:|canonical|twitter:/);
   assert.match(html, /<video controls playsinline preload="metadata" data-review-media/);
+  assert.match(html, /data-count="8">8 around the playhead/);
+  assert.match(html, /data-count="4">4 across the film/);
   assert.equal(page.headers.get("referrer-policy"), "no-referrer");
   assert.equal(page.headers.get("cache-control"), "private, no-store");
   assert.match(page.headers.get("x-robots-tag") ?? "", /noindex/);

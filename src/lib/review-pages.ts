@@ -150,6 +150,14 @@ export function reviewRoomPage({ room, feedback = [], mediaPath, reviewPath = ""
         <p class="small" id="review-media-help">${isVideo
           ? "Choose “Pin a point” to pause, then tap the picture or enter percentages below. The note includes the time."
           : "Select the image to pin a point, or type a position below. The point is saved with your comment."}</p>
+        ${isVideo ? `<details data-scan>
+          <summary>Review frames</summary>
+          <button type="button" class="secondary" data-count="4">4 across the film</button>
+          <button type="button" class="secondary" data-count="8">8 around the playhead</button>
+          <button type="button" data-cancel-scan hidden>Cancel</button>
+          <p class="small" role="status">Pause on a movement to inspect two seconds around it.</p>
+          <div data-frames></div>
+        </details>` : ""}
       </section>
     </div>
     <div class="review-notes-column">
