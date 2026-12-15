@@ -317,6 +317,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["SRT", "video-clip", "WebVTT"],
     ["LRC lyrics", "video-clip", "timed LRC lyrics"],
     ["edit WebVTT speakers", "video-clip", "speaker names"],
+    ["grab original video still", "video-clip", "Save original frame PNG"],
     ["save a frame from MP4", "video-clip", "Capture paused frame"],
     ["fade out mp3", "audio-trim", "Make WAV"],
     ["remove low rumble", "audio-trim", "Low cut"],

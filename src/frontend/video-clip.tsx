@@ -1,3 +1,4 @@
+import { OriginalFrame } from "./original-frame";
 import {FrameSheet} from "./frame-sheet";
 import {timeScript} from "./script-captions.ts";
 import { parseClipLyrics, clipLyricsFile } from "./clip-lyrics";
@@ -1578,6 +1579,7 @@ function VideoClip() {
         onEnded={event => endSourceVideo(event.currentTarget)} onError={event => failSourceVideo(event.currentTarget)}>
         {sourceCaptionUrl && <track ref={sourceCaptions} kind="captions" label="Draft captions · original video" src={sourceCaptionUrl}/>}
       </video>
+      <OriginalFrame key={source} video={sourceVideo}/>
       <details className="script-panel" id="script" open={scriptOpen} onToggle={e=>setScriptOpen(e.currentTarget.open)}>
         <summary>{captionDraft ? "Review and save captions" : "Turn a script into captions"}</summary>
         {!captionDraft ? <div className="script-body">

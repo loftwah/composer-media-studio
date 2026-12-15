@@ -1,4 +1,4 @@
-// MIT. Which finished clip frames may become a poster, and why not.
+// MIT. Which frames may be saved, and why not.
 
 /** An empty string means the visible frame can be captured. */
 export function clipPosterError(
@@ -6,6 +6,7 @@ export function clipPosterError(
     HTMLVideoElement,
     "paused" | "seeking" | "readyState" | "videoWidth" | "videoHeight"
   > | null,
+  mode: "poster" | "source" = "poster",
 ): string {
   if (
     !player ||
@@ -15,11 +16,15 @@ export function clipPosterError(
     !player.videoWidth ||
     !player.videoHeight
   )
-    return "Pause the finished clip and wait for its frame to load, then capture it.";
+    return mode === "source"
+      ? "Wait for the video to finish seeking and try again."
+      : "Pause the finished clip and wait for its frame to load, then capture it.";
+  const side = mode === "poster" ? 1280 : 4096;
+  const pixels = mode === "poster" ? 1280 * 720 : 3840 * 2160;
   if (
-    player.videoWidth > 1280 ||
-    player.videoHeight > 1280 ||
-    player.videoWidth * player.videoHeight > 1280 * 720
+    player.videoWidth > side ||
+    player.videoHeight > side ||
+    player.videoWidth * player.videoHeight > pixels
   )
     return "This frame is too large to capture here.";
   return "";

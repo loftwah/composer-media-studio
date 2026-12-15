@@ -66,7 +66,7 @@ const tasks = [
   ["/tools/video-clip", "srt vtt webvtt lrc lyrics song subtitles captions subtitle speaker speakers", "edit mp4 webm convert import export download save timing utf 16",
     "Open the video, then import or paste SRT or WebVTT captions or timed LRC lyrics. Times refer to the original video. Save WebVTT to keep editable speaker names. Save trimmed lyrics (LRC) applies the timing offset. Save full-source lyrics (LRC) keeps the original times."],
   ["/tools/video-clip", "poster frame still screenshot thumbnail", "extract mp4 webm image grab",
-    "Make the MP4 first. Open Make a poster from this clip, pause the finished video, then choose Capture paused frame and Save poster PNG."],
+    "Choose Save original frame PNG below the source video to pause and download a still without added captions or cropping. For the exported MP4, open Make a poster from this clip, pause the finished video, then choose Capture paused frame and Save poster PNG."],
   ["/tools/audio-trim", "fade fades", "in out mp3 wav clip",
     "Set the start and end, then enter fade lengths in seconds. Make WAV applies the fades. Listen before choosing Save WAV."],
   ["/tools/audio-trim", "low rumble highpass", "filter remove high pass",
