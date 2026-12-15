@@ -1,4 +1,4 @@
-import type { ImportedCue } from "./caption-import.ts";
+import { parseCaptionFile, type ImportedCue } from "./caption-import.ts";
 
 // Plain, line-timed LRC. Repeated stamps replay the same line. A timestamp
 // without words ends the preceding line without inventing a subtitle.
@@ -60,4 +60,47 @@ export function parseClipLyrics(
   if (!cues.length || cues.length > 100)
     throw Error("Use 1 to 100 timed lyrics.");
   return cues;
+}
+
+function lyricStamp(ms: number) {
+  const minutes = String(Math.floor(ms / 60000)).padStart(2, "0");
+  const seconds = String(Math.floor(ms / 1000) % 60).padStart(2, "0");
+  return `[${minutes}:${seconds}.${String(ms % 1000).padStart(3, "0")}]`;
+}
+
+// Derive both downloads from their exact WebVTT. Never offer a lossy file
+// if the text looks like a control tag or a speaker label exceeds the bound.
+export function clipLyricsFile(
+  vtt: string | null,
+  durationMs: number,
+): string | null {
+  if (!vtt) return null;
+  try {
+    const cues = parseCaptionFile(vtt, 0, durationMs, { voices: true });
+    const lines = cues.map((cue) =>
+      cue.speaker ? cue.speaker + ": " + cue.text : cue.text,
+    );
+    const output = cues
+      .map(({ startMs, endMs }, i) => {
+        const gap =
+          cues[i + 1]?.startMs === endMs ? "" : lyricStamp(endMs) + "\n";
+        return lyricStamp(startMs) + lines[i] + "\n" + gap;
+      })
+      .join("");
+    if (new TextEncoder().encode(output).byteLength > 65536) return null;
+    const check = parseClipLyrics(output, durationMs);
+    if (
+      check.length !== cues.length ||
+      check.some(
+        (cue, i) =>
+          cue.startMs !== cues[i].startMs ||
+          cue.endMs !== cues[i].endMs ||
+          cue.text !== lines[i],
+      )
+    )
+      return null;
+    return output;
+  } catch {
+    return null;
+  }
 }

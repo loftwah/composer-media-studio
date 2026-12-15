@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseClipLyrics } from "../src/frontend/clip-lyrics.ts";
+import {
+  parseClipLyrics,
+  clipLyricsFile,
+} from "../src/frontend/clip-lyrics.ts";
 import { captionFileFromText } from "../src/frontend/caption-paste.ts";
 import { parseCaptionFile } from "../src/frontend/caption-import.ts";
 import { serializeClipCaptions } from "../src/frontend/clip-captions.ts";
@@ -44,4 +47,21 @@ test("plain line lyrics reject ambiguous timing, markup, overlong tracks and uns
   ])
     assert.throws(() => parseClipLyrics(text, 5000), text.slice(0, 30));
   assert.equal(parseClipLyrics("[00:01.20]Stop\n[00:05]", 5000)[0].endMs, 5000);
+});
+
+test("LRC downloads preserve exact times and gaps, flatten supplied speakers and withhold ambiguous lyrics", () => {
+  const input =
+    "WEBVTT\n\n00:00.215 --> 00:01.149\n<v Chris>Call &amp; reply</v>\n\n00:02.250 --> 00:03.000\nEcho\n";
+  assert.equal(
+    clipLyricsFile(input, 4000),
+    "[00:00.215]Chris: Call & reply\n[00:01.149]\n[00:02.250]Echo\n[00:03.000]\n",
+  );
+  for (const bad of [
+    null,
+    "",
+    input.replace("Echo", "[00:00.200]Oops"),
+    input.replace("Call &amp; reply", "a".repeat(299)),
+  ])
+    assert.equal(clipLyricsFile(bad, 4000), null);
+  assert.equal(clipLyricsFile(input, 2999), null);
 });

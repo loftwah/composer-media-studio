@@ -1,4 +1,4 @@
-import { parseClipLyrics } from "./clip-lyrics";
+import { parseClipLyrics, clipLyricsFile } from "./clip-lyrics";
 import { decodeClipCaptions, parseCaptionFile, type ImportedCue } from "./caption-import";
 import { MAX_SPEAKER_CHARS, removeSpeakerNameCues, renameSpeakerCues } from "./caption-speaker.ts";
 import { captionFileFromText } from "./caption-paste";
@@ -102,6 +102,18 @@ async function hasVideoFrame(file: File): Promise<boolean> {
   } finally {
     input.dispose();
   }
+}
+
+function useLyricsDownload(vtt: string | null, durationMs: number) {
+  const words = useMemo(() => clipLyricsFile(vtt, durationMs), [vtt, durationMs]);
+  const [file, setFile] = useState<{ words: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!words) { setFile(null); return; }
+    const url = URL.createObjectURL(new Blob([words], { type: "text/plain;charset=utf-8" }));
+    setFile({ words, url });
+    return () => URL.revokeObjectURL(url);
+  }, [words]);
+  return file?.words === words ? file.url : null;
 }
 
 function VideoClip() {
@@ -478,6 +490,8 @@ function VideoClip() {
     [captionDraft],
   );
   const fullSourceCaptionVtt = fullSourceCaption && "vtt" in fullSourceCaption ? fullSourceCaption.vtt : null;
+  const sourceLyrics = useLyricsDownload(fullSourceCaptionVtt, Math.round(duration * 1000));
+  const trimLyrics = useLyricsDownload(draftCaptionVtt, draftCaptionDurationMs);
   const fullSourceCaptionProblem = fullSourceCaption && "problem" in fullSourceCaption ? fullSourceCaption.problem : "";
   // The optional SRTs reuse the exact full-source VTT, so they carry every
   // original-time cue and no trim, offset or preview setting. One parse yields
@@ -1883,9 +1897,10 @@ function VideoClip() {
               <p><a className="button secondary" href={fullSourceCaptionUrl} download={`${clipFilename}-full-source-captions.vtt`} aria-describedby="full-source-captions-note">Save full-source caption draft (VTT)</a></p>
               {fullSourceCaptionSrtUrl && <p><a className="button secondary" href={fullSourceCaptionSrtUrl} download={`${clipFilename}-full-source-captions.srt`} aria-describedby="full-source-captions-note">Save full-source caption draft (SRT)</a></p>}
               {fullSourceCaptionSpeakerSrtUrl && <p><a className="button secondary" href={fullSourceCaptionSpeakerSrtUrl} download={`${clipFilename}-full-source-captions-speakers.srt`} aria-describedby="full-source-captions-note">Save full-source caption draft (SRT, speaker names as text)</a></p>}
+              {sourceLyrics && <p><a className="button secondary" href={sourceLyrics} download={`${clipFilename}-full-source-lyrics.lrc`} aria-describedby="full-source-captions-note">Save full-source lyrics (LRC)</a></p>}
               {fullSourceCaptionTranscriptUrl && <p><a className="button secondary" href={fullSourceCaptionTranscriptUrl} download={`${clipFilename}-full-source-transcript.txt`} aria-describedby="full-source-captions-note">Save full-source transcript (TXT)</a>{" "}<button type="button" className="button secondary" aria-describedby="full-source-captions-note" onClick={() => void copyFullSourceTranscript()}>Copy full-source transcript</button></p>}
               {fullSourceTranscriptCopyStatus?.file === currentFullSourceCaptionFile && <p className="trim-note" role="status">{fullSourceTranscriptCopyStatus.message}</p>}
-              <p id="full-source-captions-note" className="trim-note">Includes every current source cue at its original video time, even while filtering or trimming. TXT is plain Unicode text with each supplied speaker name; it does not apply the timing offset. To edit cues again, open a saved VTT or SRT with Choose captions.</p>
+              <p id="full-source-captions-note" className="trim-note">Includes every current source cue at its original video time, even while filtering or trimming. The timing offset applies only to trimmed files. TXT and LRC include speaker names as text. Use WebVTT to edit names separately.</p>
             </div>
           )}
           {fullSourceCaptionProblem && <p className="trim-note" role="status">{fullSourceCaptionProblem}</p>}
@@ -1896,8 +1911,9 @@ function VideoClip() {
             <p><a className="button secondary" href={draftCaptionUrl} download={`${clipFilename}-draft-captions.vtt`} aria-describedby="draft-captions-note">Save draft trim captions (VTT)</a></p>
             {draftSrtUrl && <p><a className="button secondary" href={draftSrtUrl} download={`${clipFilename}-draft-captions.srt`} aria-describedby="draft-captions-note">Save draft trim captions (SRT)</a></p>}
             {draftSpeakerSrtUrl && <p><a className="button secondary" href={draftSpeakerSrtUrl} download={`${clipFilename}-draft-captions-speakers.srt`} aria-describedby="draft-captions-note">Save draft trim captions (SRT, speaker names as text)</a></p>}
+            {trimLyrics && <p><a className="button secondary" href={trimLyrics} download={`${clipFilename}-draft-trim-lyrics.lrc`} aria-describedby="draft-captions-note">Save trimmed lyrics (LRC)</a></p>}
             {draftCaptionTranscriptUrl && <p><a className="button secondary" href={draftCaptionTranscriptUrl} download={`${clipFilename}-draft-trim-transcript.txt`} aria-describedby="draft-captions-note">Save draft trim transcript (TXT)</a></p>}
-            <p id="draft-captions-note" className="trim-note">These files use the current trim and timing offset. TXT uses trim-relative times and supplied speaker names. Finished clips keep their original caption files.</p>
+            <p id="draft-captions-note" className="trim-note">These files use the current trim and timing offset. TXT and LRC include speaker names as text. Finished clips keep their original caption files.</p>
           </div>}
           <label className="video-tool-check">
             <input type="checkbox" checked={showSourceCaptions} disabled={busy || checking || importing || receiptLoading || captionFileLoading} onChange={event => setShowSourceCaptions(event.currentTarget.checked)}/>
