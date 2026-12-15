@@ -310,6 +310,15 @@ test("workflow searches return matching local controls without mixing unrelated 
   const { env } = await setup();
   for (const [q, path, steps] of [
     ["photos to PDF", "images", "open the file in Paperwork"],
+    ["make a GIF from photos", "images", "Set frame delays"],
+    ["animated GIF with captions", "images", "Processed images"],
+    ["add text to a picture", "images", "Make this image"],
+    ["meme", "images", "Meme outline"],
+    ["extract photo colors", "images", "Extract palette"],
+    ["editable swatches for LDraw", "images", ".excalidraw"],
+    ["website favicon", "images", "Make icons in Launch Kit"],
+    ["animated PNG", "images", "Use still"],
+    ["extract APNG frame", "images", "drops the animation"],
     ["strip EXIF", "images", "Strip metadata and verify"],
     ["sprite atlas", "images", "Phaser JSON"],
     ["make a contact sheet", "images", "contact sheet"],

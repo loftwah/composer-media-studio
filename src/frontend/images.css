@@ -119,6 +119,24 @@
   margin-top: 0.65rem;
 }
 
+.image-tool-picker {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.image-tool-picker label {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  flex: 1 1 10rem;
+  max-width: 20rem;
+}
+
+.image-tool-picker :is(select, button) { min-height: 44px; }
+.image-page :is(legend, h2, h3, summary, fieldset)[id] { scroll-margin-top: 6rem; }
+
 .image-source-actions,
 .image-control-actions {
   display: flex;

@@ -1204,6 +1204,17 @@ function Images() {
   const runningRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restorePickerFocus = useRef(false);
+  const toolPicker = useRef<HTMLSelectElement>(null);
+
+  // Preserve the source artwork fragment and edit state when moving between tools.
+  function openTool() {
+    const target = document.getElementById(toolPicker.current?.value ?? "");
+    if (!target) return;
+    if (target.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }
+
   const editHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
   const processAllRef = useRef<HTMLButtonElement | null>(null);
@@ -3696,6 +3707,26 @@ function Images() {
             }}
           />
         </label>
+        {selected && (
+          <div className="image-tool-picker">
+            <label>Find an image tool
+              <select ref={toolPicker}>
+                <option value="image-lettering">Meme or caption</option>
+                <option value="image-edit-settings">Resize and crop</option>
+                <option value="image-exact">Exact crop</option>
+                <option value="image-rotate">Rotate and flip</option>
+                <option value="image-light">Light and colour</option>
+                <option value="image-format">Output format</option>
+                <option value="image-palette">Palette for LDraw</option>
+                <option value="image-eyedropper">Eyedropper</option>
+                <option value="image-metadata-heading">Inspect metadata</option>
+                <option value="image-icon-kit-heading">Icons for Launch Kit</option>
+                <option value="image-gif">Animated GIF</option>
+              </select>
+            </label>
+            <button type="button" className="secondary" onClick={openTool}>Open tool</button>
+          </div>
+        )}
         <details className="image-base64-intake">
           <summary>Paste Base64 or data URI</summary>
           <p className="trim-note" id="image-base64-intake-note">
@@ -3860,7 +3891,7 @@ function Images() {
       </details>
 
       <section className="trim-work" aria-labelledby="image-icon-kit-heading">
-        <h2 id="image-icon-kit-heading">Site icon kit</h2>
+        <h2 id="image-icon-kit-heading" tabIndex={-1}>Site icon kit</h2>
         <p className="trim-note">
           Download your finished image here, then choose it as artwork in Launch Kit
           to make favicons, app icons and touch icons. Launch Kit opens in a new tab
@@ -3894,7 +3925,7 @@ function Images() {
                 : plan?.error ?? "Choose a usable size."}
             </p>
             <details className="image-lettering" key={selected.id}>
-              <summary>Add text to this image · Meme or caption{lettering.top.trim() || lettering.bottom.trim() ? " · On" : ""}</summary>
+              <summary id="image-lettering">Add text to this image · Meme or caption{lettering.top.trim() || lettering.bottom.trim() ? " · On" : ""}</summary>
               <fieldset className="image-controls" disabled={running || socialBusy}>
                 <label>Top text<input type="text" maxLength={96} value={lettering.top} onChange={e => changeLettering({ top: e.target.value })}/></label>
                 <label>Bottom text<input type="text" maxLength={96} value={lettering.bottom} onChange={e => changeLettering({ bottom: e.target.value })}/></label>
@@ -4492,7 +4523,7 @@ function Images() {
           </fieldset>
 
           <fieldset className="image-controls" aria-describedby="image-freeform-crop-note">
-            <legend>Exact crop (px)</legend>
+            <legend id="image-exact" tabIndex={-1}>Exact crop (px)</legend>
             <p className="trim-note" id="image-freeform-crop-note">
               Enter whole pixels from the upright image’s top-left corner. Use Original aspect with
               rotation, flips and straighten neutral.
@@ -4593,7 +4624,7 @@ function Images() {
           </fieldset>
 
           <fieldset className="image-controls">
-            <legend>Rotate, straighten and flip</legend>
+            <legend id="image-rotate" tabIndex={-1}>Rotate, straighten and flip</legend>
             <div className="image-control-actions">
               <button type="button" className="secondary" disabled={running} onClick={() => changeRotation(((settings.rotate + 3) % 4) as Settings["rotate"])}>Rotate left</button>
               <button type="button" className="secondary" disabled={running} onClick={() => changeRotation(((settings.rotate + 1) % 4) as Settings["rotate"])}>Rotate right</button>
@@ -4627,7 +4658,7 @@ function Images() {
           </fieldset>
 
           <fieldset className="image-controls">
-            <legend>Light and colour</legend>
+            <legend id="image-light" tabIndex={-1}>Light and colour</legend>
             <label>Preset
               <select value={presetIdFor(settings.adjust)} disabled={running} onChange={(event) => applyAdjustmentPreset(event.target.value)}>
                 {ADJUSTMENT_PRESETS.map((preset) => <option value={preset.id} key={preset.id}>{preset.label}</option>)}
@@ -4692,7 +4723,7 @@ function Images() {
           </fieldset>
 
           <fieldset className="image-controls">
-            <legend>Output</legend>
+            <legend id="image-format" tabIndex={-1}>Output</legend>
             <label>Format
               <select
                 value={settings.format}
@@ -4813,7 +4844,7 @@ function Images() {
           <p className="trim-note" role="status" aria-live="polite">{copyMessage}</p>
 
           <div className="image-colour-block">
-            <h3>Palette</h3>
+            <h3 id="image-palette" tabIndex={-1}>Palette</h3>
             <p className="trim-note">
               Up to {MAX_PALETTE_COLOURS} dominant colours from the source image.
               Fully transparent pixels are ignored, near-duplicates are merged, and
@@ -5049,7 +5080,7 @@ function Images() {
           </div>
 
           <div className="image-colour-block">
-            <h3>Eyedropper</h3>
+            <h3 id="image-eyedropper" tabIndex={-1}>Eyedropper</h3>
             {selected.result ? (
               <>
                 <p className="trim-note" id="image-eyedropper-help">
@@ -5268,7 +5299,7 @@ function Images() {
       {selected && (
         <section className="trim-work image-metadata" aria-labelledby="image-metadata-heading">
           <div className="image-section-head">
-            <h2 id="image-metadata-heading">Inspect metadata</h2>
+            <h2 id="image-metadata-heading" tabIndex={-1}>Inspect metadata</h2>
             <span>{selected.source.hasMetadata ? "metadata found" : "no declared metadata"}</span>
           </div>
           <dl className="image-facts">
@@ -5581,7 +5612,7 @@ function Images() {
           </p>
         )}
         <fieldset className="image-gif" aria-describedby="image-gif-note">
-          <legend>Make an animated GIF</legend>
+          <legend id="image-gif" tabIndex={-1}>Make an animated GIF</legend>
           <p className="trim-note" id="image-gif-note">
             Use {GIF_MIN_FRAMES}–{GIF_MAX_FRAMES} stills in batch order.
             Every frame uses the same square size and matte. The batch delay

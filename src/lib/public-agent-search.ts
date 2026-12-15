@@ -51,6 +51,16 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
 // Require every meaningful word to match the same task. Only explicit
 // trigger words select a recipe, so "image" keeps the general tool overview.
 const tasks = [
+  ["/tools/images", "gif", "animation animate photos pictures create captions delay looping speed",
+    "Add 2–8 still images. In Find an image tool choose Animated GIF, then Open tool. Set frame delays and choose Make GIF. To include captions, process the batch first and choose Processed images."],
+  ["/tools/images", "meme memes label text caption captions", "add photo picture write overlay top bottom",
+    "Add a photo. In Find an image tool choose Meme or caption, then Open tool. Enter top or bottom text and choose Meme outline or Dark label. Choose Make this image to see the result."],
+  ["/tools/images", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
+    "Add a photo. In Find an image tool choose Palette for LDraw, then Open tool. Choose Extract palette and Download editable swatches. Save any open LDraw work before opening the .excalidraw file."],
+  ["/tools/images", "favicon favicons icons icon", "app web website browser site touch",
+    "Download your finished image. In Find an image tool choose Icons for Launch Kit, then Open tool. Choose Make icons in Launch Kit and select the saved file there."],
+  ["/tools/images", "apng animated", "png webp still frame extract save convert",
+    "Add the animated PNG or WebP. Choose Use still to keep the default image your browser displays. This drops the animation."],
   ["/tools/images", "pdf paperwork", "photo photos jpeg png image images pages scans margins",
     "Add images and open Make a PDF from images. Choose paper size and margins, arrange the pages, then choose Make PDF. Download it and open the file in Paperwork to add text or a signature."],
   ["/tools/images", "exif gps metadata", "delete erase remove location camera data jpeg jpg lossless",
