@@ -201,7 +201,7 @@ test("the embed-code button keeps keyboard focus while it is building", () => {
 });
 
 test("the make-image button keeps keyboard focus while the canvas encodes", () => {
-  assert.match(workbench, /disabled=\{socialBusy \|\| adding \|\| sheetBusy \|\| importing \|\| !plan\?\.ok \|\| Boolean\(targetProblem\)\}\s+aria-disabled=\{running\}\s+onClick=\{\(\) => \{\s+if \(running\) return;\s+void runItems\(\[selected\]\);/);
+  assert.match(workbench, /disabled=\{logoLoading \|\| socialBusy \|\| adding \|\| sheetBusy \|\| importing \|\| !plan\?\.ok \|\| Boolean\(targetProblem\)\}\s+aria-disabled=\{running\}\s+onClick=\{\(\) => \{\s+if \(running\) return;\s+void runItems\(\[selected\]\);/);
 });
 
 test("the contact-sheet button keeps keyboard focus while its canvas encodes", () => {
@@ -211,7 +211,7 @@ test("the contact-sheet button keeps keyboard focus while its canvas encodes", (
 });
 
 test("the prepare-ZIP button keeps keyboard focus while its ZIP assembles", () => {
-  assert.match(workbench, /disabled=\{running \|\| socialBusy \|\| adding \|\| sheetBusy \|\| !doneItems\.length\}\s+aria-disabled=\{zipBusy\}\s+onClick=\{\(\) => \{\s+if \(zipBusy\) return;\s+void makeZip\(\);/);
+  assert.match(workbench, /disabled=\{logoLoading \|\| logoPending \|\| running \|\| socialBusy \|\| adding \|\| sheetBusy \|\| !doneItems\.length\}\s+aria-disabled=\{zipBusy\}\s+onClick=\{\(\) => \{\s+if \(zipBusy\) return;\s+void makeZip\(\);/);
   assert.match(workbench, /if \(!doneItems\.length \|\| batchExport \|\| addingRef\.current \|\| runningRef\.current \|\| socialController\.current\) return;/);
 });
 

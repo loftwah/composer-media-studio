@@ -1390,3 +1390,7 @@
 .mark-sizes img { object-fit: contain; flex: none; }
 
 .mark-body button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.image-watermark .watermark-preview { width: 64px; height: 64px; object-fit: contain; background: #838391; }
+.image-watermark label.button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.image-watermark input[type=range] { min-height: 44px; }

@@ -193,6 +193,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { createRoot } from "react-dom/client";
 import "./audio-trim.css";
 import "./images.css";
+import { drawWatermark, readWatermark, type Watermark, type Corner } from "./image-watermark";
 import { drawLettering, type Lettering } from "./image-lettering";
 import { PhotoPages } from "./photo-pages";
 
@@ -233,6 +234,7 @@ type AppliedCrop = {
 
 type RenderedImage = {
   lettered?: boolean;
+  watermarkKey?: string;
   blob: Blob;
   url: string;
   width: number;
@@ -325,6 +327,7 @@ type StrippedImage = {
 };
 
 type WorkItem = {
+  logo?: Watermark;
   lettering?: Lettering;
   id: string;
   file: File;
@@ -473,15 +476,21 @@ function renderedFileName(
   return `${safeStem(name)}-${result.width}x${result.height}.${extensionForImageMime(result.mime)}`;
 }
 
+function watermarkKey(mark?: Watermark) {
+  return mark && [mark.id, mark.corner, mark.size, mark.opacity].join("/");
+}
+
 function settingsKey(
   settings: Settings,
   cropRect: ImageBounds | null = null,
   cropKind: AppliedCrop["kind"] | null = null,
   lettering?: Lettering,
+  logo?: Watermark,
 ): string {
   return JSON.stringify({
     settings,
     cropRect,
+    watermark: watermarkKey(logo),
     ...(lettering && (lettering.top.trim() || lettering.bottom.trim()) ? { lettering } : {}),
     ...(cropRect && cropKind ? { cropKind } : {}),
   });
@@ -884,6 +893,10 @@ async function renderImage(
       context.fillStyle = frame.background;
       context.fillRect(0, 0, output.width, output.height);
     }
+    if (item.logo) {
+      await drawWatermark(context, item.logo);
+      if (signal.aborted) throw abortError();
+    }
     const lettered = !!(item.lettering?.top.trim() || item.lettering?.bottom.trim());
     if (lettered && item.lettering) drawLettering(context, item.lettering);
     // The matte is composited after the pixel adjustments so a chosen JPEG
@@ -967,7 +980,8 @@ async function renderImage(
       mime,
       sha256: digest,
       plan,
-      settingsKey: settingsKey(settings, cropRect, cropRect ? cropKind : null, item.lettering),
+      settingsKey: settingsKey(settings, cropRect, cropRect ? cropKind : null, item.lettering, item.logo),
+      watermarkKey: watermarkKey(item.logo),
       lettered,
       settings: actualSettings,
       sourceWidth,
@@ -1365,8 +1379,49 @@ function Images() {
     : activeTrim
       ? "alpha-trim"
       : null;
-  const currentSettingsKey = settingsKey(selectedSettings, keyedCrop, keyedCropKind, selected?.lettering);
+  const currentSettingsKey = settingsKey(selectedSettings, keyedCrop, keyedCropKind, selected?.lettering, selected?.logo);
   const lettering: Lettering = selected?.lettering ?? { top: "", bottom: "", style: "outline", size: "regular" };
+  const logo = selected?.logo;
+  const logoRun = useRef(0);
+  const [logoUrl, setLogoUrl] = useState("");
+  const [logoLoading, setLogoLoading] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  useLayoutEffect(() => {
+    setLogoLoading(false);
+    setLogoError("");
+    return () => { logoRun.current++; };
+  }, [selectedId]);
+  useLayoutEffect(() => {
+    const url = logo ? URL.createObjectURL(logo.file) : "";
+    setLogoUrl(url);
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [logo?.file]);
+
+  function setLogo(next?: Watermark, all = false) {
+    logoRun.current++;
+    setLogoLoading(false);
+    setLogoError("");
+    clearSocial();
+    changeZipReceipts(includeZipReceipts);
+    setItems(previous => previous.map(item => all || item.id === selectedId ? { ...item, logo: next } : item));
+    if (all) setMessage("Logo copied to every image in this batch. Choose Process all to make new copies.");
+  }
+
+  async function chooseLogo(file: File) {
+    const attempt = ++logoRun.current;
+    setLogoLoading(true);
+    setLogoError("");
+    try {
+      const next = await readWatermark(file);
+      if (attempt === logoRun.current) setLogo(next);
+    } catch {
+      if (attempt === logoRun.current) setLogoError("Choose a readable still PNG up to 1024 px on each side and 4 MiB." +
+        (logo ? " The previous logo is still selected." : ""));
+    } finally {
+      if (attempt === logoRun.current) setLogoLoading(false);
+    }
+  }
+
   function changeLettering(patch: Partial<Lettering> | null) {
     if (!selected || running || socialBusy) return;
     if (socialZip?.itemId === selected.id) clearSocial();
@@ -1484,7 +1539,7 @@ function Images() {
   const invalidQualityItem = items.find(hasInvalidQuality);
   const controlsAreOriginal =
     settingsKey(settings) === settingsKey(DEFAULT_SETTINGS) && !trim &&
-    !hasItemOverride && !items.some((item) => item.manualCrop !== undefined || item.lettering);
+    !hasItemOverride && !items.some((item) => item.manualCrop !== undefined || item.lettering || item.logo);
   const requestedTargetBytes = targetBytesFor(selectedSettings);
   const targetProblem =
     requestedTargetBytes === null
@@ -1513,6 +1568,7 @@ function Images() {
     snippets && selected?.result?.sha256 === snippets.key ? snippets.data : null;
   const snippetText = visibleSnippets ? visibleSnippets.snippets[snippetKind] : "";
   const doneItems = items.filter((item) => item.result);
+  const logoPending = doneItems.some(item => item.result?.watermarkKey !== watermarkKey(item.logo));
   // Only the selected set of bytes affects the animation. Completing an edit
   // must not retire an original-source GIF, or swap a missing result for a source.
   const gifSourceKey = items.map(item => gifProcessed
@@ -3111,7 +3167,9 @@ function Images() {
   }
 
   function resetControls(): void {
-    if (selected?.lettering && !socialBusy) clearSocial();
+    if (items.some(item => item.logo)) changeZipReceipts(includeZipReceipts);
+    if ((selected?.lettering || selected?.logo) && !socialBusy) clearSocial();
+    setLogoError("");
     setSettings(DEFAULT_SETTINGS);
     setItems((previous) =>
       previous.map((item) =>
@@ -3120,10 +3178,11 @@ function Images() {
         item.qualityOverride !== undefined ||
         item.cropAspectOverride !== undefined ||
         item.cropAnchorOverride !== undefined ||
-        item.manualCrop !== undefined || item.lettering
+        item.manualCrop !== undefined || item.lettering || item.logo
           ? {
               ...item,
               lettering: undefined,
+              logo: undefined,
               formatOverride: undefined,
               longEdgeOverride: undefined,
               qualityOverride: undefined,
@@ -3760,6 +3819,7 @@ function Images() {
           <div className="image-tool-picker">
             <label>Find an image tool
               <select ref={toolPicker}>
+                <option value="image-watermark">Logo watermark</option>
                 <option value="image-lettering">Meme or caption</option>
                 <option value="image-edit-settings">Resize and crop</option>
                 <option value="image-exact">Exact crop</option>
@@ -3992,6 +4052,41 @@ function Images() {
                 ? `Planned result: ${plan.outputWidth} × ${plan.outputHeight} px${activeManualCrop ? ` · manual crop ${activeManualCrop.width} × ${activeManualCrop.height} px from left ${activeManualCrop.x}, top ${activeManualCrop.y}` : activeTrim ? ` · trimmed from ${plan.rotatedWidth} × ${plan.rotatedHeight} px` : ""}${plan.aspectDistorted ? " · exact dimensions change the aspect" : ""}${plan.upscaled ? " · enlarged by resampling; no detail is invented" : ""}.`
                 : plan?.error ?? "Choose a usable size."}
             </p>
+            <details key={"watermark-" + selected.id} className="image-lettering image-watermark">
+              <summary id="image-watermark">Logo watermark{logo ? " · On" : ""}</summary>
+              <fieldset className="image-controls" disabled={logoLoading || running || socialBusy || adding || importing || !!batchExport}>
+                <div>
+                  <p className="trim-note">Use a transparent PNG or one you saved from Make a single-colour mark. Keep it at or below 4 MiB and up to 1024 px on each side.</p>
+                  <label className="button secondary">Choose logo PNG
+                    <input className="sr-only" type="file" accept="image/png" onChange={e => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void chooseLogo(file);
+                    }}/>
+                  </label>
+                  {logoLoading && <p role="status">Checking logo…</p>}
+                  {logoError && <p role="alert">{logoError}</p>}
+                </div>
+                {logo && <>
+                  <div>
+                    {logoUrl && <img className="watermark-preview" src={logoUrl} alt="Selected logo"/>}
+                    <label>Logo corner<select value={logo.corner} onChange={e => setLogo({ ...logo, corner: e.target.value as Corner })}>
+                      <option value="top-left">Top left</option><option value="top-right">Top right</option>
+                      <option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+                    </select></label>
+                  </div>
+                  <label>Logo size · {logo.size}% of short side<input type="range" min="5" max="40" value={logo.size}
+                    onChange={e => setLogo({ ...logo, size: +e.target.value })}/></label>
+                  <label>Logo opacity · {logo.opacity}%<input type="range" min="5" max="100" step="5" value={logo.opacity}
+                    onChange={e => setLogo({ ...logo, opacity: +e.target.value })}/></label>
+                  <p className="trim-note">Choose Make this image to check the corner. New social sizes use it too. Check for overlap if you added a caption.</p>
+                  <div className="image-control-actions">
+                    {items.length > 1 && <button className="secondary" type="button" onClick={() => setLogo(logo, true)}>Use this logo on all {items.length} images</button>}
+                    <button className="secondary" type="button" onClick={() => setLogo(undefined)}>Remove from this image</button>
+                  </div>
+                </>}
+              </fieldset>
+            </details>
             <details className="image-lettering" key={selected.id}>
               <summary id="image-lettering">Add text to this image · Meme or caption{lettering.top.trim() || lettering.bottom.trim() ? " · On" : ""}</summary>
               <fieldset className="image-controls" disabled={running || socialBusy}>
@@ -4013,7 +4108,7 @@ function Images() {
             <div className="image-control-actions">
               <button
                 type="button"
-                disabled={socialBusy || adding || sheetBusy || importing || !plan?.ok || Boolean(targetProblem)}
+                disabled={logoLoading || socialBusy || adding || sheetBusy || importing || !plan?.ok || Boolean(targetProblem)}
                 aria-disabled={running}
                 onClick={() => {
                   if (running) return;
@@ -4029,7 +4124,7 @@ function Images() {
               <button
                 type="button"
                 className="quiet"
-                disabled={running || adding || socialBusy || controlsAreOriginal}
+                disabled={logoLoading || running || adding || socialBusy || controlsAreOriginal}
                 aria-describedby="image-reset-note"
                 onClick={resetControls}
               >
@@ -4203,6 +4298,7 @@ function Images() {
                       metadata: "canvas re-encode",
                     })}
                   </p>
+                  {selected.result.watermarkKey && <p className="trim-note">This download includes a logo. The receipt omits its artwork.</p>}
                   {selected.result.lettered && <p className="trim-note">Text is part of the exported pixels. The receipt omits the wording.</p>}
                   {selected.result.adjustChanged > 0 && (
                     <p className="trim-note">
@@ -4434,7 +4530,7 @@ function Images() {
               <button
                 type="button"
                 className="secondary"
-                disabled={running || socialBusy || Boolean(batchExport) || adding || !socialReady || manualCropApplied}
+                disabled={logoLoading || running || socialBusy || Boolean(batchExport) || adding || !socialReady || manualCropApplied}
                 aria-describedby="image-social-kit-note"
                 ref={makeSocialKitRef}
                 onClick={() => void makeSocialKit()}
@@ -5531,11 +5627,12 @@ function Images() {
               : "Process at least two PNGs to plan the atlas.")}
           </p>
         )}
+        {logoPending && <p className="notice calm" role="status">A logo changed. Process the affected images again before preparing the ZIP. Earlier downloads still use their old settings.</p>}
         <div className="image-control-actions">
           <button
             type="button"
             ref={processAllRef}
-            disabled={socialBusy || adding || sheetBusy || importing || !items.length || !plan?.ok || Boolean(batchTargetProblem) || Boolean(invalidLongEdgeItem) || Boolean(invalidQualityItem) || itemsWithAppliedCrop.length > 0}
+            disabled={logoLoading || socialBusy || adding || sheetBusy || importing || !items.length || !plan?.ok || Boolean(batchTargetProblem) || Boolean(invalidLongEdgeItem) || Boolean(invalidQualityItem) || itemsWithAppliedCrop.length > 0}
             aria-disabled={running}
             onClick={() => {
               if (running) return;
@@ -5548,7 +5645,7 @@ function Images() {
           <button
             type="button"
             className="secondary"
-            disabled={running || socialBusy || adding || sheetBusy || !doneItems.length}
+            disabled={logoLoading || logoPending || running || socialBusy || adding || sheetBusy || !doneItems.length}
             aria-disabled={zipBusy}
             onClick={() => {
               if (zipBusy) return;

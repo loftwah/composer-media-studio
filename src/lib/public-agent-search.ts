@@ -55,6 +55,8 @@ const tasks = [
     "Choose Make this image. Open Cover, mosaic or blur an area and choose Solid cover. Draw over the private details, choose Make redacted PNG and check every area. Open PDF from this redacted PNG for a single page in Paperwork. Adding the PNG to the batch keeps the original too."],
   ["/tools/images", "gif", "animation animate photos pictures create captions delay looping speed reverse bounce",
     "Add 2–8 still images. In Find an image tool choose Animated GIF, then Open tool. Set frame delays and choose a playback order. Reverse plays from the end. Back and forth returns through the middle frames. Choose Make GIF. To include captions, process the batch first and choose Processed images."],
+  ["/tools/images", "watermark watermarks", "add logo png photo image batch corner transparent pictures",
+    "Add photos. In Find an image tool choose Logo watermark, then Open tool. Choose a still PNG up to 1024 px and 4 MiB. Set the corner, size and opacity. Choose Make this image. For a batch, copy the logo to all images and choose Process all."],
   ["/tools/images", "meme memes label text caption captions", "add photo picture write overlay top bottom",
     "Add a photo. In Find an image tool choose Meme or caption, then Open tool. Enter top or bottom text and choose Meme outline or Dark label. Choose Make this image to see the result."],
   ["/tools/images", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
