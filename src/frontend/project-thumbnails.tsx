@@ -87,10 +87,17 @@ function PreferredHandoff({ row, read, run, disabled, expanded }: {
     <summary>Preferred handoff · {name}</summary>
     <p><strong>{pair.title}</strong></p>
     <p className="small">This ZIP uses the saved title, alt text if present, a 1280 × 720 PNG and a record of the crop and file hashes. It leaves out the film, private notes and later edits. Check rights and credits before publishing.</p>
-    {urls ? <div className="row">
-      <img src={urls.png} width="192" height="108" alt={pair.alt || "Saved thumbnail crop"}/>
-      <a className="button" href={urls.zip} download={`thumbnail-r${row.revision}-${id}.zip`}>Download preferred ZIP</a>
-    </div> : <button type="button" disabled={disabled} onClick={() => void run(prepare)}>Prepare preferred ZIP</button>}
+    {urls ? <>
+      <div className="row">
+        <img src={urls.png} width="192" height="108" alt={pair.alt || "Saved thumbnail crop"}/>
+        <a className="button" href={urls.zip} download={`thumbnail-r${row.revision}-${id}.zip`}>Download preferred ZIP</a>
+      </div>
+      <p className="small">For a 1200 × 630 link preview, download this ZIP and choose it in Launch Kit.
+        You can adjust the crop before saving. The file stays on your device.</p>
+      <div><a className="button secondary" href="https://composer.loftwah.com/launch-kit#studio-card" target="_blank" rel="noopener noreferrer">
+        Open Launch Kit<span className="sr-only"> in a new tab</span>
+      </a></div>
+    </> : <button type="button" disabled={disabled} onClick={() => void run(prepare)}>Prepare preferred ZIP</button>}
   </details>;
 }
 
