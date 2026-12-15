@@ -1,3 +1,4 @@
+import { PhraseTrim } from "./phrase-trim";
 import { OriginalFrame } from "./original-frame";
 import {FrameSheet} from "./frame-sheet";
 import {timeScript} from "./script-captions.ts";
@@ -52,7 +53,7 @@ type Quality = keyof typeof sizes;
 type Shape = keyof typeof sizes.standard;
 type Fit = "cover" | "contain";
 type CaptionDraft = Readonly<{ name: string; sourceSha256: string; cues: ImportedCue[]; local: boolean }>;
-type CueAudition = Readonly<{ video: HTMLVideoElement; sourceIndex: number; startMs: number; endMs: number }>;
+type CueAudition = Readonly<{ video: HTMLVideoElement; sourceIndex: number | null; startMs: number; endMs: number }>;
 // Display-only cue look for the original-video preview. It never reaches the
 // VTT, track, downloads, receipt or export.
 type CaptionPreviewContrast = "default" | "contrast";
@@ -225,6 +226,7 @@ function VideoClip() {
   // truth for native media events and frame ticks; state only paints the button
   // and status. No effect starts playback.
   const [cueAudition, setCueAudition] = useState<CueAudition | null>(null);
+  const [trimStatus,setTrimStatus] = useState("");
   const [cueAuditionStatus, setCueAuditionStatus] = useState("");
   const sourceVideo = useRef<HTMLVideoElement>(null);
   const sourceCaptions = useRef<HTMLTrackElement>(null);
@@ -293,7 +295,7 @@ function VideoClip() {
   }, []);
   useEffect(() => {
     const stopWhenHidden = () => {
-      if (document.hidden) stopCueAudition("Cue playback stopped when this tab was hidden.");
+      if (document.hidden) stopCueAudition("Playback stopped when this tab was hidden.");
     };
     document.addEventListener("visibilitychange", stopWhenHidden);
     return () => {
@@ -417,7 +419,8 @@ function VideoClip() {
   useEffect(() => {
     if (cueAuditionKeyRef.current === cueAuditionKey) return;
     cueAuditionKeyRef.current = cueAuditionKey;
-    stopCueAudition("Cue audition stopped because the trim, captions or video changed.");
+    setTrimStatus("");
+    stopCueAudition("Playback stopped because the trim, captions or video changed.");
   }, [cueAuditionKey]);
   // Split reads the saved draft cue, not the unsaved edit fields, so its Undo
   // and digest describe exactly the cue the review row opened. The chosen
@@ -906,7 +909,7 @@ function VideoClip() {
   // stop it and say why rather than leave audio over a hidden row.
   function showCueView(view: "trim" | "source") {
     if (view === cueView) return;
-    if (view === "source") stopCueAudition("Cue audition stopped because the cue view changed.");
+    if (view === "source") stopCueAudition("Playback stopped because the cue view changed.");
     setCueView(view);
   }
   // One plain-text cue at original-video seconds. Validation and overlap checks
@@ -1200,24 +1203,26 @@ function VideoClip() {
     cueAuditionFrame.current = 0;
     active.video.pause();
     setCueAudition(null);
-    setCueAuditionStatus(status);
+    if (active.sourceIndex === null) setTrimStatus(status);
+    else setCueAuditionStatus(status);
   }
   // The cue window has played through: pause and land exactly on its end so the
   // next native play starts where the cue really ends, not a frame past it.
   function finishCueAudition() {
     const active = cueAuditionRef.current;
     if (!active) return;
-    stopCueAudition("Cue playback stopped at the cue end.");
+    stopCueAudition(active.sourceIndex === null ? "Trim preview finished." : "Cue playback stopped at the cue end.");
     try { active.video.currentTime = active.endMs / 1000; } catch { /* keep the reached frame */ }
   }
   // Play only the selected cue's real source intersection on the existing
   // source element. The request token makes an older play promise harmless when
   // a new cue, jump, edit or pause has taken over while it was pending.
-  async function playOriginalCue(cue: { sourceIndex: number; from: number; to: number; sourceStartMs: number }) {
+  async function playOriginalCue(cue: { sourceIndex: number | null; from: number; to: number; sourceStartMs: number }) {
     if (busy || checking || importing || receiptLoading || captionLoading || captionFileLoading) return;
     const video = sourceVideo.current;
     const range = cueAuditionWindow(cue, Math.round(duration * 1000));
     if (!video || !range) {
+      if (cue.sourceIndex === null) return setTrimStatus("Choose a longer trim.");
       setCueAuditionStatus("This cue cannot be played from the original video. Check the trim and timing offset.");
       return;
     }
@@ -1226,19 +1231,20 @@ function VideoClip() {
     const active: CueAudition = { video, sourceIndex: cue.sourceIndex, ...range };
     cueAuditionRef.current = active;
     setCueAudition(active);
-    setCueAuditionStatus(`Playing cue ${clipTimeStamp(cue.from)}–${clipTimeStamp(cue.to)} from the original video.`);
+    if (cue.sourceIndex === null) setTrimStatus("Playing the selected range from the original video.");
+    else setCueAuditionStatus(`Playing cue ${clipTimeStamp(cue.from)}–${clipTimeStamp(cue.to)} from the original video.`);
     video.pause();
     try {
       video.currentTime = range.startMs / 1000;
     } catch {
-      stopCueAudition("Could not move the original video to this cue. Use the original video controls instead.");
+      stopCueAudition("Could not move the original video to this time. Use the original video controls instead.");
       return;
     }
     try {
       await video.play();
     } catch {
       if (request !== cueAuditionRequest.current) return;
-      stopCueAudition("Could not play this cue in this browser. Use the original video controls instead.");
+      stopCueAudition("Could not play this selection in this browser. Use the original video controls instead.");
       return;
     }
     if (request !== cueAuditionRequest.current || cueAuditionRef.current !== active) return;
@@ -1259,7 +1265,7 @@ function VideoClip() {
   }
   function pauseSourceVideo(video: HTMLVideoElement) {
     if (video.paused && cueAuditionRef.current?.video === video)
-      stopCueAudition("Cue playback paused.");
+      stopCueAudition("Playback paused.");
   }
   // A native-control or waveform seek outside the playing cue clears it instead
   // of silently playing unrelated seconds. The start seek is inside the window.
@@ -1268,21 +1274,21 @@ function VideoClip() {
     if (active?.video !== video || !Number.isFinite(video.currentTime)) return;
     const atMs = Math.round(video.currentTime * 1000);
     if (atMs < active.startMs - 50 || atMs > active.endMs + 50)
-      stopCueAudition("Cue audition stopped because the playhead moved outside the cue.");
+      stopCueAudition("Playback stopped because the playhead moved outside the selected range.");
   }
   function endSourceVideo(video: HTMLVideoElement) {
     if (cueAuditionRef.current?.video === video) stopCueAudition("The original video ended.");
   }
   function failSourceVideo(video: HTMLVideoElement) {
     if (cueAuditionRef.current?.video === video)
-      stopCueAudition("Could not play this cue in this browser. Use the original video controls instead.");
+      stopCueAudition("Could not play this selection in this browser. Use the original video controls instead.");
   }
   // One source-seek path for the caption review and the waveform range: pause
   // the existing preview player and move its own clock, never a second decoder.
   function seekOriginalVideo(sourceSeconds: number) {
     const video = sourceVideo.current;
     if (!video || !Number.isFinite(sourceSeconds)) return;
-    stopCueAudition("Cue audition stopped because the playhead moved.");
+    stopCueAudition("Playback stopped because the playhead moved.");
     video.pause();
     video.currentTime = Math.min(Math.max(sourceSeconds, 0), duration);
   }
@@ -1322,7 +1328,7 @@ function VideoClip() {
   function setTrimFromPlayhead(boundary: "start" | "end") {
     const video = sourceVideo.current;
     if (!video || video.readyState < HTMLMediaElement.HAVE_METADATA) return;
-    const time = Math.min(duration, Math.round(video.currentTime * 100) / 100);
+    const time = Math.min(duration, Math.round(video.currentTime * 1000) / 1000);
     if (boundary === "start") setStart(time);
     else setEnd(time);
   }
@@ -1600,7 +1606,7 @@ function VideoClip() {
       <div className="clip-trim-points" role="group" aria-label="Clip start and end" aria-describedby="clip-timing-status">
         <div className="clip-trim-point">
           <label>Start (seconds)
-            <input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading}
+            <input type="number" min="0" max={duration} step="0.001" disabled={busy || importing || receiptLoading}
               value={Number.isNaN(start) ? "" : start} onChange={event => setStart(event.target.valueAsNumber)}/>
           </label>
           <button type="button" className="secondary" disabled={busy || importing || receiptLoading}
@@ -1608,14 +1614,24 @@ function VideoClip() {
         </div>
         <div className="clip-trim-point">
           <label>End (seconds)
-            <input type="number" min="0" max={duration} step="0.01" disabled={busy || importing || receiptLoading}
+            <input type="number" min="0" max={duration} step="0.001" disabled={busy || importing || receiptLoading}
               value={Number.isNaN(end) ? "" : end} onChange={event => setEnd(event.target.valueAsNumber)}/>
           </label>
           <button type="button" className="secondary" disabled={busy || importing || receiptLoading}
             onClick={() => setTrimFromPlayhead("end")}>Set end here</button>
         </div>
+        <div className="video-tool-actions">
+          <button type="button" disabled={!validTrim || busy || checking || importing || receiptLoading || captionLoading || captionFileLoading}
+            onClick={() => {
+              if (cueAudition?.sourceIndex === null) return stopCueAudition("Trim preview stopped.");
+              void playOriginalCue({sourceIndex:null, sourceStartMs:Math.round(start*1000), from:Math.round(start*1000),to:Math.round(end*1000)});
+              sourceVideo.current?.scrollIntoView({block:"center",behavior:"instant"});
+            }}>{cueAudition?.sourceIndex === null ? "Stop trim" : "Play trim"}</button>
+          <span role="status" className="trim-note">{trimStatus}</span>
+        </div>
+        <PhraseTrim key={source} start={start} end={end} duration={duration} limit={MAX_CLIP_SECONDS} disabled={busy || importing || receiptLoading} apply={setEnd}/>
         <p id="clip-timing-status" className="clip-timing-status" role="status" data-invalid={validTrim ? undefined : true}>
-          {validTrim ? `Clip length ${(end - start).toFixed(2)} seconds` : timingProblem}
+          {validTrim ? `Clip length ${(end - start).toFixed(3)} seconds` : timingProblem}
         </p>
       </div>
       {validTrim && <FrameSheet key={JSON.stringify([source,start,end])} file={file} start={start} end={end} demo={frameDemo && start===0 && end===duration} seek={seconds=>{seekOriginalVideo(seconds);sourceVideo.current?.scrollIntoView({block:"center",behavior:"instant"})}}/>}

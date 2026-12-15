@@ -114,3 +114,7 @@
 .trim-work .frame-pick { display:flex; justify-content:center; align-items:center; gap:.45rem; min-height:44px; cursor:pointer; }
 .trim-work .frame-pick input { width:1.2rem; height:1.2rem; margin:0; accent-color:var(--accent); }
 .trim-work .frame-pick:has(:checked) { font-weight:700; text-decoration:underline; text-underline-offset:.22em; }
+.phrase-trim, .clip-trim-points > .video-tool-actions { grid-column: 1 / -1; }
+.phrase-trim summary { cursor:pointer; font-weight:700; padding-block:.65rem; }
+.phrase-trim .clip-trim-point { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.phrase-trim .trim-note { margin-block:.6rem; }

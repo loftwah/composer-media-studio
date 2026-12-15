@@ -17,3 +17,12 @@ export function beatGrid<T extends Timed>(scenes: T[], bpm: number, anchorMs: nu
   }
   return scenes.map((s,i) => ({ ...s, startMs: times[i], endMs: times[i+1] }));
 }
+
+// Anchor the entire phrase to the selected start. Round only the final
+// boundary so fractional tempos do not drift over a long run of beats.
+export function phraseEnd(start: number, bpm: number, beats: number, duration: number, limit: number) {
+  if (![start, bpm, duration, limit].every(Number.isFinite) || start < 0 ||
+      bpm < 30 || bpm > 300 || !Number.isSafeInteger(beats) || beats < 1) return null;
+  const end = Math.round(start * 1000 + beats * 60000 / bpm) / 1000;
+  return end > duration || end - start > limit ? null : end;
+}
