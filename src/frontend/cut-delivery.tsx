@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { MediaAssetV1 } from './contracts';
 import type { CaptionCue } from './local-captions';
 import type { CutFile, ExportOptions } from './cut-export';
-import type { CutPlan } from './cut-clock';
+import { renderedSongTime, type CutPlan } from './cut-clock';
 
 export type Delivery = {
   projectId: string;
@@ -10,7 +10,21 @@ export type Delivery = {
   onSaved: (asset: MediaAssetV1, format: string) => void;
 };
 
-function Download({ file, plan, delivery }: { file: CutFile; plan: CutPlan; delivery: Delivery }) {
+function Download({ file, plan, delivery, locate }: {
+  file: CutFile;
+  plan: CutPlan;
+  delivery: Delivery;
+  locate?: (ms: number) => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [captions, setCaptions] = useState('');
+  const { range } = file;
+  useEffect(() => {
+    if (!range?.track) return;
+    const url = URL.createObjectURL(range.track);
+    setCaptions(url);
+    return () => URL.revokeObjectURL(url);
+  }, [range]);
   const { revision } = plan;
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
@@ -47,8 +61,16 @@ function Download({ file, plan, delivery }: { file: CutFile; plan: CutPlan; deli
   return (
     <div className="cut-file">
       {url && file.name.endsWith('.mp4') && (
-        <video controls playsInline preload="metadata" src={url} aria-label={'Rendered ' + file.name} />
+        <video ref={video} controls playsInline preload="metadata" src={url} aria-label={'Rendered ' + file.name}>
+          {captions && <track kind="captions" label="Saved captions" src={captions} default />}
+        </video>
       )}
+      {range && <button type="button" className="secondary" disabled={!locate}
+        onClick={() => {
+          if (!video.current || !locate) return;
+          video.current.pause();
+          locate(renderedSongTime(range.start, range.end, video.current.currentTime));
+        }}>Find in timeline</button>}
       {url && file.name.endsWith('.jpg') && <img src={url} alt={file.name + ' opening frame'} />}
       <a href={url} download={`r${revision}-${file.name}`}>
         {file.name} · {Math.max(1, Math.round(file.blob.size / 1024))} KB
@@ -74,6 +96,7 @@ export function CutDelivery({
   blocked,
   fit,
   stop,
+  locate,
 }: {
   delivery: Delivery;
   plan: CutPlan;
@@ -82,6 +105,7 @@ export function CutDelivery({
   blocked: string;
   fit: ExportOptions['fit'];
   stop: () => void;
+  locate: (ms: number) => void;
 }) {
   const [quality, setQuality] = useState<ExportOptions['quality']>('hd');
   const [teaser, setTeaser] = useState(0);
@@ -128,6 +152,10 @@ export function CutDelivery({
       setWorking(false);
     }
   }
+  const packages = files.filter(file => file.name.endsWith('.zip') || file.name.endsWith('.json'));
+  const renders = files.flatMap(({ range, name }) =>
+    range ? [{ ...range, format: name.split('.')[0] }] : [],
+  );
   return (
     <details className="scene-media-review cut-delivery">
       <summary>Export film and release kit</summary>
@@ -164,7 +192,7 @@ export function CutDelivery({
         {cues.length > 0 && (
           <label className="song-check">
             <input type="checkbox" checked={burn} onChange={(e) => setBurn(e.target.checked)} /> Burn captions
-            into video. The kit also includes matching WebVTT files.
+            into video. Both options include WebVTT for captioned cuts and SRT when the words and timings convert exactly.
           </label>
         )}
         {blocked && <p role="status">{blocked}</p>}
@@ -183,9 +211,18 @@ export function CutDelivery({
         </button>
       )}
       <p role="status">{message}</p>
+      {packages.length > 0 && <div className="row">
+        {packages.map(file => <Download key={file.name} file={file} plan={plan} delivery={delivery} />)}
+      </div>}
+      {renders.length > 0 && <p className="small">Pause a rendered video and choose Find in timeline to check that moment against the original song.</p>}
       <div className="cut-downloads">
-        {files.map((file) => (
-          <Download key={file.name} file={file} plan={plan} delivery={delivery} />
+        {renders.map(render => (
+          <div className="cut-file" key={render.format}>
+            <strong>{render.format} · {render.start / 1000}–{render.end / 1000}s in song</strong>
+            {files.filter(file => file.name.startsWith(render.format + '.')).map(file => (
+              <Download key={file.name} file={file} plan={plan} delivery={delivery} locate={blocked ? undefined : locate} />
+            ))}
+          </div>
         ))}
       </div>
     </details>

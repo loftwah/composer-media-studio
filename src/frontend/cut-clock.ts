@@ -234,3 +234,9 @@ export function replayCut(plan: CutPlan, assets: MediaAssetV1[], text: string): 
     throw new Error('The cut needs continuous scene times without gaps or overlaps.');
   return scenes;
 }
+
+// The social formats can start on any scene. Their video clock starts at zero,
+// while the editor is on the original song clock. Keep seeks inside this cut.
+export function renderedSongTime(startMs: number, endMs: number, seconds: number) {
+  return Math.max(startMs, Math.min(endMs - 1, startMs + Math.round(seconds * 1000)));
+}

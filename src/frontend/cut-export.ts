@@ -1,3 +1,4 @@
+import { srtForClipVtt } from './clip-captions';
 import type { MediaAssetV1, CompositionV1 } from './contracts';
 import type { CaptionCue } from './local-captions';
 import type { FrameAspect, FrameFit, FrameQuality } from './local-framing';
@@ -39,7 +40,8 @@ function segment(source: AudioBuffer, start: number, end: number) {
   return out;
 }
 
-export type CutFile = { name: string; blob: Blob };
+type RenderedRange = { start: number; end: number; track?: Blob };
+export type CutFile = { name: string; blob: Blob; range?: RenderedRange };
 export type ExportOptions = {
   fit: FrameFit | 'soft';
   quality: FrameQuality;
@@ -96,9 +98,9 @@ export async function exportCut(
   progress('Decoding the selected song…');
   const decoded = await decodeSong(song, signal);
   const files: CutFile[] = [];
-  const add = (name: string, blob: Blob) => {
+  const add = (name: string, blob: Blob, range?: RenderedRange) => {
     signal.throwIfAborted();
-    const file = { name, blob };
+    const file = { name, blob, range };
     files.push(file);
     ready(file);
   };
@@ -144,12 +146,16 @@ export async function exportCut(
       segment(decoded, start, end),
       options.fit === 'soft',
     );
-    add(name + '.mp4', mp4);
-    if (options.kit) {
-      add(name + '.jpg', await poster(mp4, signal));
-      if (cues.some((c) => c.endMs > start && c.startMs < end))
-        add(name + '.vtt', new Blob([subtitleTrack(cues, start, end)], { type: 'text/vtt' }));
+    const vtt = cues.some((c) => c.endMs > start && c.startMs < end)
+      ? subtitleTrack(cues, start, end) : null;
+    const track = vtt ? new Blob([vtt], { type: 'text/vtt' }) : undefined;
+    add(name + '.mp4', mp4, { start, end, track: options.burn ? undefined : track });
+    if (track) {
+      add(name + '.vtt', track);
+      const srt = srtForClipVtt(vtt, end - start);
+      if (srt) add(name + '.srt', new Blob([srt], { type: 'application/x-subrip' }));
     }
+    if (options.kit) add(name + '.jpg', await poster(mp4, signal));
   }
   if (!options.kit) return;
   progress('Packing the files…');

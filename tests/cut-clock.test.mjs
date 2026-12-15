@@ -8,6 +8,7 @@ import {
   matchEmptyScenes,
   moveCut,
   subtitleTrack,
+  renderedSongTime,
   suggestCuts,
 } from '../src/frontend/cut-clock.ts';
 import { previewTakeFit } from '../src/frontend/song-fit.ts';
@@ -133,4 +134,10 @@ test('replay binds the private project media and ignores untrusted directions, I
   }
   receipt.songSha256 = 'a'.repeat(64);
   assert.throws(restore);
+});
+
+test('a rendered teaser maps back to the song, including its last frame', () => {
+  assert.equal(renderedSongTime(5250, 9200, 1.125), 6375);
+  assert.equal(renderedSongTime(5250, 9200, 3.95), 9199);
+  assert.equal(renderedSongTime(5250, 9200, -0.02), 5250);
 });

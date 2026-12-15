@@ -631,6 +631,12 @@ function Stage({
         fit={fit}
         blocked={block}
         stop={pause}
+        locate={ms => {
+          pause();
+          seek(ms);
+          playhead.current?.focus({ preventScroll: true });
+          playhead.current?.scrollIntoView({ block: 'center' });
+        }}
       />
     </section>
   );
