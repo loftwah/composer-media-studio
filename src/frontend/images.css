@@ -1387,4 +1387,6 @@
   border-radius: var(--radius);
 }
 .mark-sizes > div + div { background: #151525; }
-.mark-sizes img { max-width: 100%; height: auto; }
+.mark-sizes img { object-fit: contain; flex: none; }
+
+.mark-body button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }

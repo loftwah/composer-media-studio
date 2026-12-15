@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
-import { markSvg, readMarkSettings, traceMark, type MarkOptions } from "./image-mark";
+import { useEffect, useRef, useState } from "react";
+import { createZip, ZIP_MIME } from "./image-zip";
+import { markDimensions, markSvg, readMarkSettings, traceMark, type MarkOptions } from "./image-mark";
 
 type Finished = { blob: Blob; width: number; height: number; sha256: string };
 
 async function makeMark(source: Finished, options: MarkOptions) {
-  const {width, height} = source;
+  const {width, height} = markDimensions(source.width, source.height);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -12,19 +13,25 @@ async function makeMark(source: Finished, options: MarkOptions) {
   if (!context) throw Error("This browser cannot draw the mark.");
   const input = await createImageBitmap(source.blob);
   try {
-    context.drawImage(input, 0, 0);
+    context.drawImage(input, 0, 0, width, height);
     const path = traceMark(context.getImageData(0, 0, width, height), options);
-    const svg = markSvg(path, options.colour, width, height);
-    context.clearRect(0, 0, width, height);
-    context.fillStyle = options.colour;
-    context.fill(new Path2D(path), "evenodd");
-    const png = canvas.toDataURL("image/png");
-    if (!png.startsWith("data:image/png;")) throw Error("Could not encode this mark.");
+    const outline = new Path2D(path);
+    const render = (ink: string) => {
+      context.clearRect(0, 0, width, height);
+      context.fillStyle = ink;
+      context.fill(outline, "evenodd");
+      const png = canvas.toDataURL("image/png");
+      if (!png.startsWith("data:image/png;")) throw Error("Could not encode this mark.");
+      return { png, svg: markSvg(path, ink, width, height) };
+    }
+    const variants = { colour: render(options.colour), black: render("#000000"), white: render("#ffffff") };
     const settings = JSON.stringify({ version: 1, source: source.sha256, ...options }, null, 2);
     return {
-      svg: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
-      png,
-      settings: "data:application/json;charset=utf-8," + encodeURIComponent(settings),
+      variants,
+      settings,
+      svg: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(variants.colour.svg),
+      png: variants.colour.png,
+      settingsUrl: "data:application/json;charset=utf-8," + encodeURIComponent(settings),
     };
   } finally {
     input.close();
@@ -32,18 +39,43 @@ async function makeMark(source: Finished, options: MarkOptions) {
   }
 }
 
+type Output = Awaited<ReturnType<typeof makeMark>>;
+
+function bundle(output: Output) {
+  const entries = Object.entries(output.variants).flatMap(([name, mark]) => [
+    { name: name + ".svg", data: mark.svg },
+    { name: name + ".png", data: Uint8Array.from(atob(mark.png.split(",")[1]), c => c.charCodeAt(0)) },
+  ]);
+  entries.push({ name: "settings.json", data: output.settings });
+  const zip = createZip(entries);
+  if (!zip.ok) throw Error(zip.error);
+  return URL.createObjectURL(new Blob([new Uint8Array(zip.bytes)], { type: ZIP_MIME }));
+}
+
 export default function MarkEditor({source}: {source: Finished}) {
   const [options, setOptions] = useState<MarkOptions>({mode: "alpha", threshold: 128, colour: "#22223b"});
-  const [output, setOutput] = useState<Awaited<ReturnType<typeof makeMark>>>();
+  const [output, setOutput] = useState<Output>();
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  if (Math.max(source.width, source.height) > 1024) return <p className="trim-note">
-    Set the long edge to 1,024 px or less and choose Make this image again.
-  </p>;
+  const [preview, setPreview] = useState<keyof Output["variants"]>("colour");
+  const [archive, setArchive] = useState("");
+  const {width, height} = markDimensions(source.width, source.height);
+  useEffect(() => () => { if (archive) URL.revokeObjectURL(archive); }, [archive]);
+
+  function reset() {
+    setArchive("");
+    setPreview("colour");
+  }
+
+  function prepare(output: Output) {
+    try { setArchive(bundle(output)); }
+    catch { setError("Could not prepare the ZIP. Download the colour files separately."); }
+  }
 
   function change(update: Partial<MarkOptions>) {
+    reset();
     setOutput(undefined);
     setError("");
     setStatus("");
@@ -66,6 +98,7 @@ export default function MarkEditor({source}: {source: Finished}) {
     setError("");
     setStatus("");
     try {
+      reset();
       setOutput(await makeMark(source, options));
       setStatus("Mark ready. Check the small previews before downloading.");
     } catch (e) {
@@ -76,6 +109,9 @@ export default function MarkEditor({source}: {source: Finished}) {
   const stem = `mark-${source.sha256.slice(0, 8)}-${options.mode}-${options.threshold}-${options.colour.slice(1)}`;
   return <div className="mark-body">
     <p className="trim-note">Turn a simple shape into one editable SVG path and a transparent PNG. Outlines follow pixel edges. Fine lines and soft shadows can disappear.</p>
+    {width !== source.width || height !== source.height ? <p className="trim-note">
+      The mark will use a {width} × {height} px copy. Your finished image stays at {source.width} × {source.height} px.
+    </p> : null}
     <fieldset disabled={busy}>
       <legend>Mark settings</legend>
       <label>Ink source<select value={options.mode} onChange={e => change({ mode: e.target.value as MarkOptions["mode"] })}>
@@ -96,19 +132,28 @@ export default function MarkEditor({source}: {source: Finished}) {
     {error && <p role="alert">{error}</p>}
     <p className="trim-note" role="status">{busy ? "Checking the mark…" : status}</p>
     {output && <>
+      <div className="image-control-actions" role="group" aria-label="Preview ink">
+        {(["colour", "black", "white"] as const).map(ink => <button key={ink} type="button"
+          className="secondary" aria-pressed={preview === ink} onClick={() => setPreview(ink)}>
+          {ink === "colour" ? "Chosen colour" : ink === "black" ? "Black" : "White"}
+        </button>)}
+      </div>
       <div className="mark-sizes">
         {["Light","Dark"].map(theme => <div key={theme} aria-label={theme + " background"} role="group">
-          {[16,32,64].map(size => <img key={size} width={size} height={size} alt={size + " px mark"} src={output.png}/>)}
+          {[16,32,64].map(size => <img key={size} width={size} height={size} alt={size + " px mark"} src={output.variants[preview].png}/>)}
         </div>)}
       </div>
-      <p className="trim-note">16, 32 and 64 px · full size {source.width} × {source.height} px. Download the PNG to make app icons in Launch Kit.</p>
+      <p className="trim-note">16, 32 and 64 px · mark size {width} × {height} px. Individual files use your chosen colour. The ZIP also includes black, white and your settings.</p>
       <div className="image-control-actions">
         <a className="button secondary" href={output.svg} download={stem + ".svg"}>Editable SVG</a>
         <a className="button" href={output.png} download={stem + ".png"}>Download mark PNG</a>
-        <a className="button secondary" href={output.settings} download={stem + ".json"}>Save mark settings</a>
+        <a className="button secondary" href={output.settingsUrl} download={stem + ".json"}>Save mark settings</a>
+        {archive
+          ? <a className="button" href={archive} download={stem + ".zip"}>Download mark ZIP</a>
+          : <button type="button" className="secondary" onClick={() => prepare(output)}>Prepare mark ZIP</button>}
         <a className="button secondary" href="https://composer-launch-kit.loftwah.workers.dev/?operation=icons" target="_blank" rel="noopener noreferrer">Open Launch Kit</a>
       </div>
-      <p className="trim-note">Keep the finished image with the settings file. Reopen settings on that exact image to revise the mark. Edit the SVG in a vector editor.</p>
+      <p className="trim-note">Choose the PNG in Launch Kit. Keep the finished image with the settings file. Reopen settings on that exact image to revise the mark. Edit the SVG in a vector editor.</p>
     </>}
   </div>;
 }

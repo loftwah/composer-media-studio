@@ -4,6 +4,14 @@ export type MarkOptions = { mode: "alpha" | "dark" | "light"; threshold: number;
 const maxSide = 1024;
 const maxEdges = 16384;
 
+export function markDimensions(width: number, height: number) {
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
 export function readMarkSettings(text: string, sha256: string): MarkOptions {
   const { version, source, mode, threshold, colour } = JSON.parse(text);
   if (version !== 1 || source !== sha256) throw Error("Choose settings saved with this exact finished image.");

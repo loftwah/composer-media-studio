@@ -60,7 +60,7 @@ const tasks = [
   ["/tools/images", "palette colours colors swatches ldraw excalidraw", "extract dominant image photo drawing editable export",
     "Add a photo. In Find an image tool choose Palette for LDraw, then Open tool. Choose Extract palette and Download editable swatches. Save any open LDraw work before opening the .excalidraw file."],
   ["/tools/images", "silhouette vector wordmark logo monochrome", "trace export convert png svg single colour color",
-    "Finish an image up to 1,024 px. Open Make a single-colour mark. Choose an ink source, adjust the threshold and choose Make mark. Download the SVG to edit its outline or use the PNG in Launch Kit. Studio cannot open SVG input."],
+    "Choose Make this image. Open Make a single-colour mark. Choose an ink source, adjust the threshold and choose Make mark. Download the mark ZIP for colour, black and white SVG and PNG copies. Use the PNG in Launch Kit. Studio cannot open SVG input."],
   ["/tools/images", "favicon favicons icons icon", "app web website browser site touch",
     "Download your finished image. In Find an image tool choose Icons for Launch Kit, then Open tool. Choose Make icons in Launch Kit and select the saved file there."],
   ["/tools/images", "apng animated", "png webp still frame extract save convert",

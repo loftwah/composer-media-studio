@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readMarkSettings, markSvg, traceMark } from "../src/frontend/image-mark.ts";
+import { markDimensions, readMarkSettings, markSvg, traceMark } from "../src/frontend/image-mark.ts";
 
 const options = { mode: "alpha", colour: "#133357", threshold: 128 };
 function image(mask, width = 3, height = 3) {
@@ -41,4 +41,11 @@ test("small marks refuse blank, solid and excessive detail and never accept mark
   data.data.fill(0, 16, 19);
   assert.equal(traceMark(data, { ...options, mode: "dark" }), "M1 1H2V2H1V1Z");
   assert.match(traceMark(data, { ...options, mode: "light" }), /Z[M]/);
+});
+
+test("mark working copies preserve aspect and never enlarge small images", () => {
+  assert.deepEqual(markDimensions(2048, 768), { width: 1024, height: 384 });
+  assert.deepEqual(markDimensions(768, 2048), { width: 384, height: 1024 });
+  assert.deepEqual(markDimensions(48, 48), { width: 48, height: 48 });
+  assert.deepEqual(markDimensions(8192, 1), { width: 1024, height: 1 });
 });
