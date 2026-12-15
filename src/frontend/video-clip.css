@@ -100,3 +100,8 @@
   .clip-waveform-seek { grid-template-columns:minmax(0,1fr) auto; }
   .clip-waveform-seek label { grid-column:1/-1; }
 }
+.script-panel { padding:.85rem 1rem; background:var(--surface); border-radius:var(--radius); overflow-wrap:anywhere; }
+.script-panel summary { font-weight:700; cursor:pointer; line-height:1.5; padding:.55rem 0; }
+.script-body { display:grid; gap:.8rem; max-width:68ch; }
+.script-body textarea { font:inherit; font-weight:400; width:100%; min-width:0; padding:.8rem; line-height:1.55; }
+.script-body ol { max-height:12rem; overflow:auto; line-height:1.65; font-variant-numeric:tabular-nums; }

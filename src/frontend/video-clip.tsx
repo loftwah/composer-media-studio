@@ -1,3 +1,4 @@
+import {timeScript} from "./script-captions.ts";
 import { parseClipLyrics, clipLyricsFile } from "./clip-lyrics";
 import { decodeClipCaptions, parseCaptionFile, type ImportedCue } from "./caption-import";
 import { MAX_SPEAKER_CHARS, removeSpeakerNameCues, renameSpeakerCues } from "./caption-speaker.ts";
@@ -144,6 +145,10 @@ function VideoClip() {
     else if (captionRedo) captionRedoButton.current?.focus();
   }, [captionUndo, captionRedo]);
   const [captionOffsetRaw, setCaptionOffsetRaw] = useState("0");
+  const [lines,setLines]=useState("");
+  const [scriptOpen,setScriptOpen]=useState(false);
+  const exampleFocus=useRef(false);
+  const [scriptError,setScriptError]=useState("");
   const [captionText, setCaptionText] = useState("");
   const [manualCueText, setManualCueText] = useState("");
   // Optional plain speaker label. Blank means unnamed, and the shared normaliser
@@ -340,6 +345,7 @@ function VideoClip() {
     timingProblem = `Keep the clip to ${MAX_CLIP_SECONDS} seconds or less.`;
   }
   const validTrim = timingProblem === "";
+  const script = useMemo(()=>validTrim && lines.trim() ? timeScript(lines,Math.round(start*1000),Math.round(end*1000)):null,[validTrim,lines,start,end]);
   // The review list, preflight count and serialized VTT all read this one
   // projection, so a cue row can never disagree with the exported timing.
   const trimmedCaptionCues = captionDraft && validTrim && captionOffsetMs !== null
@@ -615,7 +621,39 @@ function VideoClip() {
     const activeElement = document.activeElement;
     if (element && (!activeElement || activeElement === document.body || activeElement === element)) element.focus();
   }
-  async function choose(next: File | undefined, fromHandoff: "published" | "studio" | null = null, requestedStart: number | null = null) {
+  async function loadExample(){
+    if(file||sourceRequest.current||captionActionsBusy)return;
+    const request=new AbortController();
+    sourceRequest.current=request;setSourceLoading(true);
+    try{
+      const response=await fetch("/films/artwork-to-motion.mp4",{signal:request.signal,credentials:"omit",redirect:"error"});
+      if(!response.ok)throw Error();
+      const blob=await response.blob();
+      if(request.signal.aborted)return;
+      await choose(new File([blob],"Studio example.mp4",{type:"video/mp4"}),null,null,true);
+    }catch{
+      if(!request.signal.aborted)setMessage("The example could not load. Try again or choose a video.");
+    }finally{
+      if(sourceRequest.current===request){sourceRequest.current=null;setSourceLoading(false);}
+    }
+  }
+  useEffect(()=>{if(location.hash==="#script")void loadExample()},[]);
+  async function addScript(){
+    if(captionDraft||captionActionsBusy||!file||!script?.cues)return;
+    const request=++captionRequest.current;
+    setCaptionLoading(true);
+    try{
+      const draft=await editedCaptionDraft(null,script.cues);
+      if(request!==captionRequest.current)return;
+      setCaptionDraft(draft);setCaptionHistory(EMPTY_CUE_HISTORY);setCaptionOffsetRaw("0");
+      setCueSearchText("");setCueSpeakerSelection(ALL_CUE_SPEAKERS);setCueView("trim");
+      setShowSourceCaptions(true);setCaptionMessage("Review the suggested timings against the video.");
+      if(sourceVideo.current){sourceVideo.current.currentTime=start;sourceVideo.current.scrollIntoView({block:"start"});}
+    }catch{
+      if(request===captionRequest.current)setScriptError("Could not add the captions. Try again.");
+    }finally{if(request===captionRequest.current)setCaptionLoading(false)}
+  }
+  async function choose(next: File | undefined, fromHandoff: "published" | "studio" | null = null, requestedStart: number | null = null, example=false) {
     if (busy || importing || receiptLoading) return;
     if (!next) return;
     // A source change supersedes any caption read still in flight, even if this
@@ -656,6 +694,10 @@ function VideoClip() {
       if (revision !== current.current) { URL.revokeObjectURL(url); return; }
       const initialStart = requestedStart !== null && requestedStart < length ? requestedStart : 0;
       setSource(url); setFile(next); setDuration(length); setStart(initialStart); setEnd(Math.min(length, initialStart + MAX_CLIP_SECONDS));
+      setScriptOpen(example);setScriptError("");
+      setLines(example?"From artwork to motion\nOpen the public gallery.\nFind the scene in orange.\nFollow the credit to the artist.\nUse a brush in LDraw.\nMove the mountain.":"");
+      exampleFocus.current=example;
+      if(example)setShape("landscape");
       setLoadedHandoff(fromHandoff);
       setPublishedCaptions(reviewedVtt);
       captionRequest.current++; receiptRequest.current++;
@@ -1487,6 +1529,7 @@ function VideoClip() {
     <section className="trim-work" aria-labelledby="video-source"><h2 id="video-source">Your video</h2>
       <div className="video-tool-actions">
         <label className="trim-file trim-source-file">Choose video<input ref={chooser} type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy || importing || receiptLoading} onChange={e => void choose(e.target.files?.[0])}/></label>
+        {!file && !sourceHandoff && !localMixToken && <button type="button" className="secondary" disabled={captionActionsBusy} onClick={()=>void loadExample()}>{sourceLoading?"Loading example…":"Try script captions · 3.6 MB"}</button>}
         {file && <button type="button" className="secondary trim-caption-entry-button" onClick={openCaptionDetails}>{captionDraft?.cues.length ? "Edit captions" : "Add captions"}</button>}
         {sourceHandoff && (!file || loadedHandoff === sourceHandoff.kind) && (
           <button
@@ -1519,6 +1562,10 @@ function VideoClip() {
       <label className="video-tool-check"><input type="checkbox" checked={previewFraming} onChange={e => setPreviewFraming(e.target.checked)}/> Preview output framing</label>
       <video ref={sourceVideo} className="video-tool-player" data-caption-contrast={sourceCaptionContrast} src={source} controls playsInline style={previewFraming ? previewStyle : undefined} aria-label={previewFraming ? "Original video, framing preview" : "Original video"}
         onLoadedMetadata={event => {
+          if (exampleFocus.current) {
+            exampleFocus.current=false;
+            event.currentTarget.scrollIntoView({block:"start",behavior:"instant"});
+          }
           if (loadedHandoff === "published" && sourceHandoff?.kind === "published" &&
               sourceHandoff.start === start && start > 0 && start < event.currentTarget.duration) {
             event.currentTarget.currentTime = start;
@@ -1528,6 +1575,23 @@ function VideoClip() {
         onEnded={event => endSourceVideo(event.currentTarget)} onError={event => failSourceVideo(event.currentTarget)}>
         {sourceCaptionUrl && <track ref={sourceCaptions} kind="captions" label="Draft captions · original video" src={sourceCaptionUrl}/>}
       </video>
+      <details className="script-panel" id="script" open={scriptOpen} onToggle={e=>setScriptOpen(e.currentTarget.open)}>
+        <summary>{captionDraft ? "Review and save captions" : "Turn a script into captions"}</summary>
+        {!captionDraft ? <div className="script-body">
+          <label className="trim-file">One caption per line<textarea id="script-lines" rows={5} value={lines} aria-describedby="script-explain" disabled={captionActionsBusy} onChange={e=>{setLines(e.target.value);setScriptError("");}}/></label>
+          <p className="trim-note" id="script-explain">Longer lines get more time in your selected clip. These estimates use text length. Check them against the audio before sharing.</p>
+          {(scriptError||timingProblem||script?.problem) && <p role="alert">{scriptError||timingProblem||script?.problem}</p>}
+          {script?.cues && <><button type="button" disabled={captionActionsBusy} onClick={()=>void addScript()}>Add {script.cues.length} {script.cues.length===1?"caption":"captions"}</button>
+          <details><summary>Preview timings</summary><ol>{script.cues.map(c=><li key={c.startMs}>{clipTimeStamp(c.startMs)} · {c.text}</li>)}</ol></details></>}
+        </div>:<div className="script-body">
+          <p role="status">{draftCaptionUrl ? "Downloads follow the selected trim. Check the captions against the video." : "Select a video range that includes your captions."}</p>
+          <div className="video-tool-actions">
+            <button type="button" onClick={()=>{openCaptionDetails();if(cueReview.current){cueReview.current.open=true;cueReview.current.scrollIntoView({block:"center"})}}}>Review captions</button>
+            {draftSrtUrl && <a className="button secondary" href={draftSrtUrl} download={`${clipFilename}-script.srt`}>Save SRT</a>}
+            {draftCaptionUrl && <a className="button secondary" href={draftCaptionUrl} download={`${clipFilename}-script.vtt`}>Save WebVTT</a>}
+          </div>
+        </div>}
+      </details>
       <div className="clip-trim-points" role="group" aria-label="Clip start and end" aria-describedby="clip-timing-status">
         <div className="clip-trim-point">
           <label>Start (seconds)
