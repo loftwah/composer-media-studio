@@ -191,6 +191,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./audio-trim.css";
 import "./images.css";
+import { drawLettering, type Lettering } from "./image-lettering";
 import { PhotoPages } from "./photo-pages";
 
 type ResizeMode = "long-edge" | "max-long-edge" | "exact";
@@ -229,6 +230,7 @@ type AppliedCrop = {
 };
 
 type RenderedImage = {
+  lettered?: boolean;
   blob: Blob;
   url: string;
   width: number;
@@ -321,6 +323,7 @@ type StrippedImage = {
 };
 
 type WorkItem = {
+  lettering?: Lettering;
   id: string;
   file: File;
   url: string;
@@ -472,10 +475,12 @@ function settingsKey(
   settings: Settings,
   cropRect: ImageBounds | null = null,
   cropKind: AppliedCrop["kind"] | null = null,
+  lettering?: Lettering,
 ): string {
   return JSON.stringify({
     settings,
     cropRect,
+    ...(lettering && (lettering.top.trim() || lettering.bottom.trim()) ? { lettering } : {}),
     ...(cropRect && cropKind ? { cropKind } : {}),
   });
 }
@@ -870,6 +875,8 @@ async function renderImage(
       context.fillStyle = frame.background;
       context.fillRect(0, 0, output.width, output.height);
     }
+    const lettered = !!(item.lettering?.top.trim() || item.lettering?.bottom.trim());
+    if (lettered && item.lettering) drawLettering(context, item.lettering);
     // The matte is composited after the pixel adjustments so a chosen JPEG
     // background keeps its exact colour instead of being sharpened with the photo.
     let encodeSource = output;
@@ -951,7 +958,8 @@ async function renderImage(
       mime,
       sha256: digest,
       plan,
-      settingsKey: settingsKey(settings, cropRect, cropRect ? cropKind : null),
+      settingsKey: settingsKey(settings, cropRect, cropRect ? cropKind : null, item.lettering),
+      lettered,
       settings: actualSettings,
       sourceWidth: oriented.width,
       sourceHeight: oriented.height,
@@ -1310,7 +1318,15 @@ function Images() {
     : activeTrim
       ? "alpha-trim"
       : null;
-  const currentSettingsKey = settingsKey(selectedSettings, keyedCrop, keyedCropKind);
+  const currentSettingsKey = settingsKey(selectedSettings, keyedCrop, keyedCropKind, selected?.lettering);
+  const lettering: Lettering = selected?.lettering ?? { top: "", bottom: "", style: "outline", size: "regular" };
+  function changeLettering(patch: Partial<Lettering> | null) {
+    if (!selected || running || socialBusy) return;
+    if (socialZip?.itemId === selected.id) clearSocial();
+    setItems(previous => previous.map(item => item.id === selected.id
+      ? { ...item, lettering: patch ? { ...lettering, ...patch } : undefined }
+      : item));
+  }
   const freshResult = selected?.result?.settingsKey === currentSettingsKey;
   const manualCropApplied = Boolean(
     selectedCrop?.applied || (cropSourceProblem && selected?.manualCrop?.applied),
@@ -1421,7 +1437,7 @@ function Images() {
   const invalidQualityItem = items.find(hasInvalidQuality);
   const controlsAreOriginal =
     settingsKey(settings) === settingsKey(DEFAULT_SETTINGS) && !trim &&
-    !hasItemOverride && !items.some((item) => item.manualCrop !== undefined);
+    !hasItemOverride && !items.some((item) => item.manualCrop !== undefined || item.lettering);
   const requestedTargetBytes = targetBytesFor(selectedSettings);
   const targetProblem =
     requestedTargetBytes === null
@@ -3003,6 +3019,7 @@ function Images() {
   }
 
   function resetControls(): void {
+    if (selected?.lettering && !socialBusy) clearSocial();
     setSettings(DEFAULT_SETTINGS);
     setItems((previous) =>
       previous.map((item) =>
@@ -3011,9 +3028,10 @@ function Images() {
         item.qualityOverride !== undefined ||
         item.cropAspectOverride !== undefined ||
         item.cropAnchorOverride !== undefined ||
-        item.manualCrop !== undefined
+        item.manualCrop !== undefined || item.lettering
           ? {
               ...item,
+              lettering: undefined,
               formatOverride: undefined,
               longEdgeOverride: undefined,
               qualityOverride: undefined,
@@ -3838,6 +3856,22 @@ function Images() {
                 ? `Planned result: ${plan.outputWidth} × ${plan.outputHeight} px${activeManualCrop ? ` · manual crop ${activeManualCrop.width} × ${activeManualCrop.height} px from left ${activeManualCrop.x}, top ${activeManualCrop.y}` : activeTrim ? ` · trimmed from ${plan.rotatedWidth} × ${plan.rotatedHeight} px` : ""}${plan.aspectDistorted ? " · exact dimensions change the aspect" : ""}${plan.upscaled ? " · enlarged by resampling; no detail is invented" : ""}.`
                 : plan?.error ?? "Choose a usable size."}
             </p>
+            <details className="image-lettering" key={selected.id}>
+              <summary>Add text to this image · Meme or caption{lettering.top.trim() || lettering.bottom.trim() ? " · On" : ""}</summary>
+              <fieldset className="image-controls" disabled={running || socialBusy}>
+                <label>Top text<input type="text" maxLength={96} value={lettering.top} onChange={e => changeLettering({ top: e.target.value })}/></label>
+                <label>Bottom text<input type="text" maxLength={96} value={lettering.bottom} onChange={e => changeLettering({ bottom: e.target.value })}/></label>
+                <label>Text style<select value={lettering.style} onChange={e => changeLettering({ style: e.target.value as Lettering["style"] })}>
+                  <option value="outline">Meme outline</option><option value="label">Dark label</option>
+                </select></label>
+                <label>Text size<select value={lettering.size} onChange={e => changeLettering({ size: e.target.value as Lettering["size"] })}>
+                  <option value="regular">Regular</option><option value="large">Large</option>
+                </select></label>
+                <label className="image-check"><input type="checkbox" checked={!!lettering.inset} onChange={e => changeLettering({ inset: e.target.checked })}/> Leave room for a footer</label>
+                <p className="trim-note">Choose Make this image to see the words on the picture. They fit up to two lines at each edge and appear in new social sizes for this image too.</p>
+                <div className="image-control-actions"><button type="button" className="secondary" onClick={() => changeLettering(null)}>Clear text</button></div>
+              </fieldset>
+            </details>
             {targetProblem && <p className="image-plan is-error" role="alert">{targetProblem}</p>}
             {selected.error && <p className="notice warn" role="alert">{selected.error}</p>}
             <div className="image-control-actions">
@@ -3859,7 +3893,7 @@ function Images() {
               <button
                 type="button"
                 className="quiet"
-                disabled={running || adding || controlsAreOriginal}
+                disabled={running || adding || socialBusy || controlsAreOriginal}
                 aria-describedby="image-reset-note"
                 onClick={resetControls}
               >
@@ -4015,11 +4049,12 @@ function Images() {
                       metadata: "canvas re-encode",
                     })}
                   </p>
+                  {selected.result.lettered && <p className="trim-note">Text is part of the exported pixels. The receipt omits the wording.</p>}
                   {selected.result.adjustChanged > 0 && (
                     <p className="trim-note">
                       Adjustments changed {selected.result.adjustChanged.toLocaleString()} pixel
                       {selected.result.adjustChanged === 1 ? "" : "s"} in the exported result.
-                      Fully transparent pixels kept their colour and every alpha value is unchanged.
+                      The adjustment step preserves alpha and skips fully transparent pixels.
                     </p>
                   )}
                   {selected.result.sharpenChanged > 0 && (

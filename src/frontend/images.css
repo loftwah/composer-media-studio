@@ -1252,3 +1252,9 @@
   box-shadow: 0 4px 9px #12082d24;
 }
 .pdf-sheet img { display: block; }
+.image-lettering summary { padding-block: .75rem; font-weight: 700; cursor: pointer; }
+.image-lettering .image-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.image-lettering :is(label, input, select) { min-width: 0; max-width: 100%; }
+@media (max-width: 560px) {
+  .image-lettering .image-controls { grid-template-columns: minmax(0, 1fr); }
+}

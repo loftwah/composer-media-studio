@@ -29,6 +29,7 @@ export type ManualCropReceipt = {
 export type ImageReceiptInput = {
   sourceHash: string;
   result: {
+    lettered?: boolean;
     plan: object;
     settings: ReceiptSettings;
     width: number;
@@ -95,7 +96,7 @@ export function buildImageReceipt({ sourceHash, result }: ImageReceiptInput): Im
   return {
     schema: IMAGE_RECEIPT_SCHEMA,
     version: IMAGE_RECEIPT_VERSION,
-    note: "Hashes and settings for the completed local render.",
+    note: result.lettered ? "Image includes text. This receipt omits the wording and text layout." : "Hashes and settings for the completed local render.",
     source: { sha256: sourceHash },
     transform,
     output: {
