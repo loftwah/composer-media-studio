@@ -540,3 +540,16 @@
 .project-thumbnails .row { align-items: end; }
 .project-thumbnails label { display: grid; gap: .35rem; min-width: 0; max-width: 100%; }
 .project-thumbnails .thumbnail-choice { object-fit: contain; border-radius: .5rem; background: var(--paper-deep); }
+
+/* A project card or a zoomed page can be narrower than the viewport. Keep
+   the compact thumbnail and its title together within the available width. */
+.image-title-compare { container: title-pairs / inline-size; }
+@container title-pairs (max-width: 820px) {
+  .image-title-compare .title-compare-grid { grid-template-columns: minmax(0, 1fr); }
+  .title-compare-preview-jump { display: inline-flex; align-items: center; min-height: 44px; }
+}
+@container title-pairs (max-width: 480px) {
+  .title-compare-row { flex-wrap: wrap; }
+  .title-compare-title-row { flex: 1 1 100%; }
+  .title-compare-thumb-row { max-width: 100%; }
+}
