@@ -82,3 +82,68 @@
     // Let the browser restore focus to the results fragment before returning to the card.
     window.addEventListener("pageshow", event => requestAnimationFrame(() => restoreCardFocus(event)));
 })();
+// Keep both images on a single plane with their original aspect ratios.
+// The fragment selects from the visible catalogue. It never supplies URLs.
+(() => {
+    const panel = document.querySelector("#art-compare");
+    if (!panel)
+        return;
+    const [left, right] = panel.querySelectorAll("select");
+    const images = [...panel.querySelectorAll("img")];
+    const links = [...panel.querySelectorAll("a")];
+    const slider = panel.querySelector("input");
+    const status = panel.querySelector("[role=status]");
+    const stage = panel.querySelector(".art-split");
+    const reveal = () => stage.style.setProperty("--reveal", slider.value + "%");
+    slider.addEventListener("input", reveal);
+    let generation = 0;
+    function displayPair() {
+        const id = ++generation;
+        const pair = [left, right];
+        slider.value = "50";
+        reveal();
+        stage.style.visibility = "hidden";
+        slider.disabled = true;
+        status.textContent = "Loading the two published images…";
+        pair.forEach((select, index) => {
+            const path = "/p/" + encodeURIComponent(select.value);
+            const title = select.selectedOptions[0].text;
+            images[index].alt = title;
+            images[index].src = path + "/media";
+            links[index].href = path + "?back=" + encodeURIComponent(location.pathname + location.search);
+            links[index].textContent = (index ? "Right · " : "Left · ") + title;
+        });
+        Promise.all(images.map(image => image.decode())).then(() => {
+            if (id !== generation)
+                return;
+            slider.disabled = false;
+            stage.style.visibility = "visible";
+            status.textContent = "Move the slider to inspect each image. Both keep their original proportions.";
+        }, () => {
+            if (id === generation)
+                status.textContent = "An image couldn’t load. Choose another pair or open its page.";
+        });
+    }
+    right.selectedIndex = 1;
+    for (const [selected, other] of [[left, right], [right, left]]) {
+        selected.addEventListener("change", () => {
+            if (selected.value === other.value)
+                other.selectedIndex = selected.selectedIndex ? 0 : 1;
+            displayPair();
+            try {
+                history.replaceState(history.state, "", "#compare=" + left.value + "," + right.value);
+            }
+            catch { /* comparison still works when history is unavailable */ }
+        });
+    }
+    panel.hidden = false;
+    panel.addEventListener("toggle", () => { if (panel.open)
+        displayPair(); });
+    const match = /^#compare=([\w-]+),([\w-]+)$/.exec(location.hash);
+    if (match && match[1] !== match[2] && match.slice(1).every(slug => [...left.options].some(item => item.value === slug))) {
+        left.value = match[1];
+        right.value = match[2];
+        panel.open = true;
+        panel.scrollIntoView({ block: "start" });
+    }
+})();

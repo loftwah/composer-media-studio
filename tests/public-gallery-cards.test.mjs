@@ -148,3 +148,12 @@ test('the portfolio home offers local editing examples without preloading media 
   }
   assert.doesNotMatch(home, /<video|<audio/);
 });
+
+test("comparison is scoped to valid image rows in one public result page", () => {
+  const items = [{slug:"a",title:"A <title>",kind:"image"}, {slug:"b",title:"B",kind:"image"}];
+  assert.doesNotMatch(publicGallery({home:true,items}), /id="art-compare"/);
+  assert.doesNotMatch(publicGallery({items:[items[0],{...items[1],kind:"video"}]}), /id="art-compare"/);
+  const panel = publicGallery({items:[...items,{slug:"../other",title:"hidden",kind:"image"}]}).split('id="art-compare"')[1].split("</details>")[0];
+  assert.match(panel,/A &lt;title&gt;/);
+  assert.doesNotMatch(panel,/other|<title>/);
+});
