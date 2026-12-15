@@ -35,3 +35,5 @@
 .trim-time, .trim-locate { display:flex; flex-wrap:wrap; gap:.6rem; }
 .trim-time { justify-content:space-between; font-variant-numeric:tabular-nums; }
 .trim-locate button { min-height:44px; }
+
+.trim-work audio[hidden] { display:none; }

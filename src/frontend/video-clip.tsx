@@ -1,3 +1,4 @@
+import { usePreviewSound } from "./preview-sound";
 import { fitClipCaptions } from "./clip-fit-captions";
 import { PhraseTrim } from "./phrase-trim";
 import { OriginalFrame } from "./original-frame";
@@ -123,6 +124,7 @@ function useLyricsDownload(vtt: string | null, durationMs: number) {
 }
 
 function VideoClip() {
+  const sound = usePreviewSound();
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState("");
   const [result, setResult] = useState("");
@@ -1560,7 +1562,7 @@ function VideoClip() {
   };
   const clipFilename = `${file?.name.replace(/\.[^.]+$/, "") || "video"}-clip`;
   return <main className="trim-page" id="main"><header><a href="/">← Media Studio</a><h1>Clip and frame a video</h1><p>Choose a short video, set its in and out points and save a new MP4. Editing happens on this device without sign-in or generation. You can choose to upload the finished MP4 to Studio afterwards.</p></header>
-    <section className="trim-work" aria-labelledby="video-source"><h2 id="video-source">Your video</h2>
+    <section {...sound.listeners} className="trim-work" aria-labelledby="video-source"><h2 id="video-source">Your video</h2>
       <div className="video-tool-actions">
         <label className="trim-file trim-source-file">Choose video<input ref={chooser} type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy || importing || receiptLoading} onChange={e => void choose(e.target.files?.[0])}/></label>
         {!file && !sourceHandoff && !localMixToken && <button type="button" className="secondary" disabled={captionActionsBusy} onClick={()=>void loadExample()}>{sourceLoading?"Loading example…":"Try script captions · 3.6 MB"}</button>}
@@ -1594,6 +1596,10 @@ function VideoClip() {
       </div>
       <p role="status" className="trim-note">{receiptMessage}</p>
       <label className="video-tool-check"><input type="checkbox" checked={previewFraming} onChange={e => setPreviewFraming(e.target.checked)}/> Preview output framing</label>
+      <label className="trim-low-cut">
+          <input type="checkbox" checked={sound.muted} onChange={e => sound.change(e.target.checked)}/>
+          Mute previews only
+        </label>
       <video ref={sourceVideo} className="video-tool-player" data-caption-contrast={sourceCaptionContrast} src={source} controls playsInline style={previewFraming ? previewStyle : undefined} aria-label={previewFraming ? "Original video, framing preview" : "Original video"}
         onLoadedMetadata={event => {
           if (exampleFocus.current) {
@@ -1675,7 +1681,7 @@ function VideoClip() {
       </details>}
       {validTrim && <FrameSheet key={JSON.stringify([source,start,end])} file={file} start={start} end={end} demo={frameDemo && start===0 && end===duration} seek={seconds=>{seekOriginalVideo(seconds);sourceVideo.current?.scrollIntoView({block:"center",behavior:"instant"})}}/>}
       {validTrim && <ClipAudio key={"audio:" + JSON.stringify([source, start, end])} file={file} start={start} end={end}
-        video={sourceVideo} disabled={captionActionsBusy}/>}
+        disabled={captionActionsBusy}/>}
       {file && validTrim && <ClipWaveform file={file} startSeconds={start} endSeconds={end} video={sourceVideo} onSeek={seekOriginalVideo}/>}
       <div className="trim-fields clip-framing-fields">
       <label>Frame<select value={shape} disabled={busy || importing || receiptLoading} onChange={e => {setShape(e.target.value as Shape);}}><option value="portrait">9:16 · portrait</option><option value="landscape">16:9 · landscape</option><option value="square">1:1 · square</option></select></label><label>Quality<select value={quality} disabled={busy || importing || receiptLoading} onChange={e => {setQuality(e.target.value as Quality);}}><option value="standard">Standard</option><option value="hd">HD · 720p</option></select></label><label>Fit<select value={fit} disabled={busy || importing || receiptLoading} onChange={e => {setFit(e.target.value as Fit);}}><option value="contain">Fit entire picture (bars)</option><option value="cover">Fill frame (crop)</option></select></label>
@@ -2098,7 +2104,7 @@ function VideoClip() {
         </p>}
         <p role="status" aria-live="polite">{captionMessage}</p>
       </details>
-      <label className="video-tool-check"><input type="checkbox" checked={mute} disabled={busy || importing || receiptLoading} onChange={e => {setMute(e.target.checked);}}/> Mute original audio</label><p className="trim-note">H.264/AAC MP4 · {sizes[quality][shape][0]} × {sizes[quality][shape][1]} · {quality === "hd" ? "4 Mbps" : "1.2 Mbps"} video. HD uses more memory and may not work in every browser; try Standard if it cannot export.</p>
+      <label className="video-tool-check"><input type="checkbox" checked={mute} disabled={busy || importing || receiptLoading} onChange={e => {setMute(e.target.checked);}}/> Mute original audio in the exported MP4</label><p className="trim-note">H.264/AAC MP4 · {sizes[quality][shape][0]} × {sizes[quality][shape][1]} · {quality === "hd" ? "4 Mbps" : "1.2 Mbps"} video. HD uses more memory and may not work in every browser; try Standard if it cannot export.</p>
       {!busy ? <button type="button" disabled={importing || checking || captionLoading || receiptLoading || captionFileLoading || (captionOffsetMs === null)} aria-describedby={captionOffsetMs === null ? "caption-offset-error" : undefined} onClick={() => void makeClip()}>Make MP4</button> : <button type="button" className="secondary" onClick={() => { cancelRequested.current = true; setMessage("Cancelling export…"); void active.current?.cancel(); }}>Cancel export</button>}</>}
       <p role="status" aria-live="polite">{message}</p>{result && <div className="trim-result" aria-busy={checking}><h2>{previous ? "Previous export" : "Your clip"}</h2>{previous && <p className="trim-note">Your settings changed after this MP4 was made. Make MP4 updates it; until then this is your last successful export.</p>}<ClipPoster key={`poster:${result}`} src={result} filename={clipFilename} captionTrack={captionTrack} output={completedClip?.output ?? null}/>
         <a className="button" href={result} download={`${clipFilename}.mp4`}>Save MP4</a>

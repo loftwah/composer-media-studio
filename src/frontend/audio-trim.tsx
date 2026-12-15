@@ -1,3 +1,4 @@
+import { usePreviewSound } from "./preview-sound";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { localAudioFits, trimWavFits, MAX_LOCAL_AUDIO_SECONDS, MAX_LOCAL_PCM_BYTES, MAX_TRIM_SECONDS, DEFAULT_TRIM_SECONDS } from "./local-audio-limits.ts";
 import { probeMediaTrack } from "./media-probe";
@@ -21,6 +22,7 @@ const afterHours = {
 };
 
 function AudioTrim() {
+  const sound = usePreviewSound();
   const [file, setFile] = useState<File | null>(null);
   const [sourceUrl, setSourceUrl] = useState("");
   const [outputUrl, setOutputUrl] = useState("");
@@ -40,6 +42,7 @@ function AudioTrim() {
   // WAV actually contains, not what the controls currently show.
   const [applied, setApplied] = useState<{ settings: string; filename: string } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const loopPlayer = useRef<HTMLAudioElement>(null);
   const original = useRef<HTMLAudioElement>(null);
   const exported = useRef<HTMLAudioElement>(null);
   const preview = useRef<HTMLAudioElement | null>(null);
@@ -65,7 +68,11 @@ function AudioTrim() {
   function listen(wav: Blob) {
     original.current?.pause();
     exported.current?.pause();
-    const audio = new Audio(URL.createObjectURL(wav));
+    const audio = loopPlayer.current;
+    if (!audio) return;
+    // Read the source directly even if its native volumechange is still queued.
+    if (original.current) sound.change(original.current.muted, original.current.volume);
+    audio.src = URL.createObjectURL(wav);
     preview.current = audio;
     audio.loop = true;
     audio.ontimeupdate = () => {
@@ -297,7 +304,7 @@ function AudioTrim() {
   const change = (setter: (n: number) => void, value: string) => { stopLoop(); setter(value === "" ? NaN : Number(value)); };
   return <main className="trim-page" id="main">
     <header><a href="/">← Media Studio</a><h1>Trim a song</h1><p>Choose a short audio file, mark the part you want and save a WAV. Your source stays on this device; you can choose to upload the finished clip to Studio.</p><p><a href="/tools/audio-compare">Compare two WAVs</a></p></header>
-    <section className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
+    <section {...sound.listeners} className="trim-work" aria-labelledby="source-heading"><h2 id="source-heading">Your audio</h2>
       {(showExample || !file) && <div className="trim-example" id={afterHours.hash.slice(1)} tabIndex={-1}>
         {showExample ? <>
           <button type="button" disabled={busy || importing || loadingExample} onClick={() => void loadExample()}>{file ? "Replace audio with After Hours excerpt" : "Load After Hours excerpt"}</button>
@@ -330,8 +337,13 @@ function AudioTrim() {
           <span>{looping ? "Loop" : "Playhead"} {position.toFixed(2)} s</span>
           <strong>{valid ? (end - start).toFixed(2) + " s selected" : "Check start and end"}</strong>
         </div>
-        <audio ref={original} controls src={sourceUrl} aria-label="Original audio"
-          onPlay={() => { stopLoop(); exported.current?.pause(); }}
+        <label className="trim-low-cut">
+          <input type="checkbox" checked={sound.muted} onChange={e => sound.change(e.target.checked)}/>
+          Mute previews only
+        </label>
+        <audio ref={loopPlayer} hidden={!looping} controls aria-label="Selection loop"/>
+        <audio ref={original} hidden={looping} controls src={sourceUrl} aria-label="Original audio"
+          onPlay={stopLoop}
           onTimeUpdate={e => { if (!preview.current) setPosition(e.currentTarget.currentTime); }} />
         <div className="trim-locate">
           <button type="button" className="secondary" disabled={locked || looping} onClick={() => mark("start")}>Set start here</button>
@@ -360,7 +372,7 @@ function AudioTrim() {
       {outputUrl && applied && <div className="trim-result" aria-busy={busy}>
         <h2>{previous ? "Previous export" : "Your clip"}</h2>
         {previous && <p className="trim-note">Your settings changed after this WAV was made. Make WAV updates it; until then this is your last successful export.</p>}
-        <audio ref={exported} onPlay={() => { stopLoop(); original.current?.pause(); }} controls src={outputUrl} aria-label="Trimmed audio" />
+        <audio ref={exported} onPlay={stopLoop} controls src={outputUrl} aria-label="Trimmed audio" />
         <a className="button" href={outputUrl} download={applied.filename}>Save WAV</a>
         <p className="trim-note">The original is unchanged.</p>
         {outputBlob && !previous && (localTrimFits(outputBlob) ? <>

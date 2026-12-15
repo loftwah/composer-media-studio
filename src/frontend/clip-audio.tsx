@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import { encodeWav } from "../../public/wav.js";
 import { probeMediaTrack } from "./media-probe";
@@ -26,26 +26,19 @@ async function extract(file: File, start: number, end: number, signal: AbortSign
   }
 }
 
-type Props = { file: File; start: number; end: number; video: RefObject<HTMLVideoElement | null>; disabled: boolean };
+type Props = { file: File; start: number; end: number; disabled: boolean };
 
-export function ClipAudio({ file, start, end, video, disabled }: Props) {
+export function ClipAudio({ file, start, end, disabled }: Props) {
   const [url, setUrl] = useState("");
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const player = useRef<HTMLAudioElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
     if (!url) return;
-    const source = video.current;
-    const pause = () => player.current?.pause();
-    source?.addEventListener("play", pause);
-    return () => {
-      source?.removeEventListener("play", pause);
-      URL.revokeObjectURL(url);
-    };
-  }, [url, video]);
+    return () => URL.revokeObjectURL(url);
+  }, [url]);
 
   async function prepare() {
     if (disabled || request.current) return;
@@ -85,6 +78,6 @@ export function ClipAudio({ file, start, end, video, disabled }: Props) {
       {url && <a className="button" href={url} download={`${file.name.replace(/\.[^.]+$/, "")}-${Math.round(start*1000)}-${Math.round(end*1000)}ms.wav`}>Save clip WAV</a>}
     </div>
     <p className="trim-note" role="status">{message || "Save the original soundtrack between these points. Mute applies only to the MP4."}</p>
-    {url && <audio ref={player} controls src={url} aria-label="Extracted clip audio" onPlay={() => video.current?.pause()}/>}
+    {url && <audio controls src={url} aria-label="Extracted clip audio"/>}
   </section>;
 }
