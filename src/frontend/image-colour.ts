@@ -257,7 +257,7 @@ export function paletteToDrawing(colors: PaletteColour[]): string {
     ];
   });
   return JSON.stringify({
-    type: "excalidraw", version: 2, source: "https://media.loftwah.com",
+    type: "excalidraw", version: 2, source: "Media Studio",
     elements, appState: { viewBackgroundColor: "#ffffff" }, files: {},
   });
 }
