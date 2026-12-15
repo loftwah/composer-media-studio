@@ -59,6 +59,8 @@ const tasks = [
     "Process the images in Batch. Arrange the finished images in list order, then choose Make contact sheet and download the PNG."],
   ["/tools/images", "zip batch", "convert photos images multiple jpg jpeg webp",
     "In Batch, choose the output format and process the images. Download ZIP collects the completed files in list order."],
+  ["/tools/video-clip", "filmstrip storyboard contact", "video clip sheet timestamps timecode frame frames mp4",
+    "Choose a video and set the clip range. Under Video contact sheet choose 4 frames or 8 frames. Select a frame to jump there, or Save contact sheet PNG for a timecoded copy."],
   ["/tools/video-clip", "script untimed", "text captions subtitle subtitles video timing convert paste",
     "Choose Try script captions or open your video. Under Turn a script into captions, paste one line per caption. Preview timings, add the captions and save SRT or WebVTT. Times are estimates based on line length."],
   ["/tools/video-clip", "srt vtt webvtt lrc lyrics song subtitles captions subtitle speaker speakers", "edit mp4 webm convert import export download save timing utf 16",

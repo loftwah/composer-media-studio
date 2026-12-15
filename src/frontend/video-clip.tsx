@@ -1,3 +1,4 @@
+import {FrameSheet} from "./frame-sheet";
 import {timeScript} from "./script-captions.ts";
 import { parseClipLyrics, clipLyricsFile } from "./clip-lyrics";
 import { decodeClipCaptions, parseCaptionFile, type ImportedCue } from "./caption-import";
@@ -148,6 +149,7 @@ function VideoClip() {
   const [lines,setLines]=useState("");
   const [scriptOpen,setScriptOpen]=useState(false);
   const exampleFocus=useRef(false);
+  const [frameDemo,setFrameDemo]=useState(false);
   const [scriptError,setScriptError]=useState("");
   const [captionText, setCaptionText] = useState("");
   const [manualCueText, setManualCueText] = useState("");
@@ -637,7 +639,7 @@ function VideoClip() {
       if(sourceRequest.current===request){sourceRequest.current=null;setSourceLoading(false);}
     }
   }
-  useEffect(()=>{if(location.hash==="#script")void loadExample()},[]);
+  useEffect(()=>{if(location.hash==="#script"||location.hash==="#frames")void loadExample()},[]);
   async function addScript(){
     if(captionDraft||captionActionsBusy||!file||!script?.cues)return;
     const request=++captionRequest.current;
@@ -694,7 +696,8 @@ function VideoClip() {
       if (revision !== current.current) { URL.revokeObjectURL(url); return; }
       const initialStart = requestedStart !== null && requestedStart < length ? requestedStart : 0;
       setSource(url); setFile(next); setDuration(length); setStart(initialStart); setEnd(Math.min(length, initialStart + MAX_CLIP_SECONDS));
-      setScriptOpen(example);setScriptError("");
+      setFrameDemo(example&&location.hash==="#frames");
+      setScriptOpen(example&&location.hash!=="#frames");setScriptError("");
       setLines(example?"From artwork to motion\nOpen the public gallery.\nFind the scene in orange.\nFollow the credit to the artist.\nUse a brush in LDraw.\nMove the mountain.":"");
       exampleFocus.current=example;
       if(example)setShape("landscape");
@@ -1613,6 +1616,7 @@ function VideoClip() {
           {validTrim ? `Clip length ${(end - start).toFixed(2)} seconds` : timingProblem}
         </p>
       </div>
+      {validTrim && <FrameSheet key={JSON.stringify([source,start,end])} file={file} start={start} end={end} demo={frameDemo && start===0 && end===duration} seek={seconds=>{seekOriginalVideo(seconds);sourceVideo.current?.scrollIntoView({block:"center",behavior:"instant"})}}/>}
       {file && validTrim && <ClipWaveform file={file} startSeconds={start} endSeconds={end} video={sourceVideo} onSeek={seekOriginalVideo}/>}
       <div className="trim-fields clip-framing-fields">
       <label>Frame<select value={shape} disabled={busy || importing || receiptLoading} onChange={e => {setShape(e.target.value as Shape);}}><option value="portrait">9:16 · portrait</option><option value="landscape">16:9 · landscape</option><option value="square">1:1 · square</option></select></label><label>Quality<select value={quality} disabled={busy || importing || receiptLoading} onChange={e => {setQuality(e.target.value as Quality);}}><option value="standard">Standard</option><option value="hd">HD · 720p</option></select></label><label>Fit<select value={fit} disabled={busy || importing || receiptLoading} onChange={e => {setFit(e.target.value as Fit);}}><option value="contain">Fit entire picture (bars)</option><option value="cover">Fill frame (crop)</option></select></label>

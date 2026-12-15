@@ -105,3 +105,8 @@
 .script-body { display:grid; gap:.8rem; max-width:68ch; }
 .script-body textarea { font:inherit; font-weight:400; width:100%; min-width:0; padding:.8rem; line-height:1.55; }
 .script-body ol { max-height:12rem; overflow:auto; line-height:1.65; font-variant-numeric:tabular-nums; }
+.frame-sheet { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; }
+.trim-work .frame-sheet button { display:grid; justify-self:stretch; min-width:0; padding:.35rem; align-content:center; gap:.4rem; font-size:.875rem; font-variant-numeric:tabular-nums; }
+.frame-sheet canvas { width:100%; height:auto; max-height:14rem; object-fit:contain; }
+.frame-sheet button[aria-current] { outline:2px solid var(--accent); }
+@media(max-width:640px){.frame-sheet {grid-template-columns:repeat(2,minmax(0,1fr))}}
