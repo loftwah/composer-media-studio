@@ -80,7 +80,7 @@ test("the workbench exposes labelled colour and output controls", () => {
   assert.match(workbench, /Trim removes fully transparent padding/);
   assert.match(workbench, /Extract palette/);
   assert.match(workbench, /Fully transparent pixels are ignored/);
-  assert.match(workbench, /<h3>Eyedropper<\/h3>/);
+  assert.match(workbench, /<h3 id="image-eyedropper" tabIndex=\{-1\}>Eyedropper<\/h3>/);
   assert.match(workbench, /Copy HEX/);
   assert.match(workbench, /Copy RGB/);
   assert.match(workbench, /Copy HSL/);
@@ -140,7 +140,7 @@ test("the new colour and trim modules stay browser-local and dependency-free", (
 });
 
 test("the workbench ships local photo adjustments with real pixel values", () => {
-  assert.match(workbench, /<legend>Light and colour<\/legend>/);
+  assert.match(workbench, /<legend id="image-light" tabIndex=\{-1\}>Light and colour<\/legend>/);
   assert.match(workbench, /ADJUSTMENT_PRESETS\.map/);
   assert.match(workbench, /presetIdFor\(settings\.adjust\)/);
   assert.match(workbench, /setAdjustment\(key, Number\(event\.target\.value\)\)/);
@@ -287,7 +287,7 @@ test("the metadata strip button keeps keyboard focus while the bytes load", () =
 });
 
 test("batch writes a bounded GIF from the ordered source stills", () => {
-  assert.match(workbench, /<legend>Make an animated GIF<\/legend>/);
+  assert.match(workbench, /<legend id="image-gif" tabIndex=\{-1\}>Make an animated GIF<\/legend>/);
   assert.match(workbench, /GIF frame size/);
   assert.match(workbench, /GIF delay \(ms per frame\)/);
   assert.match(workbench, /GIF matte/);
@@ -343,7 +343,7 @@ test("the adjustment and snippet modules stay local and dependency-free", () => 
 });
 
 test("the workbench straightens by a real angle and shows the kept area", () => {
-  assert.match(workbench, /<legend>Rotate, straighten and flip<\/legend>/);
+  assert.match(workbench, /<legend id="image-rotate" tabIndex=\{-1\}>Rotate, straighten and flip<\/legend>/);
   assert.match(workbench, /<label>\s*Straighten\{" "\}/);
   assert.match(workbench, /min=\{-MAX_STRAIGHTEN_DEGREES\}/);
   assert.match(workbench, /max=\{MAX_STRAIGHTEN_DEGREES\}/);
@@ -364,7 +364,7 @@ test("the workbench straightens by a real angle and shows the kept area", () => 
 test("freeform crop is a per-source draft with deliberate apply and selected-only render", () => {
   assert.match(workbench, /manualCrop\?: FreeformCropState/);
   assert.match(workbench, /freeformCropStateForSource\(selected\.manualCrop, cropSource\)/);
-  assert.match(workbench, /<legend>Exact crop \(px\)<\/legend>/);
+  assert.match(workbench, /<legend id="image-exact" tabIndex=\{-1\}>Exact crop \(px\)<\/legend>/);
   assert.match(workbench, /<label>Left \(px\)/);
   assert.match(workbench, /<label>Top \(px\)/);
   assert.match(workbench, /<label>Width \(px\)/);
