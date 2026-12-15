@@ -599,3 +599,27 @@ test("only discovery routes advertise the versioned editing card from this insta
   assert.doesNotMatch(tool, /og:image|media-studio-next-cut/);
   assert.match(tool, /<meta name="twitter:card" content="summary">/);
 });
+
+test("search prioritises the exact title, other titles, then descriptions while keeping explicit date order", async () => {
+  const { env, project } = await setup();
+  for (const [id, title, createdAt, listed] of [
+    ["exact", "Reed Relay", 10, 1],
+    ["longer", "Reed Relay in motion", 20, 1],
+    ["mention", "Album", 30, 1],
+    ["second", "Sleeve", 40, 1],
+    ["private", "Reed Relay", 50, 0],
+  ]) {
+    await addWork(env, project, { id, title, slug: id, createdAt, listed, description: "Reed Relay" });
+  }
+  const query = "?q=reed+relay";
+  const best = await (await get(env, "/gallery" + query)).text();
+  assert.match(best, /value="best" selected>Best match/);
+  assert.deepEqual(slugs(best), ["exact", "longer", "second", "mention"]);
+  const agent = await (await get(env, "/.well-known/search" + query + "&scope=works")).text();
+  assert.deepEqual([...agent.matchAll(/Source: https:\/\/studio\.test\/p\/(\w+)/g)].map(m => m[1]), ["exact", "longer", "second"]);
+  const newest = await (await get(env, "/gallery" + query + "&order=newest")).text();
+  assert.deepEqual(slugs(newest), ["second", "mention", "longer", "exact"]);
+  assert.match(newest, /%26order%3Dnewest%26page%3D1/);
+  const oldest = await (await get(env, "/gallery" + query + "&order=oldest")).text();
+  assert.deepEqual(slugs(oldest), ["exact", "longer", "mention", "second"]);
+});

@@ -226,7 +226,7 @@ export async function handlePublicPublication(
       if (["image", "video", "audio"].includes(kind)) params.set("kind", kind);
       if (/^[A-Za-z0-9_-]+$/.test(project)) params.set("project", project);
       if (["original", "variation", "refinement", "assembled"].includes(capability)) params.set("capability", capability);
-      if (order === "oldest") params.set("order", order);
+      if (order === "oldest" || (query && order === "newest")) params.set("order", order);
       if (page && /^[1-9][0-9]{0,4}$/.test(page)) params.set("page", page);
       if (params.size) galleryBack += `?${params}#gallery-results`;
     }

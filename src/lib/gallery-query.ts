@@ -20,7 +20,7 @@ export function galleryPageHref(state: GalleryQueryState, number: number): strin
   if (state.project) params.set("project", state.project);
   if (state.kind) params.set("kind", state.kind);
   if (state.capability) params.set("capability", state.capability);
-  if (state.order === "oldest") params.set("order", state.order);
+  if (state.order === "oldest" || (state.search && state.order === "newest")) params.set("order", state.order);
   params.set("page", String(number));
   return `/gallery?${params}`;
 }

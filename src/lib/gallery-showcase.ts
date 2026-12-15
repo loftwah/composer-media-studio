@@ -139,8 +139,9 @@ export function parseGalleryQuery(params: GalleryParams): GalleryQueryParams {
   const project = /^[A-Za-z0-9_-]+$/.test(requestedProject) ? requestedProject : "";
   const requestedCapability = params.get("capability") ?? "";
   const capability = ["original", "variation", "refinement", "assembled"].includes(requestedCapability) ? requestedCapability : "";
-  const order = params.get("order") === "oldest" ? "oldest" : "newest";
-  const showFeatured = page === 1 && order === "newest" && !query && !kind && !project && !capability;
+  const sort = params.get("order") ?? "best";
+  const order = sort === "oldest" || sort === "best" ? sort : "newest";
+  const showFeatured = page === 1 && order !== "oldest" && !query && !kind && !project && !capability;
   return { page, query, kind, project, capability, order, showFeatured };
 }
 

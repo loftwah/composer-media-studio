@@ -1,10 +1,6 @@
 // MIT. Read-only public catalogue and related-work queries.
 //
-// This is a faithful move of the Worker's public browse reads into strict
-// TypeScript. The SQL strings, their parameter order, the listed/public
-// boundary, the fixed query counts and the returned shapes are unchanged. No
-// Cloudflare types are imported and every annotation here is erased at runtime,
-// so callers keep passing the same Worker env and D1 rows they always did.
+// Gallery and agent searches share the same listing boundary and title rank.
 
 import type { GalleryCardItem } from "./gallery-cards.ts";
 import type { PublicGalleryProject } from "./public-gallery.ts";
@@ -107,13 +103,19 @@ export interface ListedPublicationSearchRow {
   kind: string;
 }
 
+// A newer sequel or a mention in the description must not bury the original.
+function titleRank(title: "title" | "p.title") {
+  return `CASE WHEN ${title} = ?1 COLLATE NOCASE THEN 0
+               WHEN instr(lower(${title}),lower(?1)) > 0 THEN 1 ELSE 2 END`;
+}
+
 export async function searchListedPublications(env: PublicCatalogueEnv, phrase: string): Promise<ListedPublicationSearchRow[]> {
   const { results, success } = await env.DB.prepare(`
     SELECT p.slug,substr(p.title,1,160) AS title,substr(p.description,1,320) AS description,a.kind
     ${listedPublicationJoin}
     WHERE ${listedPublicationPredicate}
       AND (instr(lower(p.title),lower(?1)) > 0 OR instr(lower(p.description),lower(?1)) > 0)
-    ${listedPublicationOrder} LIMIT 3`).bind(phrase).all<ListedPublicationSearchRow>();
+    ORDER BY ${titleRank("p.title")}, p.created_at DESC, p.id DESC LIMIT 3`).bind(phrase).all<ListedPublicationSearchRow>();
   if (success === false || !Array.isArray(results)) throw new Error("Incomplete gallery search");
   return results;
 }
@@ -154,6 +156,7 @@ export async function publicCatalogue(
   limit = 24,
   { query = "", kind = "", order = "newest", project = "", capability = "", withFacets = true }: PublicCatalogueOptions = {},
 ): Promise<PublicCatalogueResult> {
+  const rank = query && order === "best" ? titleRank("title") + ", " : "";
   const direction = order === "oldest" ? "ASC" : "DESC";
   let facets: { projects: PublicGalleryProject[]; capabilities: string[] } = { projects: [], capabilities: [] };
   if (withFacets) {
@@ -179,7 +182,7 @@ export async function publicCatalogue(
         poster_asset_id,poster_width,poster_height,thumb_id,thumb_width,thumb_height,
         poster_preview_id,poster_preview_width,poster_preview_height
       FROM works ${publicWorksFilter}
-      ORDER BY created_at ${direction},id ${direction} LIMIT ?5 OFFSET ?6`)
+      ORDER BY ${rank}created_at ${direction},id ${direction} LIMIT ?5 OFFSET ?6`)
       .bind(query, kind, selectedProject, selectedCapability, limit + 1, (page - 1) * limit)
       .all<CatalogueWorkRow>(),
     env.DB.prepare(`${publicWorksSql} SELECT COUNT(*) AS total FROM works ${publicWorksFilter}`)
