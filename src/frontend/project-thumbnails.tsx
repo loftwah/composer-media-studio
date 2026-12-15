@@ -7,6 +7,8 @@ import { MAX_IMAGE_INPUT_BYTES } from "./image-limits";
 import { createZip, ZIP_MIME } from "./image-zip";
 import { encodeCropPng, validateTitleThumbnail, TitleCompare } from "./image-title-compare";
 import type { TitleDraft } from "./image-title-compare-draft";
+import { ThumbnailReview } from "./thumbnail-review";
+import type { CropAnchorKey } from "./image-ops";
 import { PAIR_IDS } from "./image-title-compare-plan";
 
 type Source = Pick<MediaAssetV1, "id" | "sha256">;
@@ -19,6 +21,7 @@ type Revision = {
 type Project = { projectId: string; cut: MediaAssetV1; images: MediaAssetV1[]; canEdit: boolean };
 type Controls = {
   draft: TitleDraft;
+  updateAnchor: (index: number, next: CropAnchorKey) => void;
   busy: boolean;
   restore: (read: () => Promise<TitleDraft>) => Promise<void>;
   choose: (index: number, read: () => Promise<File>) => Promise<boolean>;
@@ -141,7 +144,7 @@ export function LinkedHandoff({ projectId, cut, images, path, linkRevision, revi
   </div>;
 }
 
-function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore, choose }: Project & Controls) {
+function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore, choose, updateAnchor }: Project & Controls) {
   const path = `/api/projects/${projectId}/assets/${cut.id}/thumbnail-sets`;
   const [history, setHistory] = useState<Revision[]>([]);
   const [more, setMore] = useState(false);
@@ -242,6 +245,12 @@ function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore
         {more && <button type="button" className="secondary" onClick={() => void run(() => list(true))}>Older revisions</button>}
         {!ready && <button type="button" className="secondary" onClick={() => void run(() => list())}>Reload revisions</button>}
       </div>
+      <ThumbnailReview load={() => request(`/api/projects/${projectId}/review-rooms`)}
+        candidates={draft.pairs.flatMap(({ file, anchor }, index) => {
+          const source = file && origins.current.get(file);
+          const image = source && images.find(a => a.id === source.id && a.sha256 === source.sha256);
+          return image ? [{ image, anchor, label: PAIR_IDS[index].toUpperCase(), change: (next: CropAnchorKey) => updateAnchor(index, next) }] : [];
+        })}/>
     </fieldset>
     {selected && selected.cutSha256 === cut.sha256 && <PreferredHandoff key={selected.revision} row={selected} read={read} run={run} disabled={working || busy}/>}
     <p role="status">{working ? "Checking project files…" : status || (!canEdit ? "You can open saved sets and download a local draft." : hasCompletePair ? "Saving creates a new revision. Earlier choices stay available." : "Add a title and a saved still to at least one pair.")}</p>

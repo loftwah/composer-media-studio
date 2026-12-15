@@ -555,3 +555,11 @@
 }
 .thumbnail-handoff[open] { display: grid; gap: .7rem; }
 .thumbnail-handoff img { max-width: 100%; height: auto; border-radius: .5rem; }
+.thumbnail-notes { display: grid; justify-items: start; gap: .6rem; min-width: 0; overflow-wrap: anywhere; }
+.thumbnail-notes p { margin: 0; }
+.thumbnail-notes select { min-width: 0; max-width: 100%; }
+.thumbnail-mark { position: relative; width: fit-content; max-width: 100%; overflow: hidden; }
+.thumbnail-mark img { display: block; width: auto; max-width: 100%; max-height: 36vh; }
+.thumbnail-mark span { position: absolute; box-sizing: border-box; }
+.thumbnail-bounds { box-shadow: 0 0 0 100vmax rgb(0 0 0 / 64%); outline: 1px dashed white; }
+.thumbnail-target { width: 18px; height: 18px; outline: 3px solid white; box-shadow: 0 0 0 5px #09051d; }

@@ -262,6 +262,7 @@ export function TitleCompare({
 }: {
   projectControls?: (controls: {
     draft: TitleDraft;
+    updateAnchor: (index: number, next: CropAnchorKey) => void;
     busy: boolean;
     restore: (read: () => Promise<TitleDraft>) => Promise<void>;
     choose: (index: number, read: () => Promise<File>) => Promise<boolean>;
@@ -1430,7 +1431,7 @@ export function TitleCompare({
         </span>
       </div>
       {projectControls?.({
-        draft: currentDraft(),
+        draft: currentDraft(), updateAnchor,
         busy: draftReading || pairs.some(pair => pair.busy),
         restore: openEditableDraft,
         choose: async (index, read) => {
