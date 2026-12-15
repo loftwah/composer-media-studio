@@ -81,6 +81,12 @@ the work:
   trusted. SVG/HTML active content, HEIC/HEIF, AVIF, unsupported containers and
   GIF input are refused with a visible reason. GIF output is written from
   admitted stills by the bounded Batch action, not decoded.
+- Animated PNG and WebP files require an explicit **Use still** choice. It
+  extracts the browser’s default image as a local PNG. Thumbnail comparison and
+  social replay require a still. The original animation remains on the device.
+- For upright opaque sources without an ICC profile, the renderer draws from
+  the decoded bitmap directly. Transparent and colour-profiled inputs retain
+  their original conversion path before scaling.
 - PNG chunk CRCs are checked; malformed/truncated JPEG, PNG and WebP bytes fail
   before processing.
 - No external image fetch, no cross-origin canvas source and no server upload on

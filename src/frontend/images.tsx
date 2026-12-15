@@ -631,7 +631,7 @@ function drawOriented(bitmap: ImageBitmap, orientation: number): HTMLCanvasEleme
 }
 
 function drawUserTransform(
-  source: HTMLCanvasElement,
+  source: HTMLCanvasElement | ImageBitmap,
   rotate: number,
   flipH: boolean,
   flipV: boolean,
@@ -666,7 +666,7 @@ function drawUserTransform(
 }
 
 function drawStraightened(
-  source: HTMLCanvasElement,
+  source: HTMLCanvasElement | ImageBitmap,
   straighten: NonNullable<TransformResult["straighten"]>,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
@@ -711,9 +711,12 @@ async function renderImage(
   if (settings.sharpen !== undefined && !sharpen)
     throw new Error("Sharpen edges must use a 1 px radius and an amount from 0 to 100%.");
   let bitmap: ImageBitmap | null = null;
-  let oriented: HTMLCanvasElement | null = null;
-  let transformed: HTMLCanvasElement | null = null;
-  let straightened: HTMLCanvasElement | null = null;
+  let stage: HTMLCanvasElement | ImageBitmap | null = null;
+  function releaseStage() {
+    if (stage instanceof HTMLCanvasElement) stage.width = stage.height = 0;
+    else stage?.close();
+    stage = null;
+  }
   let output: HTMLCanvasElement | null = null;
   let flattened: HTMLCanvasElement | null = null;
   try {
@@ -741,29 +744,33 @@ async function renderImage(
     )
       throw new Error("The decoded image size did not match its header. Try exporting a standard JPEG, PNG or WebP.");
     const orientation = browserAppliedOrientation ? 1 : item.source.orientation;
-    oriented = drawOriented(bitmap, orientation);
-    bitmap.close();
+    // An upright bitmap can feed drawImage directly. Avoid a full-resolution
+    // RGBA canvas for the common resize, crop and conversion paths.
+    // Preserve the established alpha and colour conversion before scaling.
+    stage = orientation === 1 && !item.source.alpha && !item.source.icc.present
+      ? bitmap : drawOriented(bitmap, orientation);
+    if (stage !== bitmap) bitmap.close();
+    const sourceWidth = stage.width;
+    const sourceHeight = stage.height;
     bitmap = null;
     if (signal.aborted) throw abortError();
 
     let plan: TransformPlan & { frame?: TransformResult["frame"] } = makePlan(
       {
         ...item.source,
-        orientedWidth: oriented.width,
-        orientedHeight: oriented.height,
-        width: browserAppliedOrientation ? oriented.width : item.source.width,
-        height: browserAppliedOrientation ? oriented.height : item.source.height,
+        orientedWidth: sourceWidth,
+        orientedHeight: sourceHeight,
+        width: browserAppliedOrientation ? sourceWidth : item.source.width,
+        height: browserAppliedOrientation ? sourceHeight : item.source.height,
         orientation,
       },
       settings,
       cropRect,
     );
     if (!plan.ok) throw new Error(plan.error);
-    let stage = oriented;
     if (settings.rotate !== 0 || settings.flipH || settings.flipV) {
-      transformed = drawUserTransform(stage, settings.rotate, settings.flipH, settings.flipV);
-      stage.width = 0;
-      stage.height = 0;
+      const transformed = drawUserTransform(stage, settings.rotate, settings.flipH, settings.flipV);
+      releaseStage();
       stage = transformed;
       const actual = planImageTransform({
         sourceWidth: stage.width,
@@ -777,8 +784,8 @@ async function renderImage(
       if (!actual.ok) throw new Error(actual.error);
       plan = {
         ...actual,
-        sourceWidth: oriented.width,
-        sourceHeight: oriented.height,
+        sourceWidth,
+        sourceHeight,
         rotate: settings.rotate,
         flipH: settings.flipH,
         flipV: settings.flipV,
@@ -789,15 +796,14 @@ async function renderImage(
     if (stage.width !== plan.rotatedWidth || stage.height !== plan.rotatedHeight)
       throw new Error("The transform plan did not match the decoded image.");
     if (cropRect && cropKind === "manual") {
-      if (stage.width !== oriented.width || stage.height !== oriented.height)
+      if (stage.width !== sourceWidth || stage.height !== sourceHeight)
         throw new Error("The exact crop did not use the upright decoded source pixels.");
       if (!sameFreeformCrop(plan.crop, cropRect))
         throw new Error("The exact crop changed during planning. Nothing was rendered.");
     }
     if (plan.straighten) {
-      straightened = drawStraightened(stage, plan.straighten);
-      stage.width = 0;
-      stage.height = 0;
+      const straightened = drawStraightened(stage, plan.straighten);
+      releaseStage();
       stage = straightened;
       if (stage.width !== plan.straighten.width || stage.height !== plan.straighten.height)
         throw new Error("The straightened area did not match the plan.");
@@ -844,6 +850,7 @@ async function renderImage(
       frame?.width ?? plan.outputWidth,
       frame?.height ?? plan.outputHeight,
     );
+    if (stage instanceof ImageBitmap) releaseStage();
     if (signal.aborted) throw abortError();
     let adjustChanged = 0;
     let sharpenChanged = 0;
@@ -961,11 +968,11 @@ async function renderImage(
       settingsKey: settingsKey(settings, cropRect, cropRect ? cropKind : null, item.lettering),
       lettered,
       settings: actualSettings,
-      sourceWidth: oriented.width,
-      sourceHeight: oriented.height,
+      sourceWidth,
+      sourceHeight,
       trimmed: Boolean(cropRect) && cropKind === "alpha-trim",
       crop: cropRect
-        ? { kind: cropKind, sourceWidth: oriented.width, sourceHeight: oriented.height, rect: cropRect }
+        ? { kind: cropKind, sourceWidth, sourceHeight, rect: cropRect }
         : null,
       adjustChanged,
       sharpenChanged,
@@ -973,18 +980,7 @@ async function renderImage(
     };
   } finally {
     bitmap?.close();
-    if (oriented) {
-      oriented.width = 0;
-      oriented.height = 0;
-    }
-    if (transformed) {
-      transformed.width = 0;
-      transformed.height = 0;
-    }
-    if (straightened) {
-      straightened.width = 0;
-      straightened.height = 0;
-    }
+    releaseStage();
     if (flattened) {
       flattened.width = 0;
       flattened.height = 0;
@@ -3691,7 +3687,7 @@ function Images() {
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,image/apng,.apng"
             disabled={adding || running || items.length >= MAX_BATCH_IMAGES}
             onChange={(event) => {
               const files = [...(event.target.files ?? [])];

@@ -161,3 +161,7 @@ test("the local social replay refuses active content and unsupported inputs", ()
     /GIF is not decoded/,
   );
 });
+
+test("local social replay refuses an animated PNG before decoding it as a still", () => {
+  assert.throws(() => assertSocialSourceEligible(pngFixture({ animated: true })), /PNG is animated/);
+});
