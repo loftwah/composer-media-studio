@@ -215,7 +215,7 @@ function sameTitleClips(current: TitleClipState, next: TitleClipState): boolean 
   );
 }
 
-async function validateTitleThumbnail(file: File): Promise<Omit<PairImage, "url">> {
+export async function validateTitleThumbnail(file: File): Promise<Omit<PairImage, "url">> {
   const declared = imageInputProblem({ name: file.name, type: file.type, size: file.size });
   if (declared) throw new Error(declared);
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -2284,9 +2284,9 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob> {
  * chosen file, cover-crop it to the feed size, encode PNG, and verify the
  * encoded header against the planned size. Returns the exact bytes the
  * manifest then hashes, so the digest describes the shipped pixels. */
-async function encodeCropPng(
-  image: PairImage,
-  size: FeedSize,
+export async function encodeCropPng(
+  image: Pick<PairImage, "file">,
+  size: { width: number; height: number },
   anchor: CropAnchorKey,
 ): Promise<{ rect: CoverRect; blob: Blob; pngBytes: Uint8Array<ArrayBuffer> }> {
   const bitmap = await createImageBitmap(image.file);

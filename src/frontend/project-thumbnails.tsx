@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { sha256Hex } from "../lib/util.mjs";
 import type { MediaAssetV1 } from "./contracts";
 import { MAX_IMAGE_INPUT_BYTES } from "./image-limits";
-import { TitleCompare } from "./image-title-compare";
+import { createZip, ZIP_MIME } from "./image-zip";
+import { encodeCropPng, validateTitleThumbnail, TitleCompare } from "./image-title-compare";
 import type { TitleDraft } from "./image-title-compare-draft";
 import { PAIR_IDS } from "./image-title-compare-plan";
 
@@ -34,6 +35,60 @@ async function request<T>(path: string, payload?: object): Promise<T> {
 }
 
 const digest = async (file: Blob) => sha256Hex(new Uint8Array(await file.arrayBuffer()));
+
+// Use the immutable saved pair, never the currently edited controls. Whitelist
+// the public-facing fields so a creator note or private asset ID cannot leak.
+function PreferredHandoff({ row, read, run, disabled }: {
+  row: Revision;
+  read: (image: Source) => Promise<File>;
+  run: (job: () => Promise<void>) => Promise<void>;
+  disabled: boolean;
+}) {
+  const [result, setResult] = useState<{ png: Blob; zip: Blob }>();
+  const [urls, setUrls] = useState<{ png: string; zip: string }>();
+  useEffect(() => {
+    if (!result) return;
+    const png = URL.createObjectURL(result.png), zip = URL.createObjectURL(result.zip);
+    setUrls({ png, zip });
+    return () => { URL.revokeObjectURL(png); URL.revokeObjectURL(zip); };
+  }, [result]);
+
+  const id = row.draft.preferredId;
+  if (!id) return <p className="small">Mark a pair as preferred and save a revision to prepare a handoff.</p>;
+  const pair = row.draft.pairs[PAIR_IDS.indexOf(id)];
+  const name = `r${row.revision} · Pair ${id.toUpperCase()}`;
+  async function prepare() {
+    if (!pair.image) throw Error("This revision has no saved thumbnail for that pair.");
+    const image = await validateTitleThumbnail(await read(pair.image));
+    const size = { width: 1280, height: 720 };
+    const { rect, blob, pngBytes } = await encodeCropPng(image, size, pair.anchor);
+    const manifest = {
+      format: "media-studio-thumbnail-handoff/v1",
+      cutSha256: row.cutSha256, revision: row.revision, preferredPair: id,
+      title: pair.title, alt: pair.alt, sourceImageSha256: pair.image.sha256,
+      crop: { anchor: pair.anchor, sourceRect: rect },
+      thumbnail: { ...size, file: "thumbnail.png", bytes: pngBytes.byteLength, sha256: await sha256Hex(pngBytes) },
+      rights: "unverified", credit: null,
+    };
+    const zip = createZip([
+      { name: "thumbnail.png", data: pngBytes },
+      { name: "title.txt", data: pair.title },
+      ...(pair.alt ? [{ name: "alt.txt", data: pair.alt }] : []),
+      { name: "handoff.json", data: JSON.stringify(manifest, null, 2) + "\n" },
+    ]);
+    if (!zip.ok) throw Error(zip.error);
+    setResult({ png: blob, zip: new Blob([new Uint8Array(zip.bytes)], { type: ZIP_MIME }) });
+  }
+  return <details className="thumbnail-handoff">
+    <summary>Preferred handoff · {name}</summary>
+    <p><strong>{pair.title}</strong></p>
+    <p className="small">This ZIP uses the saved title, alt text if present, a 1280 × 720 PNG and a record of the crop and file hashes. It leaves out the film, private notes and later edits. Check rights and credits before publishing.</p>
+    {urls ? <div className="row">
+      <img src={urls.png} width="192" height="108" alt={pair.alt || "Saved thumbnail crop"}/>
+      <a className="button" href={urls.zip} download={`thumbnail-r${row.revision}-${id}.zip`}>Download preferred ZIP</a>
+    </div> : <button type="button" disabled={disabled} onClick={() => void run(prepare)}>Prepare preferred ZIP</button>}
+  </details>;
+}
 
 function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore, choose }: Project & Controls) {
   const path = `/api/projects/${projectId}/assets/${cut.id}/thumbnail-sets`;
@@ -145,6 +200,7 @@ function ProjectControls({ projectId, cut, images, canEdit, draft, busy, restore
         {!ready && <button type="button" className="secondary" onClick={() => void run(() => list())}>Reload revisions</button>}
       </div>
     </fieldset>
+    {selected && selected.cutSha256 === cut.sha256 && <PreferredHandoff key={selected.revision} row={selected} read={read} run={run} disabled={working || busy}/>}
     <p role="status">{working ? "Checking project files…" : status || (!canEdit ? "You can open saved sets and download a local draft." : hasCompletePair ? "Saving creates a new revision. Earlier choices stay available." : "Add a title and a saved still to at least one pair.")}</p>
   </section>;
 }

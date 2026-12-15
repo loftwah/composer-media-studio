@@ -553,3 +553,5 @@
   .title-compare-title-row { flex: 1 1 100%; }
   .title-compare-thumb-row { max-width: 100%; }
 }
+.thumbnail-handoff[open] { display: grid; gap: .7rem; }
+.thumbnail-handoff img { max-width: 100%; height: auto; border-radius: .5rem; }
