@@ -67,6 +67,8 @@ const tasks = [
     "Add images and open Make a PDF from images. Choose paper size and margins, arrange the pages, then choose Make PDF. Download it and open the file in Paperwork to add text or a signature."],
   ["/tools/images", "exif gps metadata", "delete erase remove location camera data jpeg jpg lossless",
     "Choose Strip metadata and verify. Check the verification result before you share the new copy."],
+  ["/tools/images", "pixel effects effect pickup crystal", "game loop animation seeded sprites sprite phaser atlas",
+    "Open Make a pixel effect for a game. Choose a crystal, pickup burst or ready check. Change the seed and colour, play the effect and prepare the ZIP. It includes a transparent sheet, Phaser JSON and an editable effect.json recipe."],
   ["/tools/images", "atlas sprite sprites phaser spritesheet", "game animations sheet pack frames transparency transparent",
     "In Batch, process at least two images as PNGs. Choose Make sprite atlas, then download the atlas PNG and Phaser JSON together."],
   ["/tools/images", "contact thumbnails", "sheet grid pictures proof",

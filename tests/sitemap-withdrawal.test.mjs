@@ -322,6 +322,7 @@ test("workflow searches return matching local controls without mixing unrelated 
     ["animated PNG", "images", "Use still"],
     ["extract APNG frame", "images", "drops the animation"],
     ["strip EXIF", "images", "Strip metadata and verify"],
+    ["pixel effect for Phaser", "images", "effect.json"],
     ["sprite atlas", "images", "Phaser JSON"],
     ["make a contact sheet", "images", "contact sheet"],
     ["batch convert photos to WebP zip", "images", "Download ZIP"],

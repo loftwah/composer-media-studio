@@ -189,7 +189,7 @@ import {
 } from "./image-social-kit.ts";
 import { canEncodeWebP } from "./image-encode-support.ts";
 import { LocalImport } from "./local-import";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./audio-trim.css";
 import "./images.css";
@@ -1093,7 +1093,13 @@ function AlphaMapCanvas({ map, label }: { map: AlphaMap; label: string }) {
   );
 }
 
+const PixelMaker = lazy(() => import("./pixel-maker").catch(() => ({
+  default: () => <p role="alert">Could not load the pixel editor. Save any work and reload the page.</p>,
+})));
+
 function Images() {
+  const [pixelsOpen, setPixelsOpen] = useState(location.hash === "#pixel-effects");
+  const [pixelsLoaded, setPixelsLoaded] = useState(pixelsOpen);
   const [publicImageSource] = useState(publicImageSourceFromHash);
   const [openSocialSizes] = useState(() => publicImageSource?.kind === "composer" &&
     new URLSearchParams(window.location.search).get("task") === "social-sizes");
@@ -3901,6 +3907,16 @@ function Images() {
           </details>
         )}
       </section>
+
+      <details className="trim-work" id="pixel-effects" open={pixelsOpen} onToggle={event => {
+        setPixelsOpen(event.currentTarget.open);
+        if (event.currentTarget.open) setPixelsLoaded(true);
+      }}>
+        <summary>Make a pixel effect for a game</summary>
+        {pixelsLoaded && <Suspense fallback={<p role="status">Loading the pixel editor…</p>}>
+          <PixelMaker open={pixelsOpen}/>
+        </Suspense>}
+      </details>
 
       <details className="trim-work photo-pages" id="pdf" open={pdfOpen} onToggle={e => setPdfOpen(e.currentTarget.open)}>
         <summary>Make a PDF from images</summary>

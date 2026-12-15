@@ -123,7 +123,7 @@ export function atlasDocument(
 export function phaserAtlas(
   layout: AtlasLayout,
   sha256: string,
-  tiles: ContactSheetTile[],
+  tiles: Pick<ContactSheetTile, "index" | "rect">[],
   durations: number[],
 ) {
   if (tiles.length !== layout.count || durations.length !== layout.count || atlasBoundsProblem(layout)) {
