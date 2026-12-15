@@ -37,3 +37,9 @@
 .trim-locate button { min-height:44px; }
 
 .trim-work audio[hidden] { display:none; }
+
+@media (max-width: 520px) {
+  .trim-locate { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trim-locate button { justify-self: stretch; white-space: normal; padding-inline: .4rem; }
+  .trim-locate button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

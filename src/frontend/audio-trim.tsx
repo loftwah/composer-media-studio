@@ -97,6 +97,20 @@ function AudioTrim() {
     setPosition(value);
   }
 
+  function selectTenSeconds() {
+    // Use the same hundredths as the fields. Near the end, move the entire
+    // selection back so the exported clip is still exactly ten seconds.
+    const at = Math.round(position * 100);
+    const first = Math.min(at, Math.floor(length * 100) - 1000);
+    if (first < 0) return;
+    seek(first / 100);
+    setStart(first / 100);
+    setEnd((first + 1000) / 100);
+    setMessage(fadeIn + fadeOut > 10
+      ? "Shorten the fades to fit the ten-second selection."
+      : first < at ? "Selected the last ten seconds." : "Selected ten seconds from the playhead.");
+  }
+
   function mark(edge: "start" | "end") {
     original.current?.pause();
     const time = position >= length ? length : Math.min(length, Math.round(position * 100) / 100);
@@ -363,6 +377,7 @@ function AudioTrim() {
         <div className="trim-locate">
           <button type="button" className="secondary" disabled={locked || looping} onClick={() => mark("start")}>Set start here</button>
           <button type="button" className="secondary" disabled={locked || looping} onClick={() => mark("end")}>Set end here</button>
+          {length >= 10 && <button type="button" className="secondary" disabled={locked || looping} onClick={selectTenSeconds}>Select 10 seconds</button>}
           <button type="button" className="secondary" disabled={locked && !looping} onClick={() => looping ? stopLoop() : makeClip(true)}>
             {looping ? "Stop loop" : "Loop selection"}
           </button>
