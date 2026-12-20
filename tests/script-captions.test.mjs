@@ -90,3 +90,30 @@ test("live marks refuse backward taps, duplicate ends, missing lines and out-of-
   ])
     assert.throws(() => markedScript(cues, marks));
 });
+
+test("speaker prefixes are opt-in and do not add reading time or swallow stage directions", () => {
+  const source = "[Sam] Wait\n[Lee Ann] Here [again]\nQuiet";
+  const literal = timeScript(source, 0, 5000);
+  assert.equal(literal.cues[0].text, "[Sam] Wait");
+  const { cues } = timeScript(source, 0, 5000, true);
+  assert.deepEqual(
+    cues.map((c) => c.speaker),
+    ["Sam", "Lee Ann", ""],
+  );
+  assert.deepEqual(
+    cues.map((c) => ({ ...c, speaker: "" })),
+    timeScript("Wait\nHere [again]\nQuiet", 0, 5000).cues,
+  );
+  assert.match(
+    fullSourceCaptionDownload(cues).vtt,
+    /<v Lee Ann>Here \[again\]/,
+  );
+  for (const bad of [
+    "[] words",
+    "[Sam]",
+    "[broken",
+    "[<tag>] no",
+    "[" + "a".repeat(81) + "] long",
+  ])
+    assert.match(timeScript("Good\n" + bad, 0, 5000, true).problem, /line 2/);
+});

@@ -155,6 +155,7 @@ function VideoClip() {
   }, [captionUndo, captionRedo]);
   const [captionOffsetRaw, setCaptionOffsetRaw] = useState("0");
   const [lines,setLines]=useState("");
+  const [scriptSpeakers,setScriptSpeakers]=useState(false);
   const [syncByEar,setSyncByEar]=useState(false);
   const [scriptOpen,setScriptOpen]=useState(false);
   const exampleFocus=useRef(false);
@@ -357,7 +358,7 @@ function VideoClip() {
     timingProblem = `Keep the clip to ${MAX_CLIP_SECONDS} seconds or less.`;
   }
   const validTrim = timingProblem === "";
-  const script = useMemo(()=>validTrim && lines.trim() ? timeScript(lines,Math.round(start*1000),Math.round(end*1000)):null,[validTrim,lines,start,end]);
+  const script = useMemo(()=>validTrim && lines.trim() ? timeScript(lines,Math.round(start*1000),Math.round(end*1000),scriptSpeakers):null,[validTrim,lines,start,end,scriptSpeakers]);
   // The review list, preflight count and serialized VTT all read this one
   // projection, so a cue row can never disagree with the exported timing.
   const trimmedCaptionCues = captionDraft && validTrim && captionOffsetMs !== null
@@ -730,7 +731,7 @@ function VideoClip() {
       const initialStart = requestedStart !== null && requestedStart < length ? requestedStart : 0;
       setSource(url); setFile(next); setDuration(length); setStart(initialStart); setEnd(Math.min(length, initialStart + MAX_CLIP_SECONDS));
       setFrameDemo(example&&location.hash==="#frames");
-      setSyncByEar(false);setScriptOpen(example&&location.hash!=="#frames");setScriptError("");
+      setScriptSpeakers(false);setSyncByEar(false);setScriptOpen(example&&location.hash!=="#frames");setScriptError("");
       setLines(example?"From artwork to motion\nOpen the public gallery.\nFind the scene in orange.\nFollow the credit to the artist.\nUse a brush in LDraw.\nMove the mountain.":"");
       exampleFocus.current=example;
       if(example)setShape("landscape");
@@ -1624,15 +1625,19 @@ function VideoClip() {
         <summary>{captionDraft ? "Review and save captions" : "Turn a script into captions"}</summary>
         {!captionDraft ? <div className="script-body">
           <label className="trim-file">One caption per line<textarea id="script-lines" rows={5} value={lines} aria-describedby="script-explain" disabled={captionActionsBusy} onChange={e=>{setLines(e.target.value);setScriptError("");}}/></label>
+          <label className="trim-low-cut"><input type="checkbox" disabled={captionActionsBusy} checked={scriptSpeakers} onChange={e=>setScriptSpeakers(e.target.checked)}/>Read [names] as speakers</label>
+          {scriptSpeakers && <p className="trim-note">Write <code>[Sam] Are we ready?</code> on one line. Leave off the name for unlabelled captions. Turn this off to keep stage directions in brackets.</p>}
           <label className="trim-low-cut"><input type="checkbox" disabled={captionActionsBusy} checked={syncByEar} onChange={e=>setSyncByEar(e.target.checked)}/>Time lines by ear</label>
           <p className="trim-note" id="script-explain">{syncByEar ? "Changing the script, clip range or timing mode clears your marks." : "Longer lines get more time in your selected clip. These estimates use text length. Check them against the audio before sharing."}</p>
           {(scriptError||timingProblem||script?.problem) && <p role="alert">{scriptError||timingProblem||script?.problem}</p>}
           {script?.cues && (syncByEar ? <ScriptSync key={JSON.stringify([source,lines,start,end])} lines={script.cues} video={sourceVideo} busy={captionActionsBusy} apply={cues=>void addScript(cues)}/> : <><button type="button" disabled={captionActionsBusy} onClick={()=>void addScript()}>Add {script.cues.length} {script.cues.length===1?"caption":"captions"}</button>
-          <details><summary>Preview timings</summary><ol>{script.cues.map(c=><li key={c.startMs}>{clipTimeStamp(c.startMs)} · {c.text}</li>)}</ol></details></>)}
+          <details><summary>Preview timings</summary><ol>{script.cues.map(c=><li key={c.startMs}>{clipTimeStamp(c.startMs)} · {cueLine(c)}</li>)}</ol></details></>)}
         </div>:<div className="script-body">
           <p role="status">{draftCaptionUrl ? "Downloads follow the selected trim. Check the captions against the video." : "Select a video range that includes your captions."}</p>
+          {draftCaptionHasSpeakers && <p className="trim-note">{draftSpeakerSrtUrl ? "WebVTT keeps the speaker names editable. SRT puts them in the text." : "Save WebVTT to keep the speaker names. These lines won’t fit in an SRT with names."}</p>}
           <div className="video-tool-actions">
             <button type="button" onClick={()=>{openCaptionDetails();if(cueReview.current){cueReview.current.open=true;cueReview.current.scrollIntoView({block:"center"})}}}>Review captions</button>
+            {draftSpeakerSrtUrl && <a className="button secondary" href={draftSpeakerSrtUrl} download={`${clipFilename}-script-speakers.srt`}>Save SRT with names</a>}
             {draftSrtUrl && <a className="button secondary" href={draftSrtUrl} download={`${clipFilename}-script.srt`}>Save SRT</a>}
             {draftCaptionUrl && <a className="button secondary" href={draftCaptionUrl} download={`${clipFilename}-script.vtt`}>Save WebVTT</a>}
           </div>

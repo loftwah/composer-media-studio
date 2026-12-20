@@ -1,8 +1,14 @@
+import { normalizeSpeaker } from "./caption-speaker.ts";
 import { fullSourceCaptionDownload } from "./clip-full-source-captions.ts";
 
 // A reading-time estimate, without inspecting audio. Every line receives at
 // least half a second. Round cumulative boundaries so there is no drift.
-export function timeScript(text: string, startMs: number, endMs: number) {
+export function timeScript(
+  text: string,
+  startMs: number,
+  endMs: number,
+  readSpeakers = false,
+) {
   if (
     !Number.isSafeInteger(startMs) ||
     !Number.isSafeInteger(endMs) ||
@@ -22,6 +28,22 @@ export function timeScript(text: string, startMs: number, endMs: number) {
     .filter(Boolean);
   if (!lines.length || lines.length > 100)
     return { problem: "Enter 1 to 100 lines." };
+  // Bracketed stage directions stay literal unless the creator explicitly
+  // selects speaker labels. Only parse the prefix, never a later aside.
+  const speakers = lines.map(() => "");
+  if (readSpeakers) {
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].startsWith("[")) continue;
+      const match = /^\[([^\[\]]+)\]\s*(.*)$/.exec(lines[i]);
+      const name = match && normalizeSpeaker(match[1]);
+      if (!match || !name || /[<>]/.test(name) || !match[2])
+        return {
+          problem: `Check line ${i + 1}. Put a name of up to 80 plain characters in brackets, then add the words.`,
+        };
+      speakers[i] = name;
+      lines[i] = match[2];
+    }
+  }
   const invalid = lines.findIndex(
     (s) => s.length > 300 || /[\x00-\x1f\x7f\ufffd]|<\/?[a-z][^>]*>/i.test(s),
   );
@@ -42,7 +64,7 @@ export function timeScript(text: string, startMs: number, endMs: number) {
     const from = edge;
     used += weights[i];
     edge = startMs + 500 * (i + 1) + Math.round((extra * used) / total);
-    return { startMs: from, endMs: edge, text: line, speaker: "" };
+    return { startMs: from, endMs: edge, text: line, speaker: speakers[i] };
   });
   const output = fullSourceCaptionDownload(cues);
   if (!output || "problem" in output)
