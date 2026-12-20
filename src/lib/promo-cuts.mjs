@@ -1,7 +1,9 @@
-import { HttpError, now } from "./util.mjs";
+import { HttpError, now, safeJson } from "./util.mjs";
 import { PAIR_IDS } from "../frontend/image-title-compare-plan.ts";
 
-import { reviewAction, reviewCounts } from "../frontend/promo-desk.ts";
+import { generationView } from "./library-views.ts";
+import { listReviewRooms } from "./review-rooms.ts";
+import { promoDesk, reviewAction, reviewCounts } from "../frontend/promo-desk.ts";
 
 // Count the whole cut history, independent of the project inbox and its pages.
 // Never send reviewer details, raw notes or access links with the summary.
@@ -21,9 +23,31 @@ async function exactReview(env, projectId, link) {
   return reviewCounts(counts);
 }
 
+// A reader without an explicit cut gets the same inferred action as the desk.
+// Keep the project view's 40-job window and never return prompts or room notes.
+async function inferredAction(env, project, brief) {
+  const query = async sql => (await env.DB.prepare(sql).bind(project.id).all()).results;
+  const jobs = brief.scenes.some(scene => scene.spoken.trim())
+    ? (await query("SELECT * FROM generations WHERE project_id=?1 ORDER BY created_at DESC LIMIT 40")).map(row => generationView(row))
+    : [];
+  const saved = jobs.some(job => job.status === "saved" && job.model === "studio-voice");
+  const assets = saved ? await query("SELECT id,bytes FROM assets WHERE project_id=?1 AND deleted_at IS NULL") : [];
+  const compositions = saved ? (await query("SELECT id,title,created_at,updated_at,spec_json FROM compositions WHERE project_id=?1 ORDER BY created_at DESC"))
+    .map(row => ({ ...safeJson(row.spec_json, {}), id: row.id, title: row.title, createdAt: row.created_at, updatedAt: row.updated_at })) : [];
+  const rooms = saved ? await listReviewRooms(env, project) : [];
+  const { script, narration, storyboard, review, next } = promoDesk(brief, assets, compositions, jobs, rooms, false, project.id);
+  return { next, review, inferred: {
+    script: script.state, narration: narration.state, storyboard: storyboard.state,
+    narrationJobId: narration.job?.id ?? null, takeId: narration.asset?.id ?? null,
+    storyboardId: storyboard.composition?.id ?? null, renderJobId: storyboard.job?.id ?? null,
+    cutId: storyboard.cut?.id ?? null,
+  } };
+}
+
 export async function promoCut(env, project, briefId, candidateId = null) {
   const projectId = project.id;
-  const link = { projectId, briefId, ...await savedLink(env, project, briefId) };
+  const { spec, ...saved } = await savedLink(env, project, briefId);
+  const link = { projectId, briefId, ...saved };
   if (candidateId !== null) {
     link.candidate = await env.DB.prepare(
       `SELECT id AS cutId, sha256 AS cutSha256,
@@ -32,10 +56,11 @@ export async function promoCut(env, project, briefId, candidateId = null) {
     ).bind(projectId, candidateId).first();
     if (!link.candidate) throw new HttpError(404, "Cut unavailable.", "not_found");
   }
+  if (!link.cutId) return { ...link, ...await inferredAction(env, project, JSON.parse(spec)) };
   if (!link.available || link.briefRevision !== link.currentBrief) {
-    return { ...link, review: { state: "blocked" }, next: { text: link.cutId
-      ? "Check the saved brief and link a current cut before relying on review."
-      : "No saved cut link. Check possible matches on the promo desk." } };
+    return { ...link, review: { state: "blocked" }, next: {
+      text: "Check the saved brief and link a current cut before relying on review.",
+    } };
   }
   const review = await exactReview(env, projectId, link);
   const packageChanged = link.packageRevision !== link.latestRevision;
@@ -50,7 +75,7 @@ export async function promoCut(env, project, briefId, candidateId = null) {
 
 async function savedLink(env, project, briefId) {
   const link = await env.DB.prepare(
-    `SELECT b.revision AS currentBrief, c.revision, c.brief_revision AS briefRevision,
+    `SELECT b.spec_json AS spec, b.revision AS currentBrief, c.revision, c.brief_revision AS briefRevision,
             c.cut_id AS cutId, c.cut_sha256 AS cutSha256, c.package_revision AS packageRevision,
             EXISTS (SELECT 1 FROM assets a WHERE a.id=c.cut_id AND a.project_id=b.project_id
                     AND a.kind='video' AND a.deleted_at IS NULL AND a.sha256=c.cut_sha256) AS available

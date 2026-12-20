@@ -48,6 +48,9 @@ test('the script stage reports missing spoken words and the spoken estimate', ()
   assert.deepEqual(missing.missingSpoken, [1, 2]);
   const visualOnly = scriptStage(brief({ scenes: [{ spoken: '', visual: 'a' }, { spoken: '', visual: 'b' }] }));
   assert.equal(visualOnly.visualOnly, true);
+  assert.equal(visualOnly.state, 'ready');
+  assert.equal(scriptStage(brief({ scenes: [{ spoken: '', visual: '' }] })).state, 'missing');
+  assert.match(nextAction(visualOnly, { state: 'not-applicable' }, { state: 'unlinked' }, { state: 'blocked' }, 'proj_1').text, /Link a saved cut/);
   assert.equal(promoScript([{ spoken: ' a ' }, { spoken: '' }, { spoken: 'b' }]), 'a\n\nb');
 });
 

@@ -195,7 +195,9 @@ export function PromoDesk({
   };
 
   const rows: ReactNode[] = [];
-  if (desk.script.state === "ready") {
+  if (desk.script.state === "ready" && desk.script.visualOnly) {
+    rows.push(stage("script-ready", "Visual plan", `Revision ${brief.revision} · ${brief.scenes.length} scenes without narration`));
+  } else if (desk.script.state === "ready") {
     rows.push(stage("script-ready", "Script", `Revision ${brief.revision} · ${brief.scenes.length} scene${brief.scenes.length === 1 ? "" : "s"} · about ${desk.script.seconds}s at 140 words per minute`));
   } else {
     rows.push(stage("script-missing", "Script", sceneList(desk.script.missingSpoken)));
@@ -253,7 +255,7 @@ export function PromoDesk({
     } else if (desk.storyboard.state === "missing") {
       rows.push(stage("storyboard-missing", "Storyboard (inferred cut)", <>No saved storyboard uses the matched take yet</>));
     } else if (desk.storyboard.state === "unlinked") {
-      rows.push(stage("storyboard-unlinked", "Storyboard", <>No narration take to anchor a storyboard</>));
+      rows.push(stage("storyboard-unlinked", "Storyboard", <>Choose your finished edit under Saved promo cut.</>));
     } else {
       rows.push(stage("storyboard-blocked", "Storyboard", <>Needs the narration first</>));
     }

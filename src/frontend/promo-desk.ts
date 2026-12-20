@@ -182,8 +182,9 @@ export function scriptStage(brief: PromoBriefLite): ScriptStage {
   const missingSpoken = brief.scenes.map((scene, index) => (scene.spoken.trim() ? -1 : index)).filter((index) => index >= 0);
   const script = promoScript(brief.scenes);
   const words = wordsIn(script);
+  const visualPlan = words === 0 && brief.scenes.length > 0 && brief.scenes.every(scene => scene.visual.trim());
   return {
-    state: missingSpoken.length ? "missing" : "ready",
+    state: missingSpoken.length && !visualPlan ? "missing" : "ready",
     missingSpoken,
     visualOnly: words === 0,
     words,
@@ -347,6 +348,7 @@ export function nextAction(
     const first = script.missingSpoken[0] ?? 0;
     return { text: `Finish the spoken words for scene ${first + 1} in the brief below.` };
   }
+  if (script.visualOnly) return { text: "Link a saved cut when the visuals are ready. No narration needed." };
   if (narration.state === "missing") {
     return { text: script.seconds ? `Open the script in Studio Voice below to record the narration (about ${script.seconds}s).` : "Open the script in Studio Voice below to record the narration." };
   }

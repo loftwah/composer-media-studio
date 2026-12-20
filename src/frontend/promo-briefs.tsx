@@ -121,7 +121,7 @@ export function PromoBriefs({requestedId,projectId,canEdit,onVoiceDraft,desk}:{r
           </span>
         </label>}
         {saved && !requestedId && <a href={`#/p/${projectId}/assemble/promo/${saved.id}`}>Open this production</a>}
-        <p className="small">A saved brief does not start a provider request. Open the script in Studio Voice, review the words and estimate, then choose the saved audio in the scene planner.</p>
+        <p className="small">Saving the brief starts no media jobs. For a visual edit, describe each scene and leave the spoken words blank. For narration, review the script and estimate in Studio Voice.</p>
 
         <nav className="promo-scene-strip" aria-label="Scenes">
           <div className="promo-rail-heading"><strong>Scenes</strong><span className="small">{draft.scenes.length} of 6</span></div>

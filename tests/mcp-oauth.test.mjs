@@ -422,6 +422,10 @@ test('promo brief tools obey OAuth project and edit scopes, revision checks and 
     const inspect=(extra={})=>reader.callTool({name:'studio_get_promo_cut',arguments:{...target,...extra}});
     assert.equal((await inspect({projectId:'prj_wrong'})).isError,true);
     assert.equal((await inspect({candidateCutId:'asset_missing'})).isError,true);
+    const unlinked=(await inspect()).structuredContent;
+    assert.equal(unlinked.inferred.narration,'missing');
+    assert.match(unlinked.next.text,/Studio Voice/);
+    assert.doesNotMatch(JSON.stringify(unlinked),/Hello|Explore|spec_json/);
     const preview=(await inspect({candidateCutId:'asset_film'})).structuredContent;
     assert.deepEqual(preview.candidate,{cutId:'asset_film',cutSha256:sha,packageRevision:0});
     const link={name:'studio_link_promo_cut',arguments:{...target,...preview.candidate,expectedRevision:preview.revision,briefRevision:preview.currentBrief}};
