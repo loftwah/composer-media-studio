@@ -28,3 +28,16 @@ test('the permanent copy paints a clipped speaker cue once on the output clock a
   assert.throws(()=>printPainter(ctx,360,640,[],'classic'),/Include a caption/);
   assert.throws(()=>printPainter(ctx,360,640,[...cues,{...cues[0],text:'X'.repeat(200)}],'classic'),/Caption 2 won’t fit/);
 });
+
+test('only selected lines move up after trim, in either look', () => {
+  for (const style of ['classic','lower-third']) {
+    const boxes=[];
+    const ctx={measureText:s=>({width:s.length*8}),save(){},restore(){},fillRect(x,y,w){if(w>20)boxes.push(y)},fillText(){}};
+    const cues=clipCaptionCues([0,1000,2000].map(startMs=>({startMs,endMs:startMs+900,text:'Line',speaker:''})),1,3);
+    const paint=printPainter(ctx,640,360,cues,style,new Set([1]));
+    paint(0); paint(900); paint(1000); paint(1900);
+    assert.equal(boxes.length,2);
+    assert.ok(boxes[0]>240);
+    assert.equal(boxes[1],36);
+  }
+});

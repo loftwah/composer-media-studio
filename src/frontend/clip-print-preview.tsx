@@ -12,6 +12,7 @@ export function PrintPreview({
   anchor,
   busy,
   make,
+  seek,
 }: {
   width: number;
   height: number;
@@ -20,9 +21,11 @@ export function PrintPreview({
   fit: "cover" | "contain";
   anchor: CropAnchor;
   busy: boolean;
-  make: (style: CaptionStyle) => void;
+  seek: (seconds: number) => void;
+  make: (style: CaptionStyle, top: ReadonlySet<number>) => void;
 }) {
   const [style, setStyle] = useState<CaptionStyle>("lower-third");
+  const [top, setTop] = useState<ReadonlySet<number>>(new Set());
   const [index, setIndex] = useState(0);
   const [error, setError] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -61,20 +64,22 @@ export function PrintPreview({
         );
       }
       try {
-        printPainter(context, width, height, cues, style)(cue.from);
+        printPainter(context, width, height, cues, style, top)(cue.from);
         setError("");
       } catch (e) {
         setError((e as Error).message);
       }
     }
     preview();
+    source.addEventListener("loadeddata", preview);
     source.addEventListener("seeked", preview);
     source.addEventListener("pause", preview);
     return () => {
+      source.removeEventListener("loadeddata", preview);
       source.removeEventListener("seeked", preview);
       source.removeEventListener("pause", preview);
     };
-  }, [video, width, height, cues, style, cue, fit, anchor]);
+  }, [video, width, height, cues, style, top, cue, fit, anchor]);
   return (
     <details className="script-panel" id="printed-captions">
       <summary>Make a copy with permanent captions</summary>
@@ -87,6 +92,7 @@ export function PrintPreview({
           <label>
             Caption style
             <select
+              style={{ minHeight: 44, WebkitAppearance: "menulist-button" }}
               value={style}
               disabled={busy}
               onChange={(e) => setStyle(e.target.value as CaptionStyle)}
@@ -98,18 +104,31 @@ export function PrintPreview({
           <label>
             Preview line
             <select
+              style={{ minHeight: 44, WebkitAppearance: "menulist-button" }}
               value={selected}
               disabled={busy}
               onChange={(e) => setIndex(Number(e.target.value))}
             >
               {cues.map((row, i) => (
                 <option value={i} key={row.sourceIndex}>
-                  Line {i + 1}
+                  Line {i + 1}{top.has(i) ? " · Top" : ""}
                 </option>
               ))}
             </select>
           </label>
         </div>
+        <button type="button" className="secondary" disabled={busy}
+          onClick={() => seek(cue.sourceStartMs / 1000)}>Show this frame</button>
+        <label className="video-tool-check">
+          <input type="checkbox" disabled={busy} checked={top.has(selected)}
+            onChange={() => {
+              const next = new Set(top);
+              if (next.has(selected)) next.delete(selected);
+              else next.add(selected);
+              setTop(next);
+            }} />
+          Move this line to the top
+        </label>
         <canvas
           ref={canvas}
           width={width}
@@ -126,14 +145,13 @@ export function PrintPreview({
           aria-label={`Caption sample on the paused frame. ${cue.speaker} ${cue.text}`}
         />
         <p className="trim-note">
-          This sample uses the current video frame. The exported copy follows
-          your caption timings.
+          Positions apply to this MP4 only. Changing the trim or captions resets them.
         </p>
         {error && <p role="alert">{error}</p>}
         <button
           type="button"
           disabled={busy || !!error}
-          onClick={() => make(style)}
+          onClick={() => make(style, top)}
         >
           Make captioned MP4
         </button>

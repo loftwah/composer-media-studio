@@ -12,11 +12,13 @@ export function printPainter(
   height: number,
   cues: PrintCues,
   style: CaptionStyle,
+  top: ReadonlySet<number> = new Set(),
 ) {
   if (!cues.length) throw new Error("Include a caption in the clip first.");
   const track = {
     sourceStartMs: 0,
-    cues: cues.map(({ from, to, text, speaker }) => ({
+    cues: cues.map(({ from, to, text, speaker }, index) => ({
+      top: top.has(index),
       startMs: from,
       endMs: to,
       text,
@@ -50,6 +52,7 @@ export function captionFrames(
   height: number,
   cues: PrintCues,
   style: CaptionStyle,
+  top: ReadonlySet<number> = new Set(),
 ) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -59,7 +62,7 @@ export function captionFrames(
     throw new Error(
       "This browser could not draw captions. Save the WebVTT instead.",
     );
-  const paint = printPainter(context, width, height, cues, style);
+  const paint = printPainter(context, width, height, cues, style, top);
   return (sample: VideoSample) => {
     sample.draw(context, 0, 0, width, height);
     paint(Math.round(sample.timestamp * 1000));

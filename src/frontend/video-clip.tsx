@@ -1470,7 +1470,7 @@ function VideoClip() {
     }
   }
 
-  async function makeClip(style?:CaptionStyle) {
+  async function makeClip(style?:CaptionStyle, top?:ReadonlySet<number>) {
     if (style && (!trimmedCaptionCues?.length || !draftCaptionVtt)) return;
     if (!file || busy || checking || captionLoading || receiptLoading || captionFileLoading || captionOffsetMs === null) return;
     if (!validTrim) { setMessage("Choose a valid start and end within the video, up to 60 seconds apart."); return; }
@@ -1493,7 +1493,7 @@ function VideoClip() {
       }
       const target = new BufferTarget(); const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
       const conversion = await Conversion.init({ input, output, tracks: "primary", trim: {start,end}, tags: {}, showWarnings: false,
-        video: { width, height, fit, ...(style ? {process:captionFrames(width,height,trimmedCaptionCues!,style)} : {}), ...(crop ? { crop } : {}), codec: "avc", bitrate: quality === "hd" ? 4000000 : 1200000, forceTranscode: true },
+        video: { width, height, fit, ...(style ? {process:captionFrames(width,height,trimmedCaptionCues!,style,top)} : {}), ...(crop ? { crop } : {}), codec: "avc", bitrate: quality === "hd" ? 4000000 : 1200000, forceTranscode: true },
         audio: mute ? { discard: true } : { codec: "aac", bitrate: 128000, forceTranscode: true } });
       active.current = conversion;
       if (cancelRequested.current) { await conversion.cancel(); throw new DOMException("Export cancelled. Your original is unchanged.", "AbortError"); }
@@ -2156,7 +2156,7 @@ function VideoClip() {
         <p role="status" aria-live="polite">{captionMessage}</p>
       </details>
       <label className="video-tool-check"><input type="checkbox" checked={mute} disabled={busy || importing || receiptLoading} onChange={e => {setMute(e.target.checked);}}/> Mute original audio in the exported MP4</label><p className="trim-note">H.264/AAC MP4 · {sizes[quality][shape][0]} × {sizes[quality][shape][1]} · {quality === "hd" ? "4 Mbps" : "1.2 Mbps"} video. HD uses more memory and may not work in every browser; try Standard if it cannot export.</p>
-      {draftCaptionVtt && trimmedCaptionCues?.length ? <PrintPreview width={outWidth} height={outHeight} video={sourceVideo} cues={trimmedCaptionCues} fit={fit} anchor={cropAnchor} busy={captionActionsBusy} make={style=>void makeClip(style)}/> : null}
+      {draftCaptionVtt && trimmedCaptionCues?.length ? <PrintPreview key={JSON.stringify([source,start,end,draftCaptionVtt])} seek={seekOriginalVideo} width={outWidth} height={outHeight} video={sourceVideo} cues={trimmedCaptionCues} fit={fit} anchor={cropAnchor} busy={captionActionsBusy} make={(style,top)=>void makeClip(style,top)}/> : null}
       {!busy ? <button type="button" disabled={importing || checking || captionLoading || receiptLoading || captionFileLoading || (captionOffsetMs === null)} aria-describedby={captionOffsetMs === null ? "caption-offset-error" : undefined} onClick={() => void makeClip()}>Make MP4</button> : <button type="button" className="secondary" onClick={() => { cancelRequested.current = true; setMessage("Cancelling export…"); void active.current?.cancel(); }}>Cancel export</button>}</>}
       <p role="status" aria-live="polite">{message}</p>
       {printed && <div className="trim-result">
