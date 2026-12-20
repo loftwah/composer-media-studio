@@ -1,3 +1,4 @@
+import { CaptionPace } from "./caption-pace-panel";
 import { CaptionCorrections } from "./caption-corrections-panel";
 import { PrintPreview } from "./clip-print-preview";
 import { captionFrames } from "./clip-caption-print";
@@ -1140,7 +1141,7 @@ function VideoClip() {
       if (request === captionRequest.current) setCaptionLoading(false);
     }
   }
-  async function applyCorrections(cues: ImportedCue[], count: number) {
+  async function applyCorrections(cues: ImportedCue[], count: number, timing = false) {
     if (!captionDraft || cueEditing || captionActionsBusy) return;
     const request = ++captionRequest.current;
     setCaptionLoading(true);
@@ -1150,7 +1151,7 @@ function VideoClip() {
       setCaptionHistory(cueEditHistory(captionDraft));
       setCaptionDraft(updated);
       setCueSearchText("");
-      setCaptionMessage(`Changed ${count} ${count === 1 ? "cue" : "cues"}. Undo restores the previous text.`);
+      setCaptionMessage(timing ? "Updated caption end times. Play the trim to check the pacing." : `Changed ${count} ${count === 1 ? "cue" : "cues"}. Undo restores the previous text.`);
       requestAnimationFrame(() => cueSearchInput.current?.focus());
     } catch {
       if (request === captionRequest.current) setCaptionMessage("Could not update the captions. Your draft is unchanged.");
@@ -1888,6 +1889,9 @@ function VideoClip() {
               <p className="trim-note">{cueView === "source"
                 ? "Review every cue at its original video time, including cues outside this trim. Choose a cue to seek to it. Use Edit to change its text or timing, Merge with next to join two visible adjacent cues, or Remove to delete one cue."
                 : "Times are relative to the trim start. Choose a cue to pause the original video at that source position, or select Play cue to run that section within the current trim and timing offset. Edit writes the cue's original-video text and times into the form above; Merge with next joins it with the next adjacent cue, only when both are shown; Remove deletes just that cue. Turn on Preview draft captions on original video to see the original caption there."}</p>
+              {validTrim && captionOffsetMs === 0 && !cueEditing && !hasCueFilters && cueView === "trim" && survivingCaptionCount !== 0 &&
+                <CaptionPace key={JSON.stringify([captionDraft.sourceSha256,start,end])} cues={captionDraft.cues}
+                  start={Math.round(start*1000)} end={Math.round(end*1000)} busy={captionActionsBusy} apply={applyCorrections} />}
               <div className="trim-cue-views" role="group" aria-label="Which caption cues to review">
                 <button type="button" className="secondary trim-cue-view-trim"
                   aria-pressed={cueView === "trim"}
