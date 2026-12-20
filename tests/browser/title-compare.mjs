@@ -134,6 +134,23 @@ try {
   const pairs = await section.locator("[data-title-compare-pair]").count();
   record("three pair cards are present", pairs === 3, { pairs });
 
+  const first = section.locator("[data-title-compare-pair=a]");
+  const note = first.locator("textarea");
+  const summary = first.getByText("Label this note", { exact: true });
+  await note.fill("Check the crop.");
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  const critique = first.getByRole("button", { name: "Agent critique" });
+  await critique.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Look at the top edge.");
+  record("a source label preserves earlier text and restores keyboard entry", await note.inputValue() === "Check the crop.\n[Agent critique] Look at the top edge.");
+  await note.fill("x".repeat(240));
+  await summary.click();
+  record("a label cannot truncate a full note", await critique.isDisabled() && (await note.inputValue()).length === 240);
+  await summary.click();
+  await note.fill("");
+
   // Pair A: a long title over a landscape quadrant fixture, so truncation and
   // a full-fit crop are both visible at once.
   await section.getByLabel("Title A").fill(LONG_TITLE);

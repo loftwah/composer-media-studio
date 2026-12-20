@@ -120,6 +120,12 @@
   background: var(--surface);
 }
 
+.title-compare-pair > details > summary {
+  padding-block: .6rem;
+  cursor: pointer;
+}
+.title-compare-pair > details .row { margin-block: .6rem; }
+
 .title-compare-pair.is-selected { background: color-mix(in srgb, var(--teal) 14%, var(--surface)); }
 
 /* Weight indicates preference independently of the selected preview. */

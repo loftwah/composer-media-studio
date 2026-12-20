@@ -1737,6 +1737,29 @@ export function TitleCompare({
                     onChange={(event) => updateNote(index, event.target.value)}
                   />
                 </label>
+                <details>
+                  <summary aria-label={`Label this note for Pair ${PAIR_LABELS[id]}`}>Label this note</summary>
+                  <p className="trim-note">
+                    No audience data here. For an imported result, include the source, dates and sample size.
+                  </p>
+                  <div className="row">
+                    {["Human preference", "Agent critique", "Imported observation", "Rejected"].map(label => {
+                      const text = pair.note + (pair.note && !pair.note.endsWith("\n") ? "\n" : "") + `[${label}] `;
+                      return <button key={label} type="button" className="secondary"
+                        disabled={text.length >= NOTE_MAX_LENGTH}
+                        onClick={event => {
+                          const button = event.currentTarget;
+                          const field = button.closest("[data-title-compare-pair]")?.querySelector("textarea");
+                          const group = button.closest("details");
+                          updateNote(index, text);
+                          if (group) group.open = false;
+                          field?.focus();
+                          field?.setSelectionRange(text.length, text.length);
+                        }}>{label}</button>;
+                    })}
+                  </div>
+                  <p className="trim-note">{NOTE_MAX_LENGTH - pair.note.length} characters left, including labels.</p>
+                </details>
                 <button
                   type="button"
                   className="quiet"
