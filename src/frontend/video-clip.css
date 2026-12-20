@@ -136,3 +136,4 @@
 .sync-script [role=status] { min-height:2.9em; }
 .sync-monitor input[type=range]:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 @media(min-width:760px) { .sync-controls { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+#printed-captions select { min-height:44px; width:100%; font-size:1rem; }

@@ -1,3 +1,6 @@
+import { PrintPreview } from "./clip-print-preview";
+import { captionFrames } from "./clip-caption-print";
+import type { CaptionStyle } from "./caption-paint";
 import { FrameStep } from "./frame-step";
 import { usePreviewSound } from "./preview-sound";
 import { fitClipCaptions } from "./clip-fit-captions";
@@ -129,6 +132,8 @@ function VideoClip() {
   const sound = usePreviewSound();
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState("");
+  const [printed,setPrinted] = useState<{url:string; style:CaptionStyle; settings:string; vtt:string} | null>(null);
+  useEffect(()=>()=>{if(printed)URL.revokeObjectURL(printed.url)},[printed]);
   const [result, setResult] = useState("");
   const [completedClip, setCompletedClip] = useState<CompletedClip | null>(null);
   const [captionTrack, setCaptionTrack] = useState<ClipCaptionTrack | null>(null);
@@ -746,7 +751,7 @@ function VideoClip() {
       setShowSourceCaptions(false);
       setCropAnchor("center");
       setReceiptMessage(""); setReceiptLoading(false);
-      setResult(""); setCompletedClip(null); setCaptionTrack(null); setApplied(null); setChecking(false);
+      setPrinted(null); setResult(""); setCompletedClip(null); setCaptionTrack(null); setApplied(null); setChecking(false);
       setMessage(requestedStart !== null && requestedStart >= length
         ? "The linked moment is outside the source video. Choose a new start and end."
         : "Choose your clip and frame, then make an MP4.");
@@ -1444,7 +1449,8 @@ function VideoClip() {
     }
   }
 
-  async function makeClip() {
+  async function makeClip(style?:CaptionStyle) {
+    if (style && (!trimmedCaptionCues?.length || !draftCaptionVtt)) return;
     if (!file || busy || checking || captionLoading || receiptLoading || captionFileLoading || captionOffsetMs === null) return;
     if (!validTrim) { setMessage("Choose a valid start and end within the video, up to 60 seconds apart."); return; }
     // A finished clip stays committed until a replacement actually succeeds, so a
@@ -1466,7 +1472,7 @@ function VideoClip() {
       }
       const target = new BufferTarget(); const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
       const conversion = await Conversion.init({ input, output, tracks: "primary", trim: {start,end}, tags: {}, showWarnings: false,
-        video: { width, height, fit, ...(crop ? { crop } : {}), codec: "avc", bitrate: quality === "hd" ? 4000000 : 1200000, forceTranscode: true },
+        video: { width, height, fit, ...(style ? {process:captionFrames(width,height,trimmedCaptionCues!,style)} : {}), ...(crop ? { crop } : {}), codec: "avc", bitrate: quality === "hd" ? 4000000 : 1200000, forceTranscode: true },
         audio: mute ? { discard: true } : { codec: "aac", bitrate: 128000, forceTranscode: true } });
       active.current = conversion;
       if (cancelRequested.current) { await conversion.cancel(); throw new DOMException("Export cancelled. Your original is unchanged.", "AbortError"); }
@@ -1477,6 +1483,11 @@ function VideoClip() {
       await conversion.execute();
       if (!target.buffer || !target.buffer.byteLength || target.buffer.byteLength > 64 * 1024 * 1024) throw new Error("The result is empty or exceeds the 64 MB output limit.");
       const blob = new Blob([target.buffer], { type: "video/mp4" });
+      if (style && draftCaptionVtt) {
+        setPrinted({url:URL.createObjectURL(blob),style,settings:draft,vtt:draftCaptionVtt});
+        setMessage("Your captioned copy is ready to play and save.");
+        return;
+      }
       const captions = captionDraft ? {
         name: captionDraft.name,
         sourceSha256: captionDraft.sourceSha256,
@@ -1637,6 +1648,7 @@ function VideoClip() {
           {draftCaptionHasSpeakers && <p className="trim-note">{draftSpeakerSrtUrl ? "WebVTT keeps the speaker names editable. SRT puts them in the text." : "Save WebVTT to keep the speaker names. These lines won’t fit in an SRT with names."}</p>}
           <div className="video-tool-actions">
             <button type="button" onClick={()=>{openCaptionDetails();if(cueReview.current){cueReview.current.open=true;cueReview.current.scrollIntoView({block:"center"})}}}>Review captions</button>
+            {draftCaptionVtt && <button type="button" className="secondary" onClick={()=>{const target=document.querySelector<HTMLDetailsElement>("#printed-captions");if(target){target.open=true;target.querySelector("summary")?.focus();target.scrollIntoView({block:"center"})}}}>Preview permanent captions</button>}
             {draftSpeakerSrtUrl && <a className="button secondary" href={draftSpeakerSrtUrl} download={`${clipFilename}-script-speakers.srt`}>Save SRT with names</a>}
             {draftSrtUrl && <a className="button secondary" href={draftSrtUrl} download={`${clipFilename}-script.srt`}>Save SRT</a>}
             {draftCaptionUrl && <a className="button secondary" href={draftCaptionUrl} download={`${clipFilename}-script.vtt`}>Save WebVTT</a>}
@@ -2115,8 +2127,15 @@ function VideoClip() {
         <p role="status" aria-live="polite">{captionMessage}</p>
       </details>
       <label className="video-tool-check"><input type="checkbox" checked={mute} disabled={busy || importing || receiptLoading} onChange={e => {setMute(e.target.checked);}}/> Mute original audio in the exported MP4</label><p className="trim-note">H.264/AAC MP4 · {sizes[quality][shape][0]} × {sizes[quality][shape][1]} · {quality === "hd" ? "4 Mbps" : "1.2 Mbps"} video. HD uses more memory and may not work in every browser; try Standard if it cannot export.</p>
+      {draftCaptionVtt && trimmedCaptionCues?.length ? <PrintPreview width={outWidth} height={outHeight} video={sourceVideo} cues={trimmedCaptionCues} fit={fit} anchor={cropAnchor} busy={captionActionsBusy} make={style=>void makeClip(style)}/> : null}
       {!busy ? <button type="button" disabled={importing || checking || captionLoading || receiptLoading || captionFileLoading || (captionOffsetMs === null)} aria-describedby={captionOffsetMs === null ? "caption-offset-error" : undefined} onClick={() => void makeClip()}>Make MP4</button> : <button type="button" className="secondary" onClick={() => { cancelRequested.current = true; setMessage("Cancelling export…"); void active.current?.cancel(); }}>Cancel export</button>}</>}
-      <p role="status" aria-live="polite">{message}</p>{result && <div className="trim-result" aria-busy={checking}><h2>{previous ? "Previous export" : "Your clip"}</h2>{previous && <p className="trim-note">Your settings changed after this MP4 was made. Make MP4 updates it; until then this is your last successful export.</p>}<ClipPoster key={`poster:${result}`} src={result} filename={clipFilename} captionTrack={captionTrack} output={completedClip?.output ?? null}/>
+      <p role="status" aria-live="polite">{message}</p>
+      {printed && <div className="trim-result">
+        <h2>{printed.settings===draft && printed.vtt===draftCaptionVtt ? "Captioned copy" : "Previous captioned copy"}</h2>
+        <video className="video-tool-player" controls playsInline aria-label="Video with permanent captions" src={printed.url}/>
+        <a className="button" href={printed.url} download={`${clipFilename}-${printed.style}-captions.mp4`}>Save captioned MP4</a>
+      </div>}
+      {result && <div className="trim-result" aria-busy={checking}><h2>{previous ? "Previous export" : "Your clip"}</h2>{previous && <p className="trim-note">Your settings changed after this MP4 was made. Make MP4 updates it; until then this is your last successful export.</p>}<ClipPoster key={`poster:${result}`} src={result} filename={clipFilename} captionTrack={captionTrack} output={completedClip?.output ?? null}/>
         <a className="button" href={result} download={`${clipFilename}.mp4`}>Save MP4</a>
         <button type="button" className="button secondary" disabled={!completedClip || handoffBusy || busy || importing || checking || receiptLoading} aria-disabled={handoffBusy || undefined} onClick={() => void openInAddMusic()}>{handoffBusy ? "Opening Add Music…" : "Open finished clip in Add Music"}</button>
         {completedClip && <>

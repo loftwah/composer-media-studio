@@ -1,9 +1,9 @@
-import { captionLines, type CaptionSnapshot } from './local-captions.ts';
+import { captionLines } from './local-captions.ts';
 
 export type CaptionStyle = 'classic' | 'lower-third';
 
 // Shared by the pre-render sample and the actual MP4 frame encoder.
-export function createCaptionPainter(context: CanvasRenderingContext2D, width: number, height: number, captions?: CaptionSnapshot, style: CaptionStyle = 'classic') {
+export function createCaptionPainter(context: CanvasRenderingContext2D, width: number, height: number, captions?: { sourceStartMs:number; cues:{startMs:number;endMs:number;text:string;speaker:string}[] }, style: CaptionStyle = 'classic') {
   if (!['classic','lower-third'].includes(style)) throw new Error('Choose a supported caption look.');
   const fontSize = Math.max(18, Math.round(Math.min(width, height) * .05));
   const lineHeight = Math.round(fontSize * 1.3);
