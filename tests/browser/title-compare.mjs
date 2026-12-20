@@ -174,6 +174,7 @@ try {
     .evaluate((element) => element.style.objectPosition);
   record("the live preview starts at the centre anchor", objectPosition === "50% 50%", { objectPosition });
 
+  await section.locator(".title-compare-details > summary").click();
   await section.getByLabel("Preview crop position").selectOption("left");
   const leftPosition = await section
     .locator("[data-title-compare-thumb='a-card'] img")
@@ -345,8 +346,8 @@ try {
     bottomBand,
   );
 
+  // Leave B at Bottom so the delayed export can switch pairs without editing.
   // Keyboard: the radio group moves with the arrow keys alone.
-  await section.getByLabel("Preview crop position").selectOption("centre");
   await section.locator("[data-title-compare-pair='a'] input[type='radio']").focus();
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(100);
@@ -518,7 +519,7 @@ try {
   await section.getByLabel("Preview crop position").selectOption("left");
   await section.getByRole("button", { name: "Export Pair A card thumbnail (640 × 360)" }).click();
   await section.locator("[data-title-compare-pair='b'] input[type='radio']").check();
-  await section.getByLabel("Preview crop position").selectOption("bottom");
+  // Changing a crop during encoding would intentionally retire the pending export.
   const completedA = section.getByText(/^Card export ready for Pair A · left crop:/);
   await completedA.waitFor({ timeout: 30_000 });
   const switchedExport = await page.evaluate(() => ({
