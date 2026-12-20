@@ -623,3 +623,24 @@ test("search prioritises the exact title, other titles, then descriptions while 
   const oldest = await (await get(env, "/gallery" + query + "&order=oldest")).text();
   assert.deepEqual(slugs(oldest), ["exact", "longer", "mention", "second"]);
 });
+
+test("gallery and agent search require every literal term in the same listed work", async () => {
+  const { env, project } = await setup();
+  for (const [id, title, description, listed] of [
+    ["title", "Composer · Modular workbench", "", 1],
+    ["split", "Modular workbench", "From Composer", 1],
+    ["partial", "Composer", "", 1],
+    ["private", "Modular Composer", "", 0],
+  ]) {
+    await addWork(env, project, { id, title, slug: id, description, listed });
+  }
+  const query = "?q=modular+COMPOSER";
+  const gallery = await (await get(env, "/gallery" + query)).text();
+  assert.match(gallery, /data-total="2"/);
+  assert.deepEqual(slugs(gallery), ["title", "split"]);
+  const agent = await (await get(env, "/.well-known/search" + query + "&scope=works")).text();
+  assert.deepEqual([...agent.matchAll(/Source: https:\/\/studio\.test\/p\/(\w+)/g)].map(m => m[1]), ["title", "split"]);
+  for (const q of ["modular+composer+%", "modular+composer+one+two+three+four+five+six+seven"]) {
+    assert.deepEqual(slugs(await (await get(env, "/gallery?q=" + q)).text()), []);
+  }
+});

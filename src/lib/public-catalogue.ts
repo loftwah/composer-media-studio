@@ -103,19 +103,32 @@ export interface ListedPublicationSearchRow {
   kind: string;
 }
 
-// A newer sequel or a mention in the description must not bury the original.
-function titleRank(title: "title" | "p.title") {
-  return `CASE WHEN ${title} = ?1 COLLATE NOCASE THEN 0
-               WHEN instr(lower(${title}),lower(?1)) > 0 THEN 1 ELSE 2 END`;
+// Keep punctuation literal. Bind the complete phrase plus a bounded list of
+// terms so the gallery, count and agent search agree even across word order.
+function workSearch(phrase: string, prefix: "" | "p.", parameter: "?2" | "?5") {
+  const words = phrase.trim().split(/\s+/);
+  const terms = JSON.stringify(words.length <= 8 ? words : [phrase]);
+  const title = `lower(${prefix}title)`;
+  const description = `lower(coalesce(${prefix}description,''))`;
+  const allInTitle = `NOT EXISTS (SELECT 1 FROM json_each(${parameter}) AS term
+    WHERE instr(${title},lower(term.value)) = 0)`;
+  const matches = `NOT EXISTS (SELECT 1 FROM json_each(${parameter}) AS term
+    WHERE instr(${title},lower(term.value)) = 0 AND instr(${description},lower(term.value)) = 0)`;
+  const rank = `CASE WHEN ${prefix}title = ?1 COLLATE NOCASE THEN 0
+                     WHEN instr(${title},lower(?1)) > 0 THEN 1
+                     WHEN ${allInTitle} THEN 2
+                     WHEN instr(${description},lower(?1)) > 0 THEN 3 ELSE 4 END`;
+  return { terms, matches, rank };
 }
 
 export async function searchListedPublications(env: PublicCatalogueEnv, phrase: string): Promise<ListedPublicationSearchRow[]> {
+  const search = workSearch(phrase, "p.", "?2");
   const { results, success } = await env.DB.prepare(`
     SELECT p.slug,substr(p.title,1,160) AS title,substr(p.description,1,320) AS description,a.kind
     ${listedPublicationJoin}
     WHERE ${listedPublicationPredicate}
-      AND (instr(lower(p.title),lower(?1)) > 0 OR instr(lower(p.description),lower(?1)) > 0)
-    ORDER BY ${titleRank("p.title")}, p.created_at DESC, p.id DESC LIMIT 3`).bind(phrase).all<ListedPublicationSearchRow>();
+      AND ${search.matches}
+    ORDER BY ${search.rank}, p.created_at DESC, p.id DESC LIMIT 3`).bind(phrase, search.terms).all<ListedPublicationSearchRow>();
   if (success === false || !Array.isArray(results)) throw new Error("Incomplete gallery search");
   return results;
 }
@@ -138,7 +151,7 @@ const publicWorksSql = `WITH works AS (
   LEFT JOIN publication_derivatives pd ON pd.publication_id=p.id AND pd.kind='poster' AND pd.source_sha256=poster.sha256
   WHERE ${listedPublicationPredicate}
 )`;
-const publicWorksFilter = `WHERE (?1 = '' OR instr(lower(title), lower(?1)) > 0 OR instr(lower(description), lower(?1)) > 0)
+const facetFilter = `
   AND (?2 = '' OR kind = ?2)
   AND (?3 = '' OR project_slug = ?3)
   AND (?4 = '' OR capability = ?4)`;
@@ -156,7 +169,9 @@ export async function publicCatalogue(
   limit = 24,
   { query = "", kind = "", order = "newest", project = "", capability = "", withFacets = true }: PublicCatalogueOptions = {},
 ): Promise<PublicCatalogueResult> {
-  const rank = query && order === "best" ? titleRank("title") + ", " : "";
+  const search = workSearch(query, "", "?5");
+  const publicWorksFilter = `WHERE (?1 = '' OR ${search.matches}) ${facetFilter}`;
+  const rank = query && order === "best" ? search.rank + ", " : "";
   const direction = order === "oldest" ? "ASC" : "DESC";
   let facets: { projects: PublicGalleryProject[]; capabilities: string[] } = { projects: [], capabilities: [] };
   if (withFacets) {
@@ -182,11 +197,11 @@ export async function publicCatalogue(
         poster_asset_id,poster_width,poster_height,thumb_id,thumb_width,thumb_height,
         poster_preview_id,poster_preview_width,poster_preview_height
       FROM works ${publicWorksFilter}
-      ORDER BY ${rank}created_at ${direction},id ${direction} LIMIT ?5 OFFSET ?6`)
-      .bind(query, kind, selectedProject, selectedCapability, limit + 1, (page - 1) * limit)
+      ORDER BY ${rank}created_at ${direction},id ${direction} LIMIT ?6 OFFSET ?7`)
+      .bind(query, kind, selectedProject, selectedCapability, search.terms, limit + 1, (page - 1) * limit)
       .all<CatalogueWorkRow>(),
     env.DB.prepare(`${publicWorksSql} SELECT COUNT(*) AS total FROM works ${publicWorksFilter}`)
-      .bind(query, kind, selectedProject, selectedCapability)
+      .bind(query, kind, selectedProject, selectedCapability, search.terms)
       .first<TotalRow>(),
   ]);
   return {
