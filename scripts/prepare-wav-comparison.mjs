@@ -1,6 +1,6 @@
 // MIT. Prepare one local listening pair with installed FFmpeg and ffprobe.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { constants, createReadStream } from "node:fs";
 import { copyFile, mkdir, mkdtemp, rm, rmdir, stat, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,6 +17,16 @@ const minimumDuration = 0.4;
 const highPass = "highpass=f=42:p=2";
 const treatments = new Map([
   ["low-cut", { label: "42 Hz two-pole high-pass", filters: [highPass] }],
+  ["steady-hiss", {
+    label: "Low cut, steady noise reduction and light de-essing",
+    filters: [
+      highPass,
+      // At 48 kHz afftdn delays the signal by 25 ms without extending
+      // the output. Flush its tail first, then remove the delayed start.
+      "apad=pad_len=1200", "afftdn=nr=8:nf=-48", "atrim=start_sample=1200",
+      "asetpts=N/SR/TB", "deesser=i=0.15:m=0.35",
+    ],
+  }],
   ["speech-cleanup", {
     label: "Low cut, EQ and compression",
     filters: [
@@ -28,7 +38,7 @@ const treatments = new Map([
 ]);
 const resample = `aresample=${rate}`;
 const pcm = new Set(["pcm_u8", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_f64le"]);
-const usage = "Usage: node scripts/prepare-wav-comparison.mjs --source input.wav --output new-folder [--start seconds] [--duration seconds] [--treatment low-cut|speech-cleanup]";
+const usage = "Usage: node scripts/prepare-wav-comparison.mjs --source input.wav --output new-folder [--start seconds] [--duration seconds] [--treatment low-cut|speech-cleanup|steady-hiss] [--blind]";
 
 function run(binary, args) {
   const result = spawnSync(binary, args, { encoding: "utf8", timeout: 120_000 });
@@ -125,6 +135,7 @@ async function main() {
     start: { type: "string" },
     duration: { type: "string" },
     treatment: { type: "string" },
+    blind: { type: "boolean" },
     help: { type: "boolean" },
   } });
   if (values.help) {
@@ -133,7 +144,7 @@ async function main() {
   }
   if (!values.source || !values.output) throw new Error(usage);
   const treatment = treatments.get(values.treatment ?? "low-cut");
-  if (!treatment) throw new Error("Choose --treatment low-cut or speech-cleanup.");
+  if (!treatment) throw new Error("Choose --treatment low-cut, speech-cleanup or steady-hiss.");
   const sourcePath = resolve(values.source);
   const destination = resolve(values.output);
   const before = await stat(sourcePath);
@@ -155,9 +166,10 @@ async function main() {
       throw new Error("The source-format excerpt did not keep the expected audio format and length.");
     }
 
+    const swap = values.blind && randomInt(2) === 1;
     const takes = [
-      { file: "A.wav", treatment: "control", filters: [resample] },
-      { file: "B.wav", treatment: treatment.label, filters: [resample, ...treatment.filters] },
+      { file: swap ? "B.wav" : "A.wav", treatment: "control", filters: [resample] },
+      { file: swap ? "A.wav" : "B.wav", treatment: treatment.label, filters: [resample, ...treatment.filters] },
     ].map(take => ({ ...take, beforeGain: measure(excerptPath, take.filters) }));
     const matchedTargetLufs = Math.min(targetLufs, ...takes.map(({ beforeGain }) =>
       beforeGain.integratedLufs + peakHeadroomDbtp - beforeGain.truePeakDbtp,
@@ -177,6 +189,7 @@ async function main() {
       }
       measured.push({ ...take, gainDb, ...format, ...measure(path), sha256: await sha256(path) });
     }
+    measured.sort((a, b) => a.file.localeCompare(b.file));
     const [a, b] = measured;
     const differenceLu = Number(Math.abs(a.integratedLufs - b.integratedLufs).toFixed(2));
     if (a.samples !== b.samples || Math.abs(a.samples - length * rate / source.sampleRate) > 1) {
@@ -199,6 +212,7 @@ async function main() {
       source: { sha256: sourceHash, bytes: before.size, ...source },
       excerpt: { file: excerptFile, startSample: start, ...excerpt, sha256: await sha256(excerptPath) },
       comparison: {
+        blind: Boolean(values.blind),
         requestedLufsCeiling: targetLufs, matchedTargetLufs: Number(matchedTargetLufs.toFixed(2)),
         peakHeadroomDbtp, peakLimitDbtp, differenceLu,
       },

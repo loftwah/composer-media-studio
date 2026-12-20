@@ -117,3 +117,33 @@ test("rejects silent or out-of-bounds excerpts without creating a result folder"
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("blind hiss treatment keeps the transient aligned and the reveal tied to the files", async () => {
+  const root = await mkdtemp(join(tmpdir(), "studio-wav-hiss-"));
+  try {
+    const input = join(root, "source.wav");
+    const output = join(root, "blind");
+    await writeFixture(input);
+    const result = invoke(input, output, "--blind", "--treatment", "steady-hiss");
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(await readFile(join(output, "receipt.json")));
+    assert.equal(report.comparison.blind, true);
+    assert.deepEqual(report.takes.map(take => take.file), ["A.wav", "B.wav"]);
+    assert.equal(report.takes.filter(take => take.treatment === "control").length, 1);
+    assert(report.takes.some(take => take.filters.includes("afftdn=nr=8:nf=-48")));
+    for (const take of report.takes) {
+      const wav = await readFile(join(output, take.file));
+      assert.equal(take.sha256, createHash("sha256").update(wav).digest("hex"));
+      const samples = pcmData(wav);
+      assert.equal(samples.length, 3 * 48000 * 6);
+      let peak = 0, frame = -1;
+      for (let i = 0; i < samples.length; i += 6) {
+        const value = Math.abs(samples.readIntLE(i, 3));
+        if (value > peak) { peak = value; frame = i / 6; }
+      }
+      assert(frame >= 0.979 * 48000 && frame <= 0.989 * 48000, String(frame));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
