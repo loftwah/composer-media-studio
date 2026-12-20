@@ -346,3 +346,54 @@ test('oversized declarations and bodies are refused before anything is stored', 
     await client.close();
   }
 });
+
+test('a revised atlas changes the project work target without overwriting its first upload', async () => {
+  const { pngFixture } = await import('./support/image-fixtures.mjs');
+  const { env, project } = await setup();
+  const reader = await connect(env, await mintToken(env, project, 'studio.read'));
+  const editor = await connect(env, await mintToken(env, project));
+  try {
+    // Header fixtures exercise identity and grants only. Pixel rendering is tested separately.
+    const upload = async (colorType) => {
+      const bytes = pngFixture({ width: 128, height: 64, colorType });
+      const file = { filename: 'atlas.png', contentType: 'image/png' };
+      assert.equal((await begin(reader, project.id, bytes, file)).isError, true);
+      assert.equal((await begin(editor, 'prj_other', bytes, file)).isError, true);
+      const started = await begin(editor, project.id, bytes, file);
+      assert.equal(started.isError, undefined);
+      const saved = await put(env, started.structuredContent.uploadUrl, bytes);
+      assert.equal(saved.response.status, 201);
+      assert.equal(saved.body.asset.sha256, await sha256Hex(bytes));
+      return saved.body.asset;
+    };
+    const propose = (client, asset, revision = {}) => client.callTool({
+      name: 'studio_save_work',
+      arguments: {
+        projectId: project.id, title: 'Preview the confirmation cue', note: asset.sha256,
+        stage: 'next', target: 'asset:' + asset.id, due: '', ...revision,
+      },
+    });
+    const first = await upload(2);
+    const second = await upload(6);
+    assert.notEqual(first.id, second.id);
+    assert.equal((await propose(reader, first)).isError, true);
+    const created = await propose(editor, first);
+    const { id, revision } = created.structuredContent.item;
+    const edit = { id, expectedRevision: revision };
+    const updated = await propose(editor, second, edit);
+    assert.equal(updated.structuredContent.item.revision, revision + 1);
+    assert.equal((await propose(editor, first, edit)).isError, true);
+    const latest = await reader.callTool({
+      name: 'studio_list_work', arguments: { projectId: project.id, workId: id },
+    });
+    assert.equal(latest.structuredContent.destination.sha256, second.sha256);
+    const original = await reader.callTool({
+      name: 'studio_get_asset', arguments: { assetId: first.id },
+    });
+    assert.equal(original.structuredContent.asset.sha256, first.sha256);
+    assert.equal(await assetCount(env), 2);
+  } finally {
+    await editor.close();
+    await reader.close();
+  }
+});
