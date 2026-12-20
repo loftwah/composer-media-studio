@@ -44,3 +44,33 @@
   .trim-locate button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .trim-sleeve a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+
+.audio-cuts { padding:.75rem 1rem; border-radius:var(--radius); background:var(--surface); }
+.audio-cuts summary { font-weight:700; line-height:1.5; cursor:pointer; padding:.7rem 0; }
+.cut-body { display:grid; gap:.8rem; padding-block:.5rem; grid-template-columns:minmax(0,1fr); }
+.cut-add,.cut-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem; }
+.cut-add { align-items:end; }
+.cut-add label { display:grid; gap:.35rem; font-weight:600; min-width:0; flex:1 1 12rem; }
+.cut-add input { font-size:1rem; width:100%; min-width:0; min-height:44px; }
+.audio-sequence-strip { display:flex; position:relative; gap:2px; font-weight:700; }
+.audio-sequence-strip span { display:grid; place-items:center; min-width:0; overflow:hidden; background:#242044; color:white; height:4.5rem; padding-bottom:2.4rem; }
+.audio-sequence-strip span:nth-child(even) { background:#9c3300; color:white; }
+.audio-sequence-strip b { position:absolute; inset-block:-.2rem; width:2px; background:white; box-shadow:0 0 0 1px #130a27; }
+.cut-body ol { padding:0; margin:0; list-style:none; font-variant-numeric:tabular-nums; }
+.cut-body li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:.65rem 0; border-bottom:1px solid var(--line); gap:.5rem; overflow-wrap:anywhere; }
+.cut-body li[aria-current] { background:var(--accent-soft); }
+.cut-body li p { font-size:.9rem; color:var(--ink-soft); }
+.cut-body button,.cut-body a { min-height:44px; min-width:44px; }
+.cut-body li button { padding-inline:.65rem; }
+.cut-body a { display:inline-flex; align-items:center; font-weight:600; margin-right:.6rem; }
+.audio-sequence-strip canvas { width:100%; height:2.4rem; position:absolute; left:0; bottom:.3rem; }
+@media(max-width:520px) {
+  .cut-body li .cut-actions { display:grid; width:100%; grid-template-columns: minmax(44px,1fr) 44px 44px minmax(68px,1.3fr); }
+  .cut-body li .cut-actions button { width:100%; padding-inline:.1rem; }
+  .cut-body li .cut-actions button:first-child:nth-last-child(5) { grid-column:1/-1; }
+}
+@media(max-width:360px) {
+  .cut-body li .cut-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .cut-body li .cut-actions button:last-child { grid-row:2; grid-column:2; }
+  .cut-body li .cut-actions button:first-child:nth-last-child(4) ~ button:last-child { grid-row:1; }
+}

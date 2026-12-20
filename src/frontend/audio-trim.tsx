@@ -9,7 +9,9 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { encodeWav } from "../../public/wav.js";
-import { createTrimLowCut, LOW_CUT_HZ } from "./audio-trim-low-cut";
+import { AudioCutList } from "./audio-cut-list";
+import { copySlice } from "./audio-cuts";
+import { LOW_CUT_HZ } from "./audio-trim-low-cut";
 import "./audio-trim.css";
 
 const MAX_BYTES = 16 * 1024 * 1024;
@@ -312,16 +314,7 @@ function AudioTrim() {
       setMessage("This browser cannot create the audio clip. Try a shorter file or another browser.");
       return;
     }
-    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
-      const from = buffer.getChannelData(channel); const to = result.getChannelData(channel);
-      const filter = lowCut ? createTrimLowCut(buffer.sampleRate) : null;
-      for (let i = 0; i < frames; i++) {
-        const elapsed = i / buffer.sampleRate;
-        const gain = Math.min(1, fadeIn ? elapsed / fadeIn : 1, fadeOut ? (frames - 1 - i) / buffer.sampleRate / fadeOut : 1);
-        const sample = from[first + i];
-        to[i] = (filter ? filter(sample) : sample) * Math.max(0, gain);
-      }
-    }
+    copySlice(buffer,result,first,frames,0,{start,end,fadeIn,fadeOut,lowCut});
     const wav = encodeWav(result);
     if (loop) return listen(wav);
     const sourceName = file?.name.replace(/\.[^.]+$/, "") || "audio";
@@ -401,7 +394,12 @@ function AudioTrim() {
           </label>
           <p className="trim-note" id="trim-low-cut-help">Cuts low rumble in the loop and the finished WAV.</p>
         </div>
-        <button type="button" disabled={importing || busy || loadingExample} onClick={() => makeClip()}>Make WAV</button></>}
+        <button type="button" disabled={importing || busy || loadingExample} onClick={() => makeClip()}>Make WAV</button>
+        <AudioCutList key={sourceUrl} source={buffer} file={file} locked={locked}
+          selection={{start,end,fadeIn,fadeOut,lowCut}} stop={stopLoop} load={cut=>{
+            seek(cut.start);setStart(cut.start);setEnd(cut.end);setFadeIn(cut.fadeIn);setFadeOut(cut.fadeOut);setLowCut(cut.lowCut);
+            canvas.current?.scrollIntoView({block:"start"});
+          }}/></>}
       <p role="status" aria-live="polite">{busy ? "Reading audio on this device…" : loadingExample ? "Downloading the example…" : message}</p>
       {outputUrl && applied && <div className="trim-result" aria-busy={busy}>
         <h2>{previous ? "Previous export" : "Your clip"}</h2>
