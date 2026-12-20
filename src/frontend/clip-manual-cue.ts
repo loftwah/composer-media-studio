@@ -179,7 +179,7 @@ export function clipCueSplitFromPlayhead(
  * ordering, overlap and the 64 KiB sidecar bound identical for add, update,
  * merge and split. A refusal leaves the caller's draft untouched.
  */
-function validatedClipDraftTrack(
+export function validatedClipDraftTrack(
   next: readonly ImportedCue[],
   durationMs: number,
 ): ManualCueAddition {

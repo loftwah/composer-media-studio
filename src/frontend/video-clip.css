@@ -137,3 +137,14 @@
 .sync-monitor input[type=range]:focus-visible { outline:3px solid #fff; outline-offset:2px; }
 @media(min-width:760px) { .sync-controls { grid-template-columns:repeat(4,minmax(0,1fr)); } }
 #printed-captions select { min-height:44px; width:100%; font-size:1rem; }
+
+.caption-corrections { min-width:0; overflow-wrap:anywhere; }
+.caption-corrections summary { min-height:44px; align-content:center; cursor:pointer; font-weight:700; }
+.caption-corrections label { min-height:44px; }
+.caption-diffs { max-height:45vh; overflow:auto; margin-block:8px 16px; }
+.caption-diffs label { display:flex; align-items:flex-start; gap:12px; cursor:pointer; padding:12px 4px; border-top:1px solid var(--line); }
+.caption-diffs input { flex:none; width:20px; height:20px; accent-color:var(--accent); }
+.caption-diffs span { display:grid; gap:4px; min-width:0; }
+.caption-diffs small { font-variant-numeric:tabular-nums; }
+.caption-diffs del { color:var(--ink-soft); }
+.caption-diffs strong { color:var(--ink); }

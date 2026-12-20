@@ -1,3 +1,4 @@
+import { CaptionCorrections } from "./caption-corrections-panel";
 import { PrintPreview } from "./clip-print-preview";
 import { captionFrames } from "./clip-caption-print";
 import type { CaptionStyle } from "./caption-paint";
@@ -1139,6 +1140,25 @@ function VideoClip() {
       if (request === captionRequest.current) setCaptionLoading(false);
     }
   }
+  async function applyCorrections(cues: ImportedCue[], count: number) {
+    if (!captionDraft || cueEditing || captionActionsBusy) return;
+    const request = ++captionRequest.current;
+    setCaptionLoading(true);
+    try {
+      const updated = await editedCaptionDraft(captionDraft, cues);
+      if (request !== captionRequest.current) return;
+      setCaptionHistory(cueEditHistory(captionDraft));
+      setCaptionDraft(updated);
+      setCueSearchText("");
+      setCaptionMessage(`Changed ${count} ${count === 1 ? "cue" : "cues"}. Undo restores the previous text.`);
+      requestAnimationFrame(() => cueSearchInput.current?.focus());
+    } catch {
+      if (request === captionRequest.current) setCaptionMessage("Could not update the captions. Your draft is unchanged.");
+    } finally {
+      if (request === captionRequest.current) setCaptionLoading(false);
+    }
+  }
+
   // Both speaker edits work on the complete source draft and share its
   // validation, digest, request guard and one-step history.
   async function changeSelectedCueSpeaker(removeName = false) {
@@ -1921,6 +1941,11 @@ function VideoClip() {
                     disabled={(!cueSearchText && cueSpeaker === ALL_CUE_SPEAKERS) || busy || checking || importing || receiptLoading || captionLoading || captionFileLoading}
                     onClick={clearCueFilters}>Clear</button>
                 </div>
+                {cueQuery && reviewVisibleCueCount > 0 && !cueEditing && <CaptionCorrections
+                  key={JSON.stringify([captionDraft.sourceSha256, cueView, cueSearchText, cueSpeaker, start, end, captionOffsetMs])}
+                  cues={captionDraft.cues}
+                  visible={(cueView === "trim" ? visibleCues : visibleSourceCues).map(cue => cue.sourceIndex)}
+                  query={cueSearchText} busy={captionActionsBusy} apply={applyCorrections} />}
                 {namedCueSpeaker !== null && (
                   <form className="trim-cue-search-controls trim-cue-speaker-rename"
                     aria-label={`Rename speaker ${namedCueSpeaker}`}
