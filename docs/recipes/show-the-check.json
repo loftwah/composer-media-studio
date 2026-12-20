@@ -1,0 +1,12 @@
+{
+  "title": "A live address",
+  "brief": "Three steps from a coding agent to a verified Hello release.",
+  "aspect": "16:9",
+  "targetSeconds": 15,
+  "scenes": [
+    { "spoken": "", "visual": "Bring your coding agent. Copy the setup request." },
+    { "spoken": "", "visual": "Ship a tiny Hello app. Show the real page." },
+    { "spoken": "", "visual": "Check the served source. Compare the two revisions." }
+  ],
+  "cta": "Check the served source. Compare the two revisions."
+}

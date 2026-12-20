@@ -109,6 +109,31 @@ and cut list text. It ignores imported editorial notes, directions, rights
 and asset IDs. A receipt does not authenticate its author. The kit excludes
 source media. Keep the private project archive for complete recovery.
 
+## Show how to check a result
+
+For a 15-second product demo, show the action, the result and how the
+viewer can check it. [Watch the example](https://composer.loftwah.com/articles/rebuild-a-tiny-film).
+In the first five seconds the viewer sees the handoff button. The next
+five show the page. In the final five the viewer can compare both build revisions.
+
+Use [the editable brief](recipes/show-the-check.json) as the arguments to
+`studio_create_promo_brief` with the granted `projectId` added. Read the
+existing briefs first to avoid duplicates. Replace each visual with a step
+from your own product, then adjust the final action. Leave the spoken fields
+empty for an instrumental cut. The desk will offer to link a saved cut.
+
+Choose a visual treatment separately. Keep the action in the same part of
+the frame across cuts and bring the second value in after the first. Give
+the viewer time to compare them. A mismatch deserves its own ending.
+[See the storyboard, styles and frame checks](https://github.com/loftwah/app-composer/tree/main/benchmarks/animate-01).
+The square version fits a 1:1 brief. The separate 4:5 export needs its own
+local layout and has no corresponding Studio brief option.
+
+The creator can check a storyboard or an individual shot in Review, or let
+an authorised agent prepare a private cut. Record which take changed and why
+in the project. Return the movie to the same project before linking it.
+The brief grants no permission to publish.
+
 ## Check a promo before handoff
 
 Use `studio_list_promo_briefs` and `studio_get_promo_cut` with the same project.
