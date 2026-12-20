@@ -1,0 +1,15 @@
+{
+  "title": "One match in 18 seconds",
+  "brief": "Make a silent trailer from one recorded match. Keep the score and controls in view.",
+  "aspect": "16:9",
+  "targetSeconds": 18,
+  "scenes": [
+    { "spoken": "", "visual": "0–2 s. Name the game and both opponents on the cover." },
+    { "spoken": "", "visual": "2–5 s. Show the first exchange with the whole arena in view." },
+    { "spoken": "", "visual": "5–8 s. Start just before the move that makes this match worth watching." },
+    { "spoken": "", "visual": "8–11 s. Show the reply." },
+    { "spoken": "", "visual": "11–15 s. Hold the actual result long enough to see who won." },
+    { "spoken": "", "visual": "15–18 s. Invite a rematch and show the working play address." }
+  ],
+  "cta": "Play the next match."
+}

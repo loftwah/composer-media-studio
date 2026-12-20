@@ -109,6 +109,26 @@ and cut list text. It ignores imported editorial notes, directions, rights
 and asset IDs. A receipt does not authenticate its author. The kit excludes
 source media. Keep the private project archive for complete recovery.
 
+## Cut a gameplay trailer for a launch kit
+
+Start with [one match in 18 seconds](recipes/gameplay-trailer.json).
+Add the granted `projectId` to this brief for `studio_create_promo_brief`.
+Check for an existing brief first. Use a recording you have permission to
+edit. Save the build revision, play address and capture method with it.
+
+Use a four-scene footage plan for the middle 13 seconds. Enter each
+start and end against the original recording. A move that starts too
+abruptly is a good first edit. In one trial we shifted a three-second
+clip from 11–14 s to 10.6–13.6 s to show the wind-up. The next scene
+still started at 8 s in the trailer.
+
+Keep the two-second cover and three-second invitation editable beside
+the private project. For a second brief set `aspect` to `9:16`. Try the
+opponents above the full game and the names below it. Check the score,
+the winning move and the play address at phone width. Link each exported
+cut to its own brief and keep the earlier version for comparison. Review
+the launch kit before sharing.
+
 ## Show how to check a result
 
 For a 15-second product demo, show the action, the result and how the

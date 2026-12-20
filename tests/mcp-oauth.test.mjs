@@ -426,6 +426,14 @@ test('promo brief tools obey OAuth project and edit scopes, revision checks and 
     assert.equal(unlinked.inferred.narration,'missing');
     assert.match(unlinked.next.text,/Studio Voice/);
     const recipe = JSON.parse(readFileSync(new URL('../docs/recipes/show-the-check.json', import.meta.url), 'utf8'));
+    const trailer = JSON.parse(readFileSync(new URL('../docs/recipes/gameplay-trailer.json', import.meta.url), 'utf8'));
+    for (const aspect of [trailer.aspect, '9:16']) {
+      const saved = await editor.callTool({name:'studio_create_promo_brief',arguments:{...trailer,aspect,projectId:project.id}});
+      assert.equal(saved.isError,undefined,JSON.stringify(saved));
+      const cut = (await inspect({briefId:saved.structuredContent.brief.id})).structuredContent;
+      assert.equal(cut.inferred.narration,'not-applicable');
+      assert.match(cut.next.text,/Link a saved cut/);
+    }
     const demo = await editor.callTool({name:'studio_create_promo_brief',arguments:{...recipe,projectId:project.id}});
     assert.equal(demo.isError,undefined,JSON.stringify(demo));
     const visual = (await inspect({briefId:demo.structuredContent.brief.id})).structuredContent;
