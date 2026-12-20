@@ -606,3 +606,40 @@ test('project work follows current OAuth scope and rejects stale edits and outsi
    for(const table of ['generations','publications','review_rooms'])assert.equal((await env.DB.prepare('SELECT count(*) n FROM '+table).first()).n,0);
  }finally{await reader.close();await editor.close();await second.close()}
 });
+
+test('a failed narration has the same recovery action for an owner and scoped promo reader', async () => {
+  const {env,project}=await setup();
+  const cookie='studio_session='+await createSession(env);
+  const token=await flow(env,project,cookie,'studio.read');
+  const client=new Client({name:'fictional-desk-reader',version:'1.0'},{versionNegotiation:{mode:'auto'}});
+  await client.connect(new StreamableHTTPClientTransport(new URL(resource),{
+    requestInit:{headers:{authorization:'Bearer '+token}},
+    fetch:(url,init)=>worker.fetch(new Request(url,init),env),
+  }));
+  try {
+    const path=base+'/api/projects/'+project.id+'/promo-briefs';
+    const headers={cookie,origin:base,'content-type':'application/json'};
+    const scenes=[{spoken:'The wheel turns.',visual:'Wide'},{spoken:'Watch the mark.',visual:'Close'}];
+    const response=await worker.fetch(new Request(path,{method:'POST',headers,body:JSON.stringify({
+      title:'Wheel lesson',targetSeconds:20,aspect:'16:9',scenes,
+    })}),env);
+    const {brief}=await response.json();
+    await env.DB.prepare(`INSERT INTO generations
+      (id,project_id,client_request_id,kind,recipe_id,provider,model,request_json,status,error_detail,cost_estimate_micro,cost_reserved_micro,created_at,updated_at)
+      VALUES('gen_failed',?1,'request_failed_1','audio','freeform','cloudflare','studio-voice',?2,'failed','private detail',0,0,1,1)`)
+      .bind(project.id,JSON.stringify({prompt:scenes.map(scene=>scene.spoken).join('\n\n')})).run();
+    const owner=await (await worker.fetch(new Request(path+'/'+brief.id+'/cut',{headers}),env)).json();
+    const {structuredContent}=await client.callTool({
+      name:'studio_get_promo_cut',arguments:{projectId:project.id,briefId:brief.id},
+    });
+    assert.deepEqual(structuredContent,owner);
+    assert.equal(owner.inferred.narration,'failed');
+    assert.equal(owner.inferred.narrationJobId,'gen_failed');
+    assert.equal(owner.next.link.href,'#/p/'+project.id+'/history');
+    assert.doesNotMatch(JSON.stringify(owner),/private detail|The wheel turns/);
+    const saved=await env.DB.prepare('SELECT status FROM generations').all();
+    assert.deepEqual(saved.results.map(row=>row.status),['failed']);
+  } finally {
+    await client.close();
+  }
+});
