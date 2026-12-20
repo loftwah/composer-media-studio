@@ -6,7 +6,7 @@
   "license": "MIT",
   "packageManager": "pnpm@12.19.0",
   "scripts": {
-    "dev": "pnpm build:frontend && pnpm --dir cloudflare exec cf dev --mode local -- --local --persist-to ../.wrangler/state",
+    "dev": "node scripts/studio-dev-vars.mjs && pnpm build:frontend && pnpm --dir cloudflare exec cf dev --mode local -- --local --persist-to ../.wrangler/state",
     "build:frontend": "tsc --noEmit && vite build",
     "check": "tsc --noEmit && node scripts/launcher-assets.mjs --check && node --import ./tests/support/workers-runtime.mjs --test tests/*.test.mjs",
     "test": "node --import ./tests/support/workers-runtime.mjs --test tests/*.test.mjs",

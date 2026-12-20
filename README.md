@@ -291,7 +291,7 @@ pnpm migrate:local
 pnpm dev
 ```
 
-Set `OWNER_PASSPHRASE` and `SESSION_SECRET` to fresh local values in the ignored file `cloudflare/.dev.vars` before you sign in. If you already have a local `.dev.vars` at the repository root, run `ln -s ../.dev.vars cloudflare/.dev.vars` once to reuse it. Keep production keys out of both files.
+Set `OWNER_PASSPHRASE` and `SESSION_SECRET` to fresh local values in the ignored file `cloudflare/.dev.vars` before you sign in. If you already have a local `.dev.vars` at the repository root, `pnpm dev` links it automatically unless you already have a file in `cloudflare/`. Keep production keys out of both files.
 
 The local server uses SQLite and local object storage under `.wrangler/state`. Darkroom gets its operation store from `ctx.exports.MediaOperationDO`. Local mode leaves Workers AI disconnected. Adding a provider key such as `FAL_KEY` can enable billable requests even on localhost. See [Deployment and ownership](docs/deployment.md) for production setup.
 

@@ -187,3 +187,13 @@ video, a funded fal key). Composer never receives those values.
   The hosted restore used fresh D1 and R2 resources in the same Cloudflare account.
   The target API and Wrangler read back matching bytes. A separate owner's account
   and the hosted browser restore remain open. [Hosted restore receipt](https://github.com/loftwah/composer-media-studio/issues/157#issuecomment-6908133526), [independent owner acceptance](https://github.com/loftwah/composer-media-studio/issues/2).
+
+## Studio migration record
+
+[Studio #789](https://github.com/loftwah/composer-media-studio/issues/789) is part of the [portfolio rollout](https://github.com/loftwah/app-composer/issues/2288). The authorised main release moved from [7709d6e](https://github.com/loftwah/composer-media-studio/commit/7709d6ecb0afefe6e36cc77013bbfc1a7e324735) to [1a6aa15](https://github.com/loftwah/composer-media-studio/commit/1a6aa15fe101487ea17380219e0a6dcfaa7fad60). Both live endpoints returned the latter revision. Cloudflare reported deployment `a775353d-6fc3-467b-be00-084447212571` with version `7ffab4dd-f276-4179-865f-1504b6ed91a9` at 100%. The recovery dry run targeted the prior 100% version `c4e2ff37-8ea5-45ea-b374-42e8be2d3622`. Production traffic stayed on the new release.
+
+The cf 1.1.0 dry run proposed changing the config, package and lockfile. The branch migration also updated ignored paths. Both exited with the required manual D1 folder follow-up and an advisory to use the local class export. Vite alone emitted only the frontend. The separate Worker build resolved this and preserved Worker-first static routing.
+
+All 33 SQL migrations ran locally. Across a restart from Wrangler to cf, the same fictional SQLite operation retained its ID and admission while a second operation remained over budget. A retained original recovered without a second dispatch. All 1,218 tests passed. Production kept its namespace ID, v1 migration tag, D1 ID, both R2 aliases, four secret bindings, compatibility flags, custom domain and minute schedule. Signed-out gallery, audio trim and script requests returned 200. Private projects returned 401. These checks required no paid job or production data migration.
+
+The release guard took 38.2 seconds. First edit to verification took 479.6 seconds including migration and storage rehearsal. Preserve the rehearsal evidence and measure the next routine release separately under [#802](https://github.com/loftwah/composer-media-studio/issues/802).
