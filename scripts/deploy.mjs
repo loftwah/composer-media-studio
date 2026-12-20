@@ -90,7 +90,14 @@ await stage("required checks (pnpm check)", () => run(["pnpm", "check"]));
 // Build directly so the release does not repeat the same typecheck.
 await stage("frontend production build", () => run(["pnpm", "exec", "vite", "build"]));
 
+const builtAt = new Date().toISOString();
+process.env.STUDIO_BUILD_TIME = builtAt;
+process.env.STUDIO_REVIEWED_SHA = head;
+const cf = ["pnpm", "--dir", "cloudflare", "exec", "cf"];
+const deploy = [...cf, "deploy", "--mode", "production", "--prebuilt", "--no-provision"];
+await stage("Worker build", () => run([...cf, "build", "--mode", "production"]));
 if (dryRun) {
+  await stage("Worker dry run", () => run([...deploy, "--dry-run"]));
   const receipt = await release.finish({
     status: "incomplete",
     target: originUrl,
@@ -105,22 +112,16 @@ if (dryRun) {
 if (migrate) {
   console.log("applying remote D1 migrations…");
   await stage("remote D1 migrations", () =>
-    run(["npx", "wrangler", "d1", "migrations", "apply", "media-studio", "--remote"]),
+    run(["pnpm", "run", "migrate:remote"]),
   );
 }
 
-const builtAt = new Date().toISOString();
-await stage("Worker upload", () =>
-  run([
-    "npx",
-    "wrangler",
-    "deploy",
-    "--define",
-    `__BUILD_REVISION__:${JSON.stringify(head)}`,
-    "--define",
-    `__BUILD_TIME__:${JSON.stringify(builtAt)}`,
-  ]),
-);
+await stage("Worker upload", () => {
+  if (run(["git", "status", "--porcelain"], { capture: true }).trim() ||
+      run(["git", "rev-parse", "HEAD"], { capture: true }).trim() !== head)
+    throw new Error("The reviewed Studio source changed before upload.");
+  run(deploy);
+});
 
 await stage("live exact source identity", () =>
   verifyLiveRelease({ origin: originUrl, expected: head }),

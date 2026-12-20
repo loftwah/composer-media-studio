@@ -287,17 +287,13 @@ any existing output path alone. The selected file stays local.
 
 ```sh
 pnpm install
-npx wrangler d1 create media-studio   # first time only; update database_id
-npx wrangler r2 bucket create media-studio
 pnpm migrate:local
-printf '%s' 'a-long-owner-passphrase' | npx wrangler secret put OWNER_PASSPHRASE --local
-printf '%s' "$(openssl rand -hex 32)" | npx wrangler secret put SESSION_SECRET --local
 pnpm dev
 ```
 
-Stills from Studio Print, Film, Quick and Detail run through Darkroom, which needs the `IMAGES`, `MEDIA_OPERATION` and `APP_ARTIFACTS` bindings already in `wrangler.jsonc`. `pnpm dev` supplies them locally; no new bucket is needed. To try it, open a project, choose Studio Detail with one of its stills as the reference, and generate. The result lands in the project library as before.
+Set `OWNER_PASSPHRASE` and `SESSION_SECRET` to fresh local values in the ignored file `cloudflare/.dev.vars` before you sign in. If you already have a local `.dev.vars` at the repository root, run `ln -s ../.dev.vars cloudflare/.dev.vars` once to reuse it. Keep production keys out of both files.
 
-Optional video on a local or deployed studio: `npx wrangler secret put FAL_KEY`.
+The local server uses SQLite and local object storage under `.wrangler/state`. Darkroom gets its operation store from `ctx.exports.MediaOperationDO`. Local mode leaves Workers AI disconnected. Adding a provider key such as `FAL_KEY` can enable billable requests even on localhost. See [Deployment and ownership](docs/deployment.md) for production setup.
 
 Optional public destinations: `PUBLIC_BUILD_URL` ("Build your own Media Studio"), `PUBLIC_STORY_URL` ("See how this was made") and `LAUNCH_KIT_URL` ("Open Launch Kit"). Each is a plain HTTPS installation variable; omit an independent studio's absent destination and the link is not rendered. Invalid, non-HTTPS or credential-bearing values are ignored.
 

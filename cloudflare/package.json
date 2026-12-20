@@ -1,0 +1,10 @@
+{
+  "name": "studio-worker",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "cf": "1.2.0",
+    "wrangler": "4.164.0",
+    "@types/node": "26.6.12"
+  }
+}

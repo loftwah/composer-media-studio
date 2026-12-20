@@ -2384,11 +2384,19 @@ function retainDispatch(ctx, promise) {
   return promise;
 }
 
-// Darkroom runs each generation in its own Durable Object; wrangler.jsonc binds it as MEDIA_OPERATION.
+// cf exposes the local SQLite class through ctx.exports. A named self-binding
+// can target a different Worker in dev or preview. Preserve the existing
+// browser fixture binding and avoid mutating shared request environments.
 export { MediaOperationDO } from "@fungi.computer/darkroom/cloudflare";
+
+function operationEnv(env, ctx) {
+  if (env.MEDIA_OPERATION || !ctx?.exports?.MediaOperationDO) return env;
+  return { ...env, MEDIA_OPERATION: ctx.exports.MediaOperationDO };
+}
 
 export default {
   async fetch(request, env, ctx) {
+    env = operationEnv(env, ctx);
     try {
       const url = new URL(request.url);
       if (url.pathname === '/mcp' || url.pathname.startsWith('/mcp/') || url.pathname.startsWith('/.well-known/oauth-')) {
@@ -2494,6 +2502,7 @@ export default {
   },
 
   async scheduled(_controller, env, ctx) {
+    env = operationEnv(env, ctx);
     ctx.waitUntil(
       (async () => {
         const pending = await pendingGenerations(env, 8);

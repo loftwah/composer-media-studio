@@ -181,7 +181,13 @@ test("saving a retained original after a lost result read does not dispatch twic
   env.APP_ARTIFACTS.get = get;
   const cookie = `studio_session=${await createSession(env)}`;
   const path = `https://studio.test/api/generations/${generation.id}/save-retry`;
-  const response = await worker.fetch(new Request(path, { method: "POST", headers: { cookie } }), env, { waitUntil() {} });
+  // The request that admitted this job used the old named binding. The next
+  // deployment resumes against the same object namespace via ctx.exports.
+  const MediaOperationDO = env.MEDIA_OPERATION;
+  delete env.MEDIA_OPERATION;
+  const response = await worker.fetch(new Request(path, { method: "POST", headers: { cookie } }), env,
+    { waitUntil() {}, exports: { MediaOperationDO } });
+  assert.equal(env.MEDIA_OPERATION, undefined);
   assert.equal(response.status, 200);
   const saved = await response.json();
   assert.equal(saved.generation.status, "saved");

@@ -14,3 +14,9 @@ output/
 .agents/skills/impeccable/
 
 /native/target/
+
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.cloudflare/

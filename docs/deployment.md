@@ -11,7 +11,7 @@
 | R2 | `media-studio` bound as `MEDIA` |
 | Workers AI | binding `AI` |
 | Images | binding `IMAGES`, fits reference images for Darkroom |
-| Darkroom | Durable Object `MEDIA_OPERATION` (class `MediaOperationDO`, migration `v1`) and R2 binding `APP_ARTIFACTS`, the same `media-studio` bucket |
+| Darkroom | Durable Object `ctx.exports.MediaOperationDO` (original SQLite migration `v1`) and R2 binding `APP_ARTIFACTS`, the same `media-studio` bucket |
 | Cron | `* * * * *` for job reconciliation |
 | Runtime secrets | `OWNER_PASSPHRASE`, `SESSION_SECRET`, `FAL_KEY` |
 | Optional public destinations | `PUBLIC_BUILD_URL`, `PUBLIC_STORY_URL`, `LAUNCH_KIT_URL` |
@@ -22,16 +22,30 @@ repository contains no credential, session cookie or provider key.
 
 ## First provision
 
+Only create resources for a new installation. Set the installation's own account, Worker, domain, bucket and database names in `wrangler.jsonc` first. Check the active account with `pnpm --dir cloudflare exec cf auth whoami`. Supply the new installation's names below.
+
 ```sh
-npx wrangler d1 create media-studio
-npx wrangler r2 bucket create media-studio   # also backs APP_ARTIFACTS; no second bucket
-# put the returned database_id in wrangler.jsonc
-npx wrangler d1 migrations apply media-studio --remote
-printf '%s' "$OWNER_PASSPHRASE" | npx wrangler secret put OWNER_PASSPHRASE
-printf '%s' "$SESSION_SECRET" | npx wrangler secret put SESSION_SECRET
-printf '%s' "$FAL_KEY" | npx wrangler secret put FAL_KEY   # optional, video only
-pnpm run deploy --migrate
+pnpm --dir cloudflare exec cf d1 create --name "$DATABASE" --mode production
+pnpm --dir cloudflare exec cf r2 buckets create --name "$BUCKET" --mode production
 ```
+
+Record the returned D1 ID in the inventory. Both R2 bindings use the same bucket. Install the Worker secrets from the table above in the installation's Cloudflare dashboard before enabling sign-in. Omit `FAL_KEY` if you don't need video generation. Use `pnpm run deploy --migrate` for the initial schema.
+
+## Release and recovery
+
+`cloudflare/cloudflare.config.ts` reads the same inventory as the isolated browser fixtures. The latter still need Wrangler's custom local fixture config. Vite writes the browser assets to `public/creative`. The separate Worker package pins cf 1.2.0 and the compatible Wrangler bundler to prevent frontend framework detection from replacing the Worker build. Run `pnpm check:cloudflare` to check both configs. Use `pnpm build` and then `pnpm --dir cloudflare exec cf deploy --mode production --prebuilt --no-provision --dry-run` for a rehearsal.
+
+Only `pnpm migrate:local` selects local D1. It shares `.wrangler/state` with `pnpm dev`. Both migration commands specify the database ID and the root `migrations` folder. The remote command applies changes immediately. Use it only via the reviewed release with `--migrate`.
+
+Before upload, record the live revision and active version from `/build.json` and `pnpm --dir cloudflare exec cf workers deployments list --worker composer-media-studio --mode production --per-page 1`. For a previous single-version deployment, first check schema compatibility and rehearse recovery with the recorded **version** ID.
+
+```sh
+pnpm --dir cloudflare exec cf workers deployments create --mode production \
+  --worker composer-media-studio --strategy percentage \
+  --versions "[{\"version_id\":\"$PREVIOUS_VERSION\",\"percentage\":100}]" --dry-run
+```
+
+Only remove `--dry-run` for an authorised rollback. Verify the previous revision at both endpoints and compare the Durable Object namespace ID with the pre-release record. Traffic rollback leaves D1, R2 and SQLite state in place. Never recreate the class to recover a deployment.
 
 `pnpm run deploy` refuses a dirty tree or unpushed `main`, runs the focused checks
 once, deploys with the commit baked in, then reads `/healthz` and `/build.json`
