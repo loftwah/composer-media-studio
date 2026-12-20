@@ -4,6 +4,7 @@ import { fitClipCaptions } from "./clip-fit-captions";
 import { PhraseTrim } from "./phrase-trim";
 import { OriginalFrame } from "./original-frame";
 import {FrameSheet} from "./frame-sheet";
+import { ScriptSync } from "./script-sync";
 import {timeScript} from "./script-captions.ts";
 import { parseClipLyrics, clipLyricsFile } from "./clip-lyrics";
 import { decodeClipCaptions, parseCaptionFile, type ImportedCue } from "./caption-import";
@@ -154,6 +155,7 @@ function VideoClip() {
   }, [captionUndo, captionRedo]);
   const [captionOffsetRaw, setCaptionOffsetRaw] = useState("0");
   const [lines,setLines]=useState("");
+  const [syncByEar,setSyncByEar]=useState(false);
   const [scriptOpen,setScriptOpen]=useState(false);
   const exampleFocus=useRef(false);
   const [frameDemo,setFrameDemo]=useState(false);
@@ -671,16 +673,16 @@ function VideoClip() {
     }
   }
   useEffect(()=>{if(location.hash==="#script"||location.hash==="#frames")void loadExample()},[]);
-  async function addScript(){
+  async function addScript(timed?: ImportedCue[]){
     if(captionDraft||captionActionsBusy||!file||!script?.cues)return;
     const request=++captionRequest.current;
     setCaptionLoading(true);
     try{
-      const draft=await editedCaptionDraft(null,script.cues);
+      const draft=await editedCaptionDraft(null,timed ?? script.cues);
       if(request!==captionRequest.current)return;
       setCaptionDraft(draft);setCaptionHistory(EMPTY_CUE_HISTORY);setCaptionOffsetRaw("0");
       setCueSearchText("");setCueSpeakerSelection(ALL_CUE_SPEAKERS);setCueView("trim");
-      setShowSourceCaptions(true);setCaptionMessage("Review the suggested timings against the video.");
+      setShowSourceCaptions(true);setSyncByEar(false);setCaptionMessage(timed ? "Your timings are ready to review." : "Review the suggested timings against the video.");
       if(sourceVideo.current){sourceVideo.current.currentTime=start;sourceVideo.current.scrollIntoView({block:"start"});}
     }catch{
       if(request===captionRequest.current)setScriptError("Could not add the captions. Try again.");
@@ -728,7 +730,7 @@ function VideoClip() {
       const initialStart = requestedStart !== null && requestedStart < length ? requestedStart : 0;
       setSource(url); setFile(next); setDuration(length); setStart(initialStart); setEnd(Math.min(length, initialStart + MAX_CLIP_SECONDS));
       setFrameDemo(example&&location.hash==="#frames");
-      setScriptOpen(example&&location.hash!=="#frames");setScriptError("");
+      setSyncByEar(false);setScriptOpen(example&&location.hash!=="#frames");setScriptError("");
       setLines(example?"From artwork to motion\nOpen the public gallery.\nFind the scene in orange.\nFollow the credit to the artist.\nUse a brush in LDraw.\nMove the mountain.":"");
       exampleFocus.current=example;
       if(example)setShape("landscape");
@@ -1622,10 +1624,11 @@ function VideoClip() {
         <summary>{captionDraft ? "Review and save captions" : "Turn a script into captions"}</summary>
         {!captionDraft ? <div className="script-body">
           <label className="trim-file">One caption per line<textarea id="script-lines" rows={5} value={lines} aria-describedby="script-explain" disabled={captionActionsBusy} onChange={e=>{setLines(e.target.value);setScriptError("");}}/></label>
-          <p className="trim-note" id="script-explain">Longer lines get more time in your selected clip. These estimates use text length. Check them against the audio before sharing.</p>
+          <label className="trim-low-cut"><input type="checkbox" disabled={captionActionsBusy} checked={syncByEar} onChange={e=>setSyncByEar(e.target.checked)}/>Time lines by ear</label>
+          <p className="trim-note" id="script-explain">{syncByEar ? "Changing the script, clip range or timing mode clears your marks." : "Longer lines get more time in your selected clip. These estimates use text length. Check them against the audio before sharing."}</p>
           {(scriptError||timingProblem||script?.problem) && <p role="alert">{scriptError||timingProblem||script?.problem}</p>}
-          {script?.cues && <><button type="button" disabled={captionActionsBusy} onClick={()=>void addScript()}>Add {script.cues.length} {script.cues.length===1?"caption":"captions"}</button>
-          <details><summary>Preview timings</summary><ol>{script.cues.map(c=><li key={c.startMs}>{clipTimeStamp(c.startMs)} · {c.text}</li>)}</ol></details></>}
+          {script?.cues && (syncByEar ? <ScriptSync key={JSON.stringify([source,lines,start,end])} lines={script.cues} video={sourceVideo} busy={captionActionsBusy} apply={cues=>void addScript(cues)}/> : <><button type="button" disabled={captionActionsBusy} onClick={()=>void addScript()}>Add {script.cues.length} {script.cues.length===1?"caption":"captions"}</button>
+          <details><summary>Preview timings</summary><ol>{script.cues.map(c=><li key={c.startMs}>{clipTimeStamp(c.startMs)} · {c.text}</li>)}</ol></details></>)}
         </div>:<div className="script-body">
           <p role="status">{draftCaptionUrl ? "Downloads follow the selected trim. Check the captions against the video." : "Select a video range that includes your captions."}</p>
           <div className="video-tool-actions">
