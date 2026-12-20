@@ -569,6 +569,19 @@
   font-size: 0.78rem;
 }
 
+.image-wipe summary { padding-block:.7rem; cursor:pointer; font-weight:700; }
+.image-wipe[open] + .image-preview-switch,
+.image-wipe[open] + .image-preview-switch + .image-compare { display:none; }
+.image-wipe-stage { position:relative; overflow:hidden; border-radius:var(--radius); }
+.image-wipe-stage img + img { position:absolute; inset:0; height:100%; }
+.image-wipe-stage span {
+  position:absolute; inset-block:0; width:2px; transform:translateX(-50%);
+  background:white; box-shadow:0 0 0 1px #0009;
+}
+.image-wipe label { display:flex; flex-wrap:wrap; justify-content:space-between; padding-top:.5rem; }
+.image-wipe input[type="range"] { width:100%; margin:0; min-height:44px; }
+
+.image-wipe-stage img,
 .image-compare img {
   display: block;
   width: 100%;
@@ -589,12 +602,14 @@
 /* Display-only choice on the actual result previews. White and black are
    literal diagnostic colours so a halo is judged against true extremes, not
    a themed neutral; the checkerboard default above stays token-driven. */
+.image-wipe-stage img[data-backdrop="white"],
 .image-compare img[data-backdrop="white"],
 .image-eyedropper-stage img[data-backdrop="white"] {
   background-image: none;
   background-color: #fff;
 }
 
+.image-wipe-stage img[data-backdrop="black"],
 .image-compare img[data-backdrop="black"],
 .image-eyedropper-stage img[data-backdrop="black"] {
   background-image: none;

@@ -1119,6 +1119,34 @@ const PixelMaker = lazy(() => import("./pixel-maker").catch(() => ({
   default: () => <p role="alert">Could not load the pixel editor. Save any work and reload the page.</p>,
 })));
 
+function CompareSlide({original, output, backdrop}: {
+  original: string; output: string; backdrop: PreviewBackdrop;
+}) {
+  const [split, setSplit] = useState(50);
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="image-wipe" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>Slide between original and output</summary>
+      {open && <>
+        <div className="image-wipe-stage">
+          <img src={original} alt="Original" data-backdrop={backdrop}
+            style={{clipPath: `inset(0 ${100-split}% 0 0)`}} />
+          <img src={output} alt="Output" data-backdrop={backdrop}
+            style={{clipPath: `inset(0 0 0 ${split}%)`}} />
+          <span style={{left: `${split}%`}} />
+        </div>
+        <label>
+          <span>Original</span><span>Output</span>
+          <input type="range" min={0} max={100} value={split}
+            aria-label="Original visible" aria-valuetext={`${split}% original, ${100-split}% output`}
+            onChange={event => setSplit(Number(event.currentTarget.value))} />
+        </label>
+        <p className="trim-note">Both images fit the same frame. Crops and rotations can move details.</p>
+      </>}
+    </details>
+  );
+}
+
 function Images() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [markLoaded, setMarkLoaded] = useState(false);
@@ -4176,6 +4204,8 @@ function Images() {
               </fieldset>
             )}
 
+            {selected.result && <CompareSlide key={selected.result.url} original={selected.url}
+              output={selected.result.url} backdrop={previewBackdrop} />}
             {selected.result && (
               <div className="image-preview-switch" role="group" aria-label="Comparison image">
                 <button type="button" className="secondary" aria-pressed={phonePreview === "before"}

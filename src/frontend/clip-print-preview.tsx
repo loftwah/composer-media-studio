@@ -92,7 +92,6 @@ export function PrintPreview({
           <label>
             Caption style
             <select
-              style={{ minHeight: 44, WebkitAppearance: "menulist-button" }}
               value={style}
               disabled={busy}
               onChange={(e) => setStyle(e.target.value as CaptionStyle)}
@@ -104,7 +103,6 @@ export function PrintPreview({
           <label>
             Preview line
             <select
-              style={{ minHeight: 44, WebkitAppearance: "menulist-button" }}
               value={selected}
               disabled={busy}
               onChange={(e) => setIndex(Number(e.target.value))}
