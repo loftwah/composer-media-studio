@@ -324,3 +324,17 @@
   .production-entry b { text-align:left; }
 }
 .song-editor-heading .production-title { font-size:clamp(1.45rem,3vw,2.1rem); overflow-wrap:anywhere; }
+
+.all-media {display:grid;gap:1.25rem;min-width:0}
+.media-tools {display:flex;gap:.65rem;flex-wrap:wrap}
+.media-tools input {flex:2 1 18rem}
+.media-tools select {flex:1 1 10rem}
+.media-tools > * {min-width:0;max-width:100%}
+.media-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr));gap:1.6rem .85rem}
+:is(.media-grid,.media-list) a {display:grid;gap:.65rem;min-width:0;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+:is(.media-grid,.media-list) :is(img,video,b) {display:grid;place-items:center;width:100%;aspect-ratio:1.5;object-fit:contain;background:#15161b;color:white;border-radius:12px}
+:is(.media-grid,.media-list) :is(small,strong) {display:block}
+:is(.media-grid,.media-list) small {color:var(--ink-soft)}
+:is(.media-grid,.media-list) a:hover strong {text-decoration:underline}
+.media-list a {grid-template-columns:min(26%,9rem) 1fr;align-items:center;padding-block:.8rem;border-bottom:1px solid var(--line)}
+@media(max-width:540px){.media-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.media-tools input{flex-basis:100%}}

@@ -530,6 +530,27 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (path === "/api/capabilities" && method === "GET")
     return json({ manifest: await readCapabilityManifest(env), state: await readCapabilityState(env) });
 
+  if (path === "/api/library" && method === "GET") {
+    if (scopedAgent) throw new HttpError(403, "Open the library in Studio.", "forbidden");
+    const { results } = await env.DB.prepare("SELECT id,workspace_id FROM projects").all();
+    const ids = results.filter(project => projectAccessible(session, project)).map(project => project.id);
+    const param = key => (url.searchParams.get(key) ?? "").trim().slice(0, 160);
+    const words = param("q").toLowerCase().split(/\s+/).filter(Boolean);
+    const offset = Math.min(100000000, Math.max(0, parseInt(param("offset"), 10) || 0));
+    const filters = words.map(() => " AND instr(lower(a.title||' '||coalesce(a.caption,'')||' '||p.name||' '||a.mime||' '||a.source), ?) > 0").join("");
+    const rows = await env.DB.prepare(`
+      SELECT a.id,a.project_id,a.title,a.kind,a.mime,a.bytes,a.width,a.height,a.duration_ms,
+        EXISTS(SELECT 1 FROM asset_previews v WHERE v.asset_id=a.id AND v.source_sha256=a.sha256) AS preview,
+        substr(a.caption,1,240) AS caption,p.name,count(*) OVER () AS total
+      FROM assets a JOIN projects p ON a.project_id=p.id
+      WHERE a.deleted_at IS NULL AND a.project_id IN (SELECT value FROM json_each(?1))
+        AND (?2='' OR a.project_id=?2) AND (?3='' OR a.kind=?3)
+        ${filters}
+      ORDER BY a.created_at DESC,a.id DESC LIMIT 36 OFFSET ?`)
+      .bind(JSON.stringify(ids), param("project"), param("kind"), ...words, offset).all();
+    return json({ previews: can(session, "admin"), items: rows.results, total: rows.results[0]?.total ?? 0 });
+  }
+
   if (path === "/api/state" && method === "GET") {
     const { results } = await env.DB.prepare("SELECT p.*, (SELECT json_extract(brief,'$.goal') FROM project_briefs b WHERE b.project_id=p.id AND action IN ('save','accept') ORDER BY revision DESC LIMIT 1) AS brief_goal FROM projects p ORDER BY updated_at DESC").all();
     const visible = results.filter((project) => projectAccessible(session, project));

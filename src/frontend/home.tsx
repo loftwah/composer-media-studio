@@ -2,6 +2,7 @@ import { composerShare, composerShowcase } from "../lib/composer-share.ts";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import type { HomeProps, ProjectSummaryV1 } from "./contracts";
+import { AllMedia } from "./all-media";
 import { useState } from "react";
 import { RestorePanel } from "./restore-panel";
 import "./home.css";
@@ -121,6 +122,7 @@ function Home({
 }: HomeProps) {
   const [term,search]=useState('');
   const query=term.trim().toLowerCase();
+  if (new URLSearchParams(location.search).get("media") === "all") return <AllMedia projects={projects}/>;
   const matching=projects.filter(p=>[p.name,p.goal,p.creativeDirection].join(" ").toLowerCase().includes(query));
   const campaigns=matching.filter(p=>p.releaseTotals).sort((a,b)=>b.releaseTotals!.requests-a.releaseTotals!.requests);
   const hasWork = projects.some(p => p.productions?.length);
@@ -132,7 +134,7 @@ function Home({
           <h1>Your studios</h1>
           <p>{hasWork ? "Check replies, pick up a production or open a studio." : "Open a studio to pick up your images, films and sound."}</p>
         </div>
-        <div className="row"><a className="button secondary" href="/editions">View Editions ↗</a>
+        <div className="row"><a className="button secondary" href="/?media=all">All media</a><a className="button secondary" href="/editions">View Editions ↗</a>
         {canEdit && projects.length > 0 && (
           <button type="button" className="button" data-action="new-project">
             New studio
