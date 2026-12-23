@@ -8,11 +8,11 @@ export function drawSample(canvas: HTMLCanvasElement): void {
   if (!context) return;
   const gradient = context.createLinearGradient(0, 0, width, height);
   gradient.addColorStop(0, "#0f3f3b");
-  gradient.addColorStop(0.55, "#1f5c58");
+  gradient.addColorStop(0.72, "#1f5c58");
   gradient.addColorStop(1, "#d9b26f");
   context.fillStyle = gradient;
   context.fillRect(0, 0, width, height);
-  context.globalAlpha = 0.22;
+  context.globalAlpha = 0.10;
   context.strokeStyle = "#ffffff";
   context.lineWidth = 2;
   for (let x = -height; x < width; x += 64) {
@@ -22,10 +22,11 @@ export function drawSample(canvas: HTMLCanvasElement): void {
     context.stroke();
   }
   context.globalAlpha = 1;
+  // Leave room for the title in both the top and bottom feed crops.
   const shapes = [
-    { x: width * 0.18, y: height * 0.6, r: height * 0.26, color: "#f0b35b" },
-    { x: width * 0.42, y: height * 0.36, r: height * 0.18, color: "#f7f1e6" },
-    { x: width * 0.7, y: height * 0.58, r: height * 0.32, color: "#8adeb0" },
+    { x: width * 0.18, y: height * 0.71, r: height * 0.31, color: "#f0b35b" },
+    { x: width * 0.42, y: height * 0.52, r: height * 0.135, color: "#f7f1e6" },
+    { x: width * 0.7, y: height * 0.77, r: height * 0.38, color: "#8adeb0" },
   ];
   for (const shape of shapes) {
     context.globalAlpha = 0.82;
@@ -35,14 +36,7 @@ export function drawSample(canvas: HTMLCanvasElement): void {
     context.fill();
   }
   context.globalAlpha = 1;
-  context.fillStyle = "#f7f1e6";
-  context.font = `700 ${Math.round(height * 0.1)}px system-ui, sans-serif`;
-  context.fillText("LOCAL IMAGE", width * 0.07, height * 0.24);
-  context.font = `500 ${Math.round(height * 0.042)}px system-ui, sans-serif`;
-  context.fillText("A sample made in this tab. Drag it, crop it, export it.", width * 0.07, height * 0.32);
-  context.fillStyle = "rgba(0,0,0,0.32)";
-  context.fillRect(0, height - Math.round(height * 0.13), width, Math.round(height * 0.13));
-  context.fillStyle = "#f7f1e6";
-  context.font = `500 ${Math.round(height * 0.035)}px system-ui, sans-serif`;
-  context.fillText("Media Studio · signed-out local workbench", width * 0.07, height - Math.round(height * 0.052));
+  context.fillStyle = "#ffffff";
+  context.font = `800 ${Math.round(height * 0.14)}px system-ui, sans-serif`;
+  context.fillText("Media Studio", width * 0.07, height * 0.32);
 }
