@@ -90,3 +90,14 @@ test("retains a comparison destination without allowing an external URL", () => 
     "/compare?next=https://example.org", "/compare?job=still&job=music", "/compare?project=outside",
   ]) assert.equal(normalizeStudioSignInRoute(invalid), "", invalid);
 });
+
+test("All media returns once and never carries extra queries or redirects", () => {
+  const tab = storage();
+  const route = "/studio?media=all";
+  rememberStudioSignInRoute(route, tab, now);
+  assert.equal(consumeStudioSignInRoute("", tab, now + 1), route);
+  assert.equal(consumeStudioSignInRoute("", tab, now + 2), "");
+  for (const invalid of [route + "&next=/", route + "#/p", "/" + route, "/studio?media=other"]) {
+    assert.equal(normalizeStudioSignInRoute(invalid), "");
+  }
+});

@@ -7,7 +7,10 @@ const form = document.querySelector<HTMLFormElement>("#login-form")!;
 const compareSignIn = location.pathname === "/compare";
 const rememberReturn = () => {
   if (compareSignIn) rememberStudioSignInRoute(form.querySelector<HTMLInputElement>('[name="next"]')?.value);
-  else if (studioSignIn) rememberStudioSignInRoute(location.hash);
+  else if (studioSignIn) {
+    const library = location.pathname === "/studio" && location.search === "?media=all";
+    rememberStudioSignInRoute(location.hash || (library ? "/studio?media=all" : ""));
+  }
 };
 const continueLink = document.querySelector<HTMLAnchorElement>("[data-composer-sign-in]");
 if (studioSignIn || compareSignIn) {

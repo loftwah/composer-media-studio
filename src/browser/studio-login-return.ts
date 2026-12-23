@@ -28,6 +28,7 @@ function normalizeCompareReturn(value: string): string {
 }
 
 export function normalizeStudioSignInRoute(hash: unknown): string {
+  if (hash === "/studio?media=all") return hash;
   if (typeof hash === "string" && hash.length <= 180 && hash.startsWith("/compare"))
     return normalizeCompareReturn(hash);
   if (typeof hash !== "string" || !hash.startsWith("#/") || hash.length > 180) return "";
