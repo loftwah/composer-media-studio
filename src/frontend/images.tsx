@@ -1159,6 +1159,7 @@ function Images() {
   const [publicImageLoading, setPublicImageLoading] = useState(false);
   const [sourceDiagnostic, setSourceDiagnostic] = useState("");
   const publicImageRequest = useRef<AbortController | null>(null);
+  const [showBatchSettings, setShowBatchSettings] = useState(["#image-batch", "#image-gif"].includes(location.hash));
   const [pdfOpen, setPdfOpen] = useState(location.hash === "#pdf");
 
   // A cold fragment navigation can finish before the workbench mounts.
@@ -1287,8 +1288,8 @@ function Images() {
   const toolPicker = useRef<HTMLSelectElement>(null);
 
   // Preserve the source artwork fragment and edit state when moving between tools.
-  function openTool() {
-    const target = document.getElementById(toolPicker.current?.value ?? "");
+  function openTool(id = toolPicker.current?.value ?? "") {
+    const target = document.getElementById(id);
     if (!target) return;
     if (target instanceof HTMLDetailsElement) {
       target.open = true;
@@ -3818,13 +3819,16 @@ function Images() {
     <main className="trim-page image-page" id="main">
       <header>
         <a href="/">← Media Studio</a>
-        <p className="eyebrow">Signed-out · browser-local</p>
         <h1>Image workbench</h1>
         <p>
-          Resize, crop, rotate, convert and inspect images on this device. There is no
-          sign-in, no provider and no upload. Your original
-          File stays unchanged in this tab.
+          Resize, crop and convert images on this device. No sign-in or upload.
+          Your original stays unchanged.
         </p>
+        <div className="image-shortcuts" role="group" aria-label="Image tools">
+          <button type="button" onClick={() => openTool("image-title-compare-heading")}>Compare thumbnails</button>
+          <button type="button" onClick={() => openTool("pixel-effects")}>Pixel art</button>
+          <button type="button" onClick={() => openTool("pdf")}>Make PDF</button>
+        </div>
       </header>
 
       <section className="trim-work image-source" aria-labelledby="image-source-heading">
@@ -3882,7 +3886,7 @@ function Images() {
                 <option value="image-gif">Animated GIF</option>
               </select>
             </label>
-            <button type="button" className="secondary" onClick={openTool}>Open tool</button>
+            <button type="button" className="secondary" onClick={() => openTool()}>Open tool</button>
           </div>
         )}
         <details className="image-base64-intake">
@@ -3990,6 +3994,8 @@ function Images() {
             </button>
           )}
         </div>
+        <details className="image-base64-intake">
+        <summary>File types and size limits</summary>
         <p className="trim-note">
           JPEG, PNG or WebP up to {MAX_IMAGE_INPUT_BYTES / 1024 / 1024} MiB and 40
           megapixels each. Up to {MAX_BATCH_IMAGES} images, processed one at a time.
@@ -4001,6 +4007,7 @@ function Images() {
           JPEG EXIF orientation is applied before editing. The source facts and the
           sample come from the file contents. For animated PNG or WebP, choose Use still to keep the browser’s default image.
         </p>
+        </details>
         <p role="status" aria-live="polite" className="image-status">
           {adding ? "Checking files on this device…" : publicImageLoading ? `Downloading the ${publicImageLabel}…` : message}
         </p>
@@ -5613,6 +5620,12 @@ function Images() {
           <h2 id="image-batch-heading">Batch</h2>
           <span>{items.length} image{items.length === 1 ? "" : "s"} · sequential</span>
         </div>
+        {!items.length && !showBatchSettings ? (
+          <button type="button" className="secondary" onClick={() => {
+            setShowBatchSettings(true);
+            document.getElementById("image-batch")?.focus({ preventScroll: true });
+          }}>Set up a ZIP, contact sheet or GIF</button>
+        ) : <>
         {batchTargetProblem && batchTargetProblem !== targetProblem && (
           <p className="trim-note">Batch output size: {batchTargetProblem}</p>
         )}
@@ -6296,6 +6309,7 @@ function Images() {
           that row while its effective aspect is not Original; <strong>Use batch</strong>
           follows the batch position.
         </p>
+        </>}
       </section>
 
       <TitleCompare
