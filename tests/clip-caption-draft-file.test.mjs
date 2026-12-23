@@ -8,6 +8,7 @@ import {
   CAPTION_DRAFT_VERSION,
   MAX_CAPTION_DRAFT_BYTES,
   captionDraftFileText,
+  editedDesign,
   parseCaptionDraftFile,
 } from '../src/frontend/clip-caption-draft-file.ts';
 import { MAX_CAPTION_BYTES, MAX_CAPTION_OFFSET_SECONDS } from '../src/frontend/clip-captions.ts';
@@ -117,4 +118,24 @@ test('saving refuses no cues, an unusable fingerprint, a bad offset and an overs
   assert.match(captionDraftFileText(source, cues, MAX_CAPTION_OFFSET_SECONDS * 1000 + 1).problem, /whole milliseconds/);
   const huge = Array.from({ length: 100 }, (_, index) => cue(index * 1000, index * 1000 + 900, '&'.repeat(300)));
   assert.match(captionDraftFileText(source, huge, 0).problem, /over the 64 KB limit/);
+});
+
+test('caption design travels with the full draft and rejects ambiguous or out-of-bounds positions', () => {
+  const design = { style: 'classic', top: [0, 2] };
+  const stored = captionDraftFileText(source, cues, -500, design);
+  assert.deepEqual(parseCaptionDraftFile(stored.text, source), { cues, offsetMs: -500, design });
+  for (const malformed of [null, {}, { style: 'other', top: [] }, ...[[0,0], [2,1], [-1], [0.5], [3], ['0']].map(top => ({ ...design, top }))]) {
+    fails(value => { value.captions.design = malformed; }, /style or line positions/);
+    assert.match(captionDraftFileText(source, cues, 0, malformed).problem, /style/);
+  }
+});
+
+test('inserting, removing, rewriting and splitting keep top positions on the intended lines', () => {
+  const design = { style: 'lower-third', top: [0, 2] };
+  const edit = list => editedDesign({ cues, design }, list).top;
+  assert.deepEqual(edit([cue(0,400,'Intro'), ...cues]), [1,3]);
+  assert.deepEqual(edit(cues.slice(1)), [1]);
+  assert.deepEqual(edit([cue(500,1800,'New'), ...cues.slice(1)]), [0,2]);
+  assert.deepEqual(edit([cue(500,900,'A'),cue(900,1800,'B'),...cues.slice(1)]), [0,1,3]);
+  assert.deepEqual(edit([cue(500,4200,'Merged'),cues[2]]), [0,1]);
 });

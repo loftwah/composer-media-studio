@@ -18,7 +18,7 @@ import { captionFileFromText } from "./caption-paste";
 import { MAX_CAPTION_BYTES, MAX_CAPTION_OFFSET_SECONDS, captionTranscript, clipCaptionCues, clipCaptionSrtVariants, clipTimeStamp, serializeClipCaptions, sourceCaptionCues, sourcePreviewVtt, type CaptionPreviewPlacement, type ClipCaptionTrack } from "./clip-captions";
 import { ALL_CUE_SPEAKERS, MAX_CUE_SEARCH_CHARS, UNNAMED_CUE_SPEAKER, cueMergeVisibility, cueSearchQuery, cueSpeakerFilterForDraft, cueSpeakerName, cueSpeakerOptionValue, cueSpeakerOptions, filterCuesByTextAndSpeaker } from "./clip-cue-search";
 import { fullSourceCaptionDownload, fullSourceCaptionSrtVariants, fullSourceCaptionTranscript } from "./clip-full-source-captions";
-import { MAX_CAPTION_DRAFT_BYTES, captionDraftFileText, parseCaptionDraftFile } from "./clip-caption-draft-file";
+import { MAX_CAPTION_DRAFT_BYTES, captionDraftFileText, editedDesign, parseCaptionDraftFile, type CaptionDesign } from "./clip-caption-draft-file";
 import { EMPTY_CUE_HISTORY, cueEditHistory, redoLastCueChange, undoLastCueChange, type CueHistory } from "./clip-cue-history";
 import { cueAuditionWindow } from "./clip-cue-audition";
 import { appendManualClipCue, canSplitClipDraftCue, clipCueSplitFromPlayhead, clipCueSplitParts, defaultClipCueSplit, manualCaptionSourceName, manualCaptionTrackVtt, mergeClipDraftCues, nudgeManualCueTimes, removeClipDraftCue, replaceClipDraftCue, splitClipDraftCue } from "./clip-manual-cue";
@@ -62,7 +62,7 @@ const sizes = {
 type Quality = keyof typeof sizes;
 type Shape = keyof typeof sizes.standard;
 type Fit = "cover" | "contain";
-type CaptionDraft = Readonly<{ name: string; sourceSha256: string; cues: ImportedCue[]; local: boolean; fitted?: boolean }>;
+type CaptionDraft = Readonly<{ name: string; sourceSha256: string; cues: ImportedCue[]; local: boolean; fitted?: boolean; design?: CaptionDesign }>;
 type CueAudition = Readonly<{ video: HTMLVideoElement; sourceIndex: number | null; startMs: number; endMs: number }>;
 // Display-only cue look for the original-video preview. It never reaches the
 // VTT, track, downloads, receipt or export.
@@ -73,6 +73,7 @@ async function editedCaptionDraft(previous: CaptionDraft | null, cues: ImportedC
   if (!source) throw new Error("The cue times do not fit this video.");
   return {
     name: manualCaptionSourceName(previous),
+    design: previous ? editedDesign(previous, cues) : undefined,
     sourceSha256: await sha256Hex(new TextEncoder().encode(source)),
     cues,
     local: true,
@@ -134,7 +135,7 @@ function VideoClip() {
   const sound = usePreviewSound();
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState("");
-  const [printed,setPrinted] = useState<{url:string; style:CaptionStyle; settings:string; vtt:string} | null>(null);
+  const [printed,setPrinted] = useState<{url:string; style:CaptionStyle; design:string; settings:string; vtt:string} | null>(null);
   useEffect(()=>()=>{if(printed)URL.revokeObjectURL(printed.url)},[printed]);
   const [result, setResult] = useState("");
   const [completedClip, setCompletedClip] = useState<CompletedClip | null>(null);
@@ -345,6 +346,8 @@ function VideoClip() {
   // valid new source, clears it. The draft key is compared with the recorded
   // one on every render, so returning to the same settings drops the note.
   const draft = [start, end, shape, quality, fit, fit === "cover" ? cropAnchor : "center", mute].join("|");
+  const printDesign: CaptionDesign = captionDraft?.design ?? { style: "lower-third", top: [] };
+  const printDesignKey = JSON.stringify([printDesign.style, printDesign.top]);
   const captionOffsetMs = captionDraft ? parseCaptionOffset(captionOffsetRaw) : 0;
   // A prepared JSON download stays offered only for the exact source file,
   // draft object and offset it was built from. Any cue, offset or source change
@@ -470,7 +473,7 @@ function VideoClip() {
   const cueSplitPreview = editingCue ? clipCueSplitParts(editingCue.text, cueSplitBoundary) : null;
   const canSplitEditingCue = canSplitClipDraftCue(editingCue);
   const previous = applied !== null && (
-    applied.settings !== draft || applied.captions !== captionDraft || applied.captionOffsetMs !== captionOffsetMs
+    applied.settings !== draft || applied.captions?.cues !== captionDraft?.cues || applied.captionOffsetMs !== captionOffsetMs
   );
 
   // Draft sidecars: the same serializer the MP4 export uses, over the live trim,
@@ -843,12 +846,12 @@ function VideoClip() {
     try {
       const sourceSha256 = await sha256Hex(new Uint8Array(await selectedSource.arrayBuffer()));
       if (request !== captionFileRequest.current) return;
-      const prepared = captionDraftFileText({ bytes: selectedSource.size, sha256: sourceSha256 }, draft.cues, offsetMs);
+      const prepared = captionDraftFileText({ bytes: selectedSource.size, sha256: sourceSha256 }, draft.cues, offsetMs, draft.design);
       if (request !== captionFileRequest.current) return;
       if ("problem" in prepared) { setCaptionFileMessage(prepared.problem); return; }
       const url = URL.createObjectURL(new Blob([prepared.text], { type: "application/json" }));
       setPreparedCaptionFile({ file: selectedSource, draft, offsetMs, text: prepared.text, url });
-      setCaptionFileMessage("Caption draft ready to save. It keeps every cue at its original video time and the timing offset above.");
+      setCaptionFileMessage("Caption draft ready to save. It keeps the cues, timing offset, caption style and line positions.");
     } catch {
       if (request === captionFileRequest.current)
         setCaptionFileMessage("Could not prepare the caption draft on this device. Your caption cues and timing offset are unchanged.");
@@ -878,7 +881,7 @@ function VideoClip() {
       if (!source) throw new Error("This caption draft has no cues to restore.");
       const draftSha256 = await sha256Hex(new TextEncoder().encode(source));
       if (request !== captionFileRequest.current) return;
-      setCaptionDraft({ name: selected.name, sourceSha256: draftSha256, cues: restored.cues, local: true });
+      setCaptionDraft({ name: selected.name, sourceSha256: draftSha256, cues: restored.cues, design: restored.design, local: true });
       setCaptionHistory(EMPTY_CUE_HISTORY);
       setCaptionOffsetRaw(String(restored.offsetMs / 1000));
       setCaptionText("");
@@ -1505,7 +1508,7 @@ function VideoClip() {
       if (!target.buffer || !target.buffer.byteLength || target.buffer.byteLength > 64 * 1024 * 1024) throw new Error("The result is empty or exceeds the 64 MB output limit.");
       const blob = new Blob([target.buffer], { type: "video/mp4" });
       if (style && draftCaptionVtt) {
-        setPrinted({url:URL.createObjectURL(blob),style,settings:draft,vtt:draftCaptionVtt});
+        setPrinted({url:URL.createObjectURL(blob),style,design:printDesignKey,settings:draft,vtt:draftCaptionVtt});
         setMessage("Your captioned copy is ready to play and save.");
         return;
       }
@@ -2144,7 +2147,7 @@ function VideoClip() {
               }}/></label>
           </div>
           {currentPreparedCaptionFile && <p><a className="button secondary" href={currentPreparedCaptionFile.url} download={`${clipFilename}-caption-draft.json`} aria-describedby="caption-draft-file-note">Save caption draft (JSON)</a></p>}
-          <p id="caption-draft-file-note" className="trim-note">This local JSON keeps every cue at its original video time and the timing offset above, tied to this video’s SHA-256 and byte length. Open it after choosing the same original video to restore those cues and offset for further edits. Trim, frame and any finished MP4 stay out of this file.</p>
+          <p id="caption-draft-file-note" className="trim-note">This local JSON keeps the cues, timing offset, caption style and line positions, tied to this video’s SHA-256 and byte length. Open it after choosing the same original video to continue editing. Trim, frame and any finished MP4 stay out of this file.</p>
           <p role="status" aria-live="polite" className="trim-note">{captionFileMessage}</p>
         </div>
         {captionUndo && <p>
@@ -2156,11 +2159,18 @@ function VideoClip() {
         <p role="status" aria-live="polite">{captionMessage}</p>
       </details>
       <label className="video-tool-check"><input type="checkbox" checked={mute} disabled={busy || importing || receiptLoading} onChange={e => {setMute(e.target.checked);}}/> Mute original audio in the exported MP4</label><p className="trim-note">H.264/AAC MP4 · {sizes[quality][shape][0]} × {sizes[quality][shape][1]} · {quality === "hd" ? "4 Mbps" : "1.2 Mbps"} video. HD uses more memory and may not work in every browser; try Standard if it cannot export.</p>
-      {draftCaptionVtt && trimmedCaptionCues?.length ? <PrintPreview key={JSON.stringify([source,start,end,draftCaptionVtt])} seek={seekOriginalVideo} width={outWidth} height={outHeight} video={sourceVideo} cues={trimmedCaptionCues} fit={fit} anchor={cropAnchor} busy={captionActionsBusy} make={(style,top)=>void makeClip(style,top)}/> : null}
+      {draftCaptionVtt && trimmedCaptionCues?.length ? <PrintPreview key={JSON.stringify([source,start,end,draftCaptionVtt])} seek={seekOriginalVideo} width={outWidth} height={outHeight} video={sourceVideo} cues={trimmedCaptionCues} fit={fit} anchor={cropAnchor} busy={captionActionsBusy || !!cueEditing}
+        design={printDesign}
+        changeDesign={design => {
+          if (!captionDraft) return;
+          setCaptionDraft({ ...captionDraft, design });
+          setCaptionFileMessage("");
+        }}
+        make={(style,top)=>void makeClip(style,top)}/> : null}
       {!busy ? <button type="button" disabled={importing || checking || captionLoading || receiptLoading || captionFileLoading || (captionOffsetMs === null)} aria-describedby={captionOffsetMs === null ? "caption-offset-error" : undefined} onClick={() => void makeClip()}>Make MP4</button> : <button type="button" className="secondary" onClick={() => { cancelRequested.current = true; setMessage("Cancelling export…"); void active.current?.cancel(); }}>Cancel export</button>}</>}
       <p role="status" aria-live="polite">{message}</p>
       {printed && <div className="trim-result">
-        <h2>{printed.settings===draft && printed.vtt===draftCaptionVtt ? "Captioned copy" : "Previous captioned copy"}</h2>
+        <h2>{printed.settings===draft && printed.vtt===draftCaptionVtt && printed.design===printDesignKey ? "Captioned copy" : "Previous captioned copy"}</h2>
         <video className="video-tool-player" controls playsInline aria-label="Video with permanent captions" src={printed.url}/>
         <a className="button" href={printed.url} download={`${clipFilename}-${printed.style}-captions.mp4`}>Save captioned MP4</a>
       </div>}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import type { CaptionDesign } from "./clip-caption-draft-file";
 import type { CaptionStyle } from "./caption-paint";
 import type { CropAnchor } from "./clip-crop";
 import { printPainter, type PrintCues } from "./clip-caption-print";
@@ -11,6 +12,8 @@ export function PrintPreview({
   fit,
   anchor,
   busy,
+  design,
+  changeDesign,
   make,
   seek,
 }: {
@@ -22,10 +25,13 @@ export function PrintPreview({
   anchor: CropAnchor;
   busy: boolean;
   seek: (seconds: number) => void;
+  design: CaptionDesign;
+  changeDesign: (design: CaptionDesign) => void;
   make: (style: CaptionStyle, top: ReadonlySet<number>) => void;
 }) {
-  const [style, setStyle] = useState<CaptionStyle>("lower-third");
-  const [top, setTop] = useState<ReadonlySet<number>>(new Set());
+  const { style } = design;
+  const sourceTop = new Set(design.top);
+  const top = new Set(cues.flatMap((row, i) => sourceTop.has(row.sourceIndex) ? [i] : []));
   const [index, setIndex] = useState(0);
   const [error, setError] = useState("");
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -94,7 +100,7 @@ export function PrintPreview({
             <select
               value={style}
               disabled={busy}
-              onChange={(e) => setStyle(e.target.value as CaptionStyle)}
+              onChange={(e) => changeDesign({ ...design, style: e.target.value as CaptionStyle })}
             >
               <option value="lower-third">Left with orange stripe</option>
               <option value="classic">Centred</option>
@@ -120,10 +126,10 @@ export function PrintPreview({
         <label className="video-tool-check">
           <input type="checkbox" disabled={busy} checked={top.has(selected)}
             onChange={() => {
-              const next = new Set(top);
-              if (next.has(selected)) next.delete(selected);
-              else next.add(selected);
-              setTop(next);
+              const next = new Set(sourceTop);
+              if (next.has(cue.sourceIndex)) next.delete(cue.sourceIndex);
+              else next.add(cue.sourceIndex);
+              changeDesign({ style, top: [...next].sort((a, b) => a - b) });
             }} />
           Move this line to the top
         </label>
@@ -143,7 +149,7 @@ export function PrintPreview({
           aria-label={`Caption sample on the paused frame. ${cue.speaker} ${cue.text}`}
         />
         <p className="trim-note">
-          Positions apply to this MP4 only. Changing the trim or captions resets them.
+          Save a caption draft (JSON) to keep this style and each line’s position for your next edit.
         </p>
         {error && <p role="alert">{error}</p>}
         <button

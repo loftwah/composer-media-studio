@@ -1,3 +1,4 @@
+import type { CaptionStyle } from "./caption-paint.ts";
 import { parseCaptionFile, type ImportedCue } from "./caption-import.ts";
 import { MAX_CAPTION_BYTES, MAX_CAPTION_OFFSET_SECONDS } from "./clip-captions.ts";
 import { fullSourceCaptionDownload } from "./clip-full-source-captions.ts";
@@ -16,7 +17,30 @@ export const CAPTION_DRAFT_VERSION = 1;
 export const MAX_CAPTION_DRAFT_BYTES = 128 * 1024;
 
 export type CaptionDraftSource = Readonly<{ bytes: number; sha256: string }>;
-export type CaptionDraftRestore = Readonly<{ cues: ImportedCue[]; offsetMs: number }>;
+// Positions refer to the full-source cue order, never a clipped preview index.
+export type CaptionDesign = Readonly<{ style: CaptionStyle; top: readonly number[] }>;
+export type CaptionDraftRestore = Readonly<{ cues: ImportedCue[]; offsetMs: number; design?: CaptionDesign }>;
+
+function validDesign(value: unknown, count: number): value is CaptionDesign {
+  return record(value) && (value.style === "classic" || value.style === "lower-third")
+    && Array.isArray(value.top) && value.top.length <= count
+    && value.top.every((n, i, a) => Number.isSafeInteger(n) && n >= 0 && n < count && (!i || n > a[i - 1]));
+}
+
+// Text and speaker edits retain placement. A split inherits the parent's
+// position. A merged line takes its position from the first cue.
+export function editedDesign(previous: Pick<CaptionDraftRestore, "cues" | "design">, cues: ImportedCue[]): CaptionDesign | undefined {
+  const { design, cues: original } = previous;
+  if (!design) return undefined;
+  const top = new Set(design.top);
+  const next: number[] = [];
+  let index = 0;
+  for (const [i, cue] of cues.entries()) {
+    while (index < original.length && original[index].endMs <= cue.startMs) index++;
+    if (index < original.length && original[index].startMs < cue.endMs && top.has(index)) next.push(i);
+  }
+  return { style: design.style, top: next };
+}
 export type CaptionDraftSave =
   | Readonly<{ text: string; bytes: number }>
   | Readonly<{ problem: string }>;
@@ -44,10 +68,12 @@ export function captionDraftFileText(
   source: CaptionDraftSource,
   cues: readonly ImportedCue[],
   offsetMs: number,
+  design?: CaptionDesign,
 ): CaptionDraftSave {
   if (!validSource(source)) return { problem: "This video has no usable fingerprint for a caption draft." };
   if (!validOffset(offsetMs))
     return { problem: `Keep the timing offset between −${MAX_CAPTION_OFFSET_SECONDS} and ${MAX_CAPTION_OFFSET_SECONDS} seconds in whole milliseconds.` };
+  if (design !== undefined && !validDesign(design, cues.length)) return { problem: "Check the caption style and line positions." };
   const full = fullSourceCaptionDownload(cues);
   if (!full) return { problem: "There are no caption cues to save in a draft." };
   if ("problem" in full) return full;
@@ -55,7 +81,7 @@ export function captionDraftFileText(
     schema: CAPTION_DRAFT_SCHEMA,
     version: CAPTION_DRAFT_VERSION,
     source: { bytes: source.bytes, sha256: source.sha256 },
-    captions: { offsetMs, vtt: full.vtt },
+    captions: { offsetMs, vtt: full.vtt, ...(design && { design: { style: design.style, top: design.top } }) },
   }, null, 2) + "\n";
   const bytes = utf8Bytes(text);
   if (bytes > MAX_CAPTION_DRAFT_BYTES)
@@ -110,5 +136,8 @@ export function parseCaptionDraftFile(text: string, proof: CaptionDraftSource): 
   if (!cues.length) fail("The caption draft has no caption cues to restore.");
   if (manualCaptionTrackVtt(cues) !== vtt)
     fail("The caption draft's caption file is not the canonical full-source WebVTT. Your caption cues and timing offset are unchanged.");
-  return { cues, offsetMs };
+  const design = captions.design;
+  if (design === undefined) return { cues, offsetMs };
+  if (!validDesign(design, cues.length)) return fail("The caption style or line positions are invalid. Choose another draft.");
+  return { cues, offsetMs, design: { style: design.style, top: design.top } };
 }
