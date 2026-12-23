@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { checkOriginal } from "./check-original.ts";
+import { useEffect, useRef, useState } from "react";
 import type { ProjectSummaryV1 } from "./contracts";
 import { composerShare } from "../lib/composer-share.ts";
 
@@ -6,6 +7,43 @@ interface FileItem {
   id: string; project_id: string; title: string; name: string;
   caption: string; kind: string; mime: string; bytes: number;
   preview: number; duration_ms: number | null; width: number | null; height: number | null;
+}
+
+function CheckFile({ project }: { project: string }) {
+  const current = useRef<AbortController | null>(null);
+  const [message, setMessage] = useState("");
+  const [match, setMatch] = useState<{ title:string; href:string } | null>(null);
+  useEffect(() => () => current.current?.abort(), []);
+  async function compare(file: File) {
+    current.current?.abort();
+    const controller = new AbortController();
+    current.current = controller;
+    setMessage("Checking the saved original…");
+    setMatch(null);
+    try {
+      const found = await checkOriginal(project, file, controller.signal);
+      if (controller.signal.aborted) return;
+      setMatch(found);
+      setMessage(found ? "Exact match. Open" : "No record matches the file’s bytes, size and type in this studio.");
+    } catch (error) {
+      if (!controller.signal.aborted) setMessage(error instanceof Error && !(error instanceof TypeError)
+        ? error.message : "Couldn’t verify this file. Check your connection and try again.");
+    }
+  }
+  return <details>
+    <summary>Check for a saved original</summary>
+    {project ? <>
+      <p>Only the fingerprint, size and file type go to the selected studio. Your browser downloads the matching original to verify it.</p>
+      <label>Choose a file to check
+        <input type="file" onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          if (file) void compare(file);
+          event.currentTarget.value = "";
+        }} />
+      </label>
+      <p role="status">{message} {match && <a href={match.href}>{match.title}</a>}</p>
+    </> : <p>Choose a studio above to compare a file without uploading it.</p>}
+  </details>;
 }
 
 export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
@@ -53,6 +91,7 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
       </select>
       <button className="secondary" onClick={()=>toggle(!list)}>{list?"Grid view":"List view"}</button>
     </div>
+    <CheckFile key={params.get("project")} project={params.get("project") ?? ""}/>
     <div role="status">{result === null ? <>Couldn’t load your files. <button onClick={()=>update(new URLSearchParams(params))}>Try again</button></> :
       !result ? "Finding files…" : result.total ? `${offset+1}–${offset+result.items.length} of ${result.total} · Newest first` : <>No matching files. <a href="/?media=all">Clear filters</a></>}</div>
     <div className={list?"media-list":"media-grid"}>{result?.items.map(f=>{
