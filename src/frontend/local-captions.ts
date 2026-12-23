@@ -32,15 +32,47 @@ export function resolveCaptionSnapshot(composition: CompositionV1, assets: Media
   return { planId: plan.id, revision: plan.revision, sourceStartMs: plan.startMs, cues: structuredClone(cues) };
 }
 
-/** Use whole words, failing visibly if a cue cannot fit rather than clipping it. */
+/** Keep explicit breaks, whole words and the three-line safe area. */
 export function captionLines(text: string, maxWidth: number, measure: (text: string) => number): string[] {
-  const words=text.trim().split(/\s+/u); const lines: string[]=[]; let line='';
-  for (const word of words) {
-    if (measure(word)>maxWidth) throw new Error('A caption word is too wide for this frame. Shorten it in the song plan.');
-    const next=line ? `${line} ${word}` : word;
-    if (measure(next)>maxWidth) { lines.push(line); line=word; } else line=next;
+  const lines: string[] = [];
+  for (const paragraph of text.trim().split(/\r?\n/)) {
+    const first = lines.length;
+    for (const word of paragraph.trim().split(/\s+/u)) {
+      if (!word) continue;
+      const previous = lines.at(-1);
+      const next = previous && lines.length > first ? `${previous} ${word}` : word;
+      if (next !== word && measure(next) <= maxWidth) {
+        lines[lines.length - 1] = next;
+      } else {
+        if (measure(word) > maxWidth) throw new Error('A caption word is too wide for this frame. Shorten it in the song plan.');
+        lines.push(word);
+      }
+    }
+    if (lines.length > 3) break;
+    // Move whole phrases into spare space on the following line. Work back
+    // from the shortest tail without adding lines or crossing a hard break.
+    for (let i = lines.length - 1; i > first; i--) {
+      const words = lines[i - 1].split(' ');
+      const tail = lines[i];
+      let best = Infinity;
+      for (let cut = words.length; cut > 0; cut--) {
+        const right = [...words.slice(cut), tail].join(' ');
+        const rightWidth = measure(right);
+        if (rightWidth > maxWidth) break;
+        const left = words.slice(0, cut).join(' ');
+        const leftWidth = measure(left);
+        if (leftWidth > maxWidth) continue;
+        // A natural pause can outweigh a modest difference in line lengths.
+        const pause = /[.,!?…。，！？]$/u.test(left);
+        const cost = Math.abs(leftWidth - rightWidth) - (pause ? maxWidth * 0.36 : 0);
+        if (cost < best) {
+          best = cost;
+          lines[i - 1] = left;
+          lines[i] = right;
+        }
+      }
+    }
   }
-  if (line) lines.push(line);
-  if (!lines.length || lines.length>3) throw new Error('A caption needs more than three lines. Shorten it in the song plan.');
+  if (!lines.length || lines.length > 3) throw new Error('A caption needs more than three lines. Shorten it in the song plan.');
   return lines;
 }

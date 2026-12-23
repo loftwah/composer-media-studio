@@ -38,3 +38,20 @@ test('non-zero scene in-points retain captions only while the frozen ranges matc
  assert.equal(resolveCaptionSnapshot(cut,longer,plan).revision,4);
  assert.throws(()=>resolveCaptionSnapshot({...cut,shots:[{assetId:'asset_a',trimStartMs:600,trimEndMs:2600,durationMs:2000},{assetId:'asset_b'}]},longer,plan),/no longer matches/);
 });
+
+test('caption breaks favour a pause without splitting words or adding a line', () => {
+  const wrap = (text, width) => captionLines(text, width, value => value.length);
+  assert.deepEqual(wrap('Fern has two. Why is Moss on zero?', 27), ['Fern has two.', 'Why is Moss on zero?']);
+  assert.deepEqual(wrap('Fern gets A, then A again, then B.', 31), ['Fern gets A,', 'then A again, then B.']);
+  assert.deepEqual(wrap('One more day in May', 17), ['One more', 'day in May']);
+  assert.deepEqual(wrap('Two words\nThree more words', 34), ['Two words', 'Three more words']);
+  assert.deepEqual(wrap('ID-123456', 9), ['ID-123456']);
+  assert.throws(() => wrap('ID-123456', 8), /too wide/);
+  assert.throws(() => wrap('one\ntwo\nthree\nfour', 30), /three lines/);
+  const cue = 'An email arrived. Which one holds the missing file?';
+  for (let width = 19; width <= cue.length; width++) {
+    const lines = wrap(cue, width);
+    assert.equal(lines.join(' '), cue);
+    assert(lines.length <= 3 && lines.every(line => line.length <= width));
+  }
+});
