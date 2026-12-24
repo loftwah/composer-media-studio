@@ -1,3 +1,4 @@
+import {Direction} from "./reference-direction";
 import { useEffect, useRef, useState } from 'react';
 import { activeSceneAfterAdd, activeSceneAfterRemove, clampScene, conflictBase } from './promo-workbench';
 import { PromoDesk } from './promo-desk.tsx';
@@ -102,6 +103,7 @@ export function PromoBriefs({requestedId,projectId,canEdit,onVoiceDraft,desk}:{r
 
     <PromoDesk key={JSON.stringify([projectId,saved?.id,saved?.revision])} canLink={canEdit&&!busy&&!dirty&&!conflict} projectId={projectId} brief={saved ? { id: saved.id, title: saved.title, revision: saved.revision, aspect: saved.aspect, targetSeconds: saved.targetSeconds, scenes: saved.scenes } : null} assets={desk.assets} compositions={desk.compositions} generations={desk.generations} />
 
+    {canEdit&&<Direction key={saved?.id??"new"} draft={content(draft)} busy={busy||conflict} projectId={projectId} apply={scenes=>setDraft(d=>({...d,scenes}))}/>}
     <div className="promo-workbench">
       <aside className="promo-rail" aria-label="Saved briefs and scenes">
         {requestedId && saved?.id === requestedId ? <strong>{saved.title}</strong> : <label>

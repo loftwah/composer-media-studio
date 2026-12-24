@@ -40,3 +40,21 @@ node scripts/reference-catalogue.mjs remote-search --studio "$STUDIO_ORIGIN" --p
 The corresponding endpoints under `/api/projects/:id/reference-catalogues` are POST (store), GET (list), GET `/:digest?scope=studies&q=...&after=0&limit=20` (search) and GET `/:digest?export=1` (private JSON export). The standalone owner session is required for every operation. Records have a 900 KiB encoded limit per snapshot. The Worker stores metadata in a dedicated D1 table. No media bytes, voice models, YouTube scraping, provider jobs or paid calls are involved. Existing project reference cards and portable project bundles are separate. Use the catalogue's own export or the original CSVs for backup and reimport. The project dashboard, MCP, live refresh and Decisions do not yet surface this catalogue.
 
 Part of [#763](https://github.com/loftwah/composer-media-studio/issues/763).
+
+## Plan shots locally
+
+In Assembly, open a spoken promo and choose **Plan shots from your brief**. The scenes also work for silent films. Leave the spoken fields empty for those. Download the brief for editing or download the private shot plan for review. It includes the script, proposed timeline and, when present, the selected observations. Enter the measured duration after watching your cut. The word count estimates speech at 140 words a minute. The timeline divides the target into equal parts until you time the edit yourself.
+
+To work with references, use a private JSON file matching [the direction schema](../src/lib/reference-direction.ts). See the [fictional example](../tests/reference-direction.test.mjs). Use the displayed project ID. Give each study a stable ID and a source anchor such as a catalogue snapshot digest, row and public URL. Use the same work ID for reposts. Keep an unchanged copy of each revision and increase the revision number when you edit. The open planner checks the revision against its previous selection. Reloading or opening another brief starts a new session.
+
+The planner matches whole cue phrases in the brief and exact creator names. Separate multiple names with commas. Choose a treatment to resolve a tie. The first treatment guides the timeline. Additional influences stay in the plan for comparison. **Fill empty visual ideas** copies suggested shots to empty fields. Review them before saving or sharing a draft. **Remove references** clears the local selection and leaves your scene text intact.
+
+An authorised local agent can use the same files from the Studio checkout. Give it only material it may read. The project ID catches mistakes. Filesystem access controls who can read these files. No catalogue, provider or project API is called. The output file must be new.
+
+```sh
+node scripts/reference-catalogue.mjs direct --project "$PROJECT_ID" \
+  --brief "$PRIVATE_DIR/brief.json" --directions "$PRIVATE_DIR/directions.json" \
+  --out "$PRIVATE_DIR/shot-plan.json"
+```
+
+Omit `--directions` for a brief downloaded without references. Keep private paths, raw transcripts and secrets out of both files. Store downloads privately.

@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { digestPattern, getCatalogue, insertCatalogue, listCatalogues, maxSnapshotBytes, prepareCatalogue, searchCatalogue } from '../src/lib/reference-catalogues.mjs';
 
 const usage = `node scripts/reference-catalogue.mjs COMMAND OPTIONS
+  direct --project ID --brief JSON_FILE [--directions JSON_FILE] --out NEW_FILE
   import --db FILE --playlist CSV --studies CSV --observed YYYY-MM-DD --expect-members N --expect-studies N
   list   --db FILE
   search --db FILE --snapshot SHA256 [--scope members|studies] [--query WORDS] [--after N] [--limit 1..100]
@@ -14,7 +15,7 @@ const usage = `node scripts/reference-catalogue.mjs COMMAND OPTIONS
   remote-list --studio URL --project ID
   remote-search --studio URL --project ID --snapshot SHA256 [search options]
 Remote actions use STUDIO_SESSION_COOKIE from the standalone owner session.`;
-const flags = ['db','playlist','studies','observed','expect-members','expect-studies','snapshot','scope','query','after','limit','studio','project','out'];
+const flags = ['brief','directions','db','playlist','studies','observed','expect-members','expect-studies','snapshot','scope','query','after','limit','studio','project','out'];
 const { values: args, positionals } = parseArgs({ options: Object.fromEntries(flags.map(flag => [flag,{ type: 'string' }])), allowPositionals: true });
 const command = positionals[0];
 const project = 'local_owner';
@@ -95,6 +96,23 @@ async function remote(suffix, init = {}) {
 
 async function run() {
   if (!command || command === 'help') return usage;
+  if (command === 'direct') {
+    const {readLibrary,planDirection}=await import('../src/lib/reference-direction.ts');
+    function local(key){
+      const fd=openSync(need(key),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+      try{
+        const stat=fstatSync(fd);
+        if(!stat.isFile()||stat.size>262144)throw Error('Choose a local file under 256 KiB.');
+        return readFileSync(fd,'utf8');
+      }finally{closeSync(fd)}
+    }
+    let brief;
+    try{brief=JSON.parse(local('brief'))}catch{throw Error('Check the local brief file.')}
+    if(brief?.projectId!==need('project'))throw Error('Check the project on your brief.');
+    const plan=planDirection(args.directions?readLibrary(local('directions'),args.project):null,brief);
+    writeFileSync(need('out'),JSON.stringify(plan,null,2)+'\n',{flag:'wx',mode:0o600});
+    return {saved:true,scenes:plan.timeline.length,works:plan.distinctWorks};
+  }
   if (command === 'remote-list') return remote('');
   if (command === 'remote-search') return remote(`/${digestArg()}?${params()}`);
   if (!['list','import','search','upload','export-json'].includes(command) || positionals.length !== 1) throw new Error(usage);
