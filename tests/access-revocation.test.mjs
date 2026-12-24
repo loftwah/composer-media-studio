@@ -197,6 +197,8 @@ test("saved fingerprints count only live copies inside the selected grant",async
   for (let n=0;n<37;n++) await addAsset(env,project,{id:"match_"+n,kind:"video"});
   await env.DB.prepare("UPDATE assets SET sha256=? WHERE id LIKE 'match_%'").bind(digest).run();
   const page=await (await search("is:duplicate sha256:"+digest)).json();
+  assert.equal((await (await search("sha256:"+digest.slice(0,-1)+"0")).json()).total,0);
+  assert.equal((await (await search("sha256:"+digest.slice(0,-1))).json()).total,37);
   assert.equal(page.items.length,36);
   assert.equal(page.items[0].copies,37);
   assert.equal(page.nextOffset,36);

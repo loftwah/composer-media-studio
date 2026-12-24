@@ -549,8 +549,9 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       if(word.startsWith("sha256:")) {
         if(!/^sha256:[a-f0-9]{8,64}$/.test(word))
           throw new HttpError(400,"Use 8 to 64 hexadecimal digits after sha256.");
-        args.push(word.slice(7)+"%");
-        return " AND a.sha256 LIKE ?";
+        // Avoid the runtime's LIKE pattern length limit for full fingerprints.
+        args.push(word.slice(7));
+        return " AND instr(a.sha256, ?) = 1";
       }
       args.push(word);
       return " AND instr(lower(a.id||' '||a.title||' '||coalesce(a.caption,'')||' '||a.name||' '||a.mime||' '||a.source), ?) > 0";
