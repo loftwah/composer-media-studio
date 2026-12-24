@@ -28,7 +28,7 @@ test('MCP SDK discovers actual read tools and reads existing scoped Studio recor
     return { status: response.status, body: await response.json() };
   });
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map(t => t.name).sort(), ['studio_apply_scene_proposal', 'studio_begin_asset_upload', 'studio_create_footage_plan', 'studio_create_promo_brief', 'studio_create_release_link', 'studio_create_song_plan', 'studio_create_storyboard', 'studio_diagnose_shot', 'studio_download_asset_chunk', 'studio_export_portable_manifest', 'studio_export_project', 'studio_export_song_captions', 'studio_get_asset', 'studio_get_brief', 'studio_get_job', 'studio_get_project', 'studio_get_promo_cut', 'studio_get_subject_versions', 'studio_import_share_artwork', 'studio_link_promo_cut', 'studio_list_footage_plans', 'studio_list_models', 'studio_list_projects', 'studio_list_promo_briefs', 'studio_list_release_links', 'studio_list_song_plans', 'studio_list_subjects', 'studio_list_work', 'studio_plan_work', 'studio_preview_scene_proposal', 'studio_propose_brief', 'studio_publish_asset', 'studio_rename_asset', 'studio_report_work', 'studio_retire_release_link', 'studio_save_work', 'studio_storyboard_from_song_plan', 'studio_update_footage_plan', 'studio_update_project', 'studio_update_promo_brief', 'studio_update_song_captions', 'studio_update_song_plan', 'studio_update_storyboard', 'studio_withdraw_publication']);
+  assert.deepEqual(tools.map(t => t.name).sort(), ['studio_apply_scene_proposal', 'studio_begin_asset_upload', 'studio_create_footage_plan', 'studio_create_promo_brief', 'studio_create_release_link', 'studio_create_song_plan', 'studio_create_storyboard', 'studio_diagnose_shot', 'studio_download_asset_chunk', 'studio_export_portable_manifest', 'studio_export_project', 'studio_export_song_captions', 'studio_get_asset', 'studio_get_brief', 'studio_get_job', 'studio_get_project', 'studio_get_promo_cut', 'studio_get_subject_versions', 'studio_import_share_artwork', 'studio_link_promo_cut', 'studio_list_footage_plans', 'studio_list_models', 'studio_list_projects', 'studio_list_promo_briefs', 'studio_list_release_links', 'studio_list_song_plans', 'studio_list_subjects', 'studio_list_work', 'studio_plan_work', 'studio_preview_scene_proposal', 'studio_propose_brief', 'studio_publish_asset', 'studio_rename_asset', 'studio_report_work', 'studio_retire_release_link', 'studio_save_work', 'studio_search_assets', 'studio_storyboard_from_song_plan', 'studio_update_footage_plan', 'studio_update_project', 'studio_update_promo_brief', 'studio_update_song_captions', 'studio_update_song_plan', 'studio_update_storyboard', 'studio_withdraw_publication']);
   const state = await client.callTool({ name: 'studio_list_projects', arguments: {} });
   assert.equal(state.structuredContent.projects[0].id, project.id);
   const wrong = await client.callTool({ name: 'studio_get_project', arguments: { projectId: 'prj_other' } });
@@ -238,5 +238,43 @@ test('MCP applies the exact reviewed scene revision, reads it back and refuses a
     assert.equal(stalePreview.isError, true);
     const unchanged = await client.callTool({ name: 'studio_list_song_plans', arguments: { projectId: project.id } });
     assert.equal(unchanged.structuredContent.plans[0].revision, revision + 1);
+  } finally { await client.close(); }
+});
+
+test('Library and MCP rank the same project, exclude deleted assets and check the grant on each page', async () => {
+  const { env, project } = await setup();
+  const digest = 'deadbeef'.repeat(8);
+  const cookie = 'studio_session=' + await createSession(env, { mode: 'bridge', actor: 'user', workspace: 'workspace', project: project.id, actions: ['read'] });
+  for (const id of ['a', 'b', 'c']) {
+    await addAsset(env, project, {id, kind: 'video', durationMs: 4030});
+  }
+  await env.DB.prepare("UPDATE assets SET sha256=?1, title=CASE id WHEN 'b' THEN 'Café night' ELSE 'Edit' END, caption='Saturday café'").bind(digest).run();
+  await env.DB.prepare("UPDATE assets SET deleted_at=1 WHERE id='c'").run();
+  let active = true;
+  const client = await connect(async ({ method, path }) => {
+    const response = await worker.fetch(new Request('https://studio.test' + path, { method, headers: { cookie: active ? cookie : '' } }), env);
+    return { status: response.status, body: await response.json() };
+  });
+  try {
+    const find = args => client.callTool({name: 'studio_search_assets', arguments: { projectId: project.id, ...args }});
+    const first = (await find({query:'landscape cafe MP4 is:duplicate', limit: 1})).structuredContent;
+    assert.equal(first.total, 2);
+    assert.equal(first.nextOffset, 1);
+    assert.deepEqual(first.matches[0].fields, ['frame', 'title', 'format', 'copies']);
+    assert.equal(first.matches[0].id, 'b');
+    assert.deepEqual(first.matches[0].otherCopyIds, ['a']);
+    assert.equal(JSON.stringify(first).includes('Saturday'), false);
+    const second = (await find({query:'landscape cafe MP4 is:duplicate', offset:1})).structuredContent;
+    assert.equal(second.matches[0].id, 'a');
+    assert.equal(second.nextOffset, null);
+    assert.equal((await find({query:'sha256:' + digest})).structuredContent.total, 2);
+    assert.equal((await find({query:'sha256:deadbee'})).structuredContent.total, 0);
+    assert.equal((await find({kind:'audio'})).structuredContent.total, 0);
+    assert.equal((await find({projectId:'prj_other'})).isError, true);
+    assert.equal((await find({limit:100})).isError, true);
+    await env.DB.prepare("UPDATE assets SET sha256=?1 WHERE id='b'").bind('a'.repeat(64)).run();
+    assert.equal((await find({query:'is:duplicate'})).structuredContent.total, 0);
+    active = false;
+    assert.equal((await find({offset:1})).isError, true);
   } finally { await client.close(); }
 });

@@ -1,3 +1,4 @@
+import { findMedia } from "../../public/find-media.js";
 import { ProjectWork, type WorkProps } from "./project-work";
 import { composerShare } from "../lib/composer-share.ts";
 import { createRoot, type Root } from "react-dom/client";
@@ -64,14 +65,16 @@ function VideoPlaceholder({ asset }: { asset: MediaAssetV1 }) {
   </span>;
 }
 
-function AssetCard({ asset, comparisonKind, selected, full, previewToken }: { asset: MediaAssetV1; comparisonKind: LibraryProps["comparisonKind"]; selected: boolean; full: boolean; previewToken: number }) {
+function AssetCard({ asset, fields, copies, comparisonKind, selected, full, previewToken }: { asset: MediaAssetV1; fields: string[]; copies: string[]; comparisonKind: LibraryProps["comparisonKind"]; selected: boolean; full: boolean; previewToken: number }) {
   const version = comparisonKind === "video" && asset.kind === "video" ? clipVersion(asset) : "";
   return <article className="asset">
     <button type="button" className="thumb" data-action="open-asset" data-id={asset.id} aria-label={`Open ${asset.title}`}>
       {asset.kind === "video" ? <VideoPlaceholder asset={asset}/> : asset.kind === "audio" ? <span className="audio-card"><canvas width="240" height="64" data-waveform={asset.file} aria-hidden="true"/><span className="audio-time">{asset.durationMs ? `${(asset.durationMs / 1000).toFixed(1)}s` : "audio"}</span></span> : <AssetPreview asset={asset} retryToken={previewToken}/>}
       <span className="badge">{asset.kind}</span>
     </button>
-    <div className="meta"><strong title={asset.title}>{asset.title}</strong><small>{asset.width && asset.height ? `${asset.width}×${asset.height} · ` : ""}{bytesLabel(asset.bytes)} · {asset.source}</small>{version && <small className="compare-clip-version">{version}</small>}</div>
+    <div className="meta"><strong title={asset.title}>{asset.title}</strong><small>{asset.width && asset.height ? `${asset.width}×${asset.height} · ` : ""}{bytesLabel(asset.bytes)} · {asset.source}</small>{fields.length > 0 && <small>Matched {fields.join(", ")}</small>}
+      {copies.length > 1 && <button type="button" className="quiet" data-action="media-copies" data-sha={asset.sha256}>Show {copies.length} copies</button>}
+      {version && <small className="compare-clip-version">{version}</small>}</div>
     {asset.kind === comparisonKind && <button type="button" className="secondary compare-select" data-action="compare-toggle" data-id={asset.id} aria-pressed={selected} aria-label={`${selected ? "Remove" : "Select"} ${asset.title} ${selected ? "from" : "for"} comparison${version ? ` · ${version}` : ""}`} disabled={full && !selected}>{selected ? "Selected" : "Compare"}</button>}
     <button type="button" data-action="open-asset" data-id={asset.id}>Open</button>
   </article>;
@@ -361,14 +364,14 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
   // opaque ids in the fragment; the session, not the URL, grants access.
   const comparisonLinkValue = selected.length === 2 ? comparisonLink(projectId, selected.map(asset => asset.id)) : null;
   const comparisonUrl = comparisonLinkValue ? new URL(comparisonLinkValue, new URL("/studio", location.origin)).href : null;
-  const trimmed = query.trim().toLowerCase();
-  const visible = assets.filter(asset => (filter === "all" || asset.kind === filter) && (!trimmed || `${asset.title} ${asset.caption} ${asset.mime} ${asset.source}`.toLowerCase().includes(trimmed)));
+  const visible = findMedia(assets, query, filter);
   return <div className="library-workspace">
     <div className="spread library-controls"><div className="row">
       <label className="sr-only" htmlFor="search">Search media</label>
-      <input id="search" type="search" placeholder="Search titles, captions, types…" defaultValue={query} data-input="search" />
+      <input id="search" type="search" maxLength={240} placeholder="Title, caption, format or SHA-256" aria-describedby="media-hint" defaultValue={query} data-input="search" />
       <div className="row" role="group" aria-label="Filter">{(["all", "image", "video", "audio"] as const).map(value => <button key={value} type="button" className="quiet" data-action="filter" data-filter={value} aria-pressed={filter === value}>{value[0].toUpperCase() + value.slice(1)}</button>)}</div>
     </div><div className="row"><div className="row" role="group" aria-label="Comparison mode"><button type="button" className="secondary" data-action="compare-mode" data-kind="image" aria-pressed={comparisonKind === "image"}>Compare stills</button><button type="button" className="secondary" data-action="compare-mode" data-kind="video" aria-pressed={comparisonKind === "video"}>Compare videos</button></div><label className="button secondary library-upload" htmlFor="upload">Upload media<input id="upload" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a" hidden data-input="upload" /></label></div></div>
+    {assets.length > 0 && <p className="small" id="media-hint"><strong role="status">{visible.length} of {assets.length}</strong> · Combine words like <em>portrait video</em> or use <code>is:duplicate</code> to find exact copies in this project.</p>}
     {canViewStorage && <StorageHealthPanel key={projectId} projectId={projectId}/>}
     {canViewStorage && <SavedOutcomes key={`outcomes-${projectId}`} projectId={projectId}/>}
     {canViewStorage && assets.length > 0 && <PreviewBuilder key={`preview-build-${projectId}`} onBuilt={() => setPreviewToken(token => token + 1)}/>}
@@ -456,7 +459,7 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
     </section>}
     {assets.length === 0 && <div className="card"><h2>Nothing here yet.</h2><p>Upload a photo or a clip to start the library. You can generate new stills once uploads work.</p><button type="button" className="button" data-action="tab" data-tab="create">Make the first image</button></div>}
     {assets.length > 0 && visible.length === 0 && <p className="notice">No media matches that search or filter. <button type="button" className="quiet" data-action="clear-library">Clear search and filters</button></p>}
-    <div className="asset-grid">{visible.map(asset => <AssetCard key={asset.id} asset={asset} comparisonKind={comparisonKind} selected={compareIds.includes(asset.id)} full={selected.length >= 2} previewToken={previewToken}/>)}</div>
+    <div className="asset-grid">{visible.map(({ asset, fields, copies }) => <AssetCard fields={fields} copies={copies} key={asset.id} asset={asset} comparisonKind={comparisonKind} selected={compareIds.includes(asset.id)} full={selected.length >= 2} previewToken={previewToken}/>)}</div>
     {canImportShare && <ShareImport key={projectId} projectId={projectId}/>}
     <div className="dropzone library-dropzone" id="dropzone"><p><strong>Drop files here</strong> or use Upload media.</p><p className="small">JPEG, PNG, WebP, MP4, WebM, WAV, MP3 or M4A. Images and audio up to 32 MB, video up to 64 MB.</p></div>
   </div>;

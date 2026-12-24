@@ -1,3 +1,4 @@
+import { findMedia } from "./find-media.js";
 import { mergeHistoryRead } from "./restyle-history-refresh.js";
 import { mergeRestyleResponse } from "./restyle-history.js";
 import { encodeWav } from "./wav.js";
@@ -1092,12 +1093,7 @@ function isPending(generation) {
 }
 
 function visibleAssets() {
-  const query = state.query.trim().toLowerCase();
-  return state.project.assets.filter((asset) => {
-    if (state.filter !== "all" && asset.kind !== state.filter) return false;
-    if (!query) return true;
-    return `${asset.title} ${asset.caption} ${asset.mime} ${asset.source}`.toLowerCase().includes(query);
-  });
+  return findMedia(state.project.assets, state.query, state.filter);
 }
 
 function libraryView() {
@@ -1107,7 +1103,7 @@ function libraryView() {
     <div class="spread">
       <div class="row">
         <label class="sr-only" for="search">Search media</label>
-        <input id="search" type="search" placeholder="Search titles, captions, types…" value="${esc(state.query)}" data-input="search" style="min-width:min(320px,60vw)">
+        <input id="search" type="search" maxlength="240" placeholder="Title, caption, format or SHA-256" value="${esc(state.query)}" data-input="search" style="min-width:min(320px,60vw)">
         <div class="row" role="group" aria-label="Filter">
           ${["all", "image", "video", "audio"].map((value) => `<button class="quiet" data-action="filter" data-filter="${value}" aria-pressed="${state.filter === value}">${value[0].toUpperCase() + value.slice(1)}</button>`).join("")}
         </div>
@@ -1135,7 +1131,7 @@ function libraryView() {
     </div>`;
 }
 
-function assetCard(asset) {
+function assetCard({asset, fields, copies}) {
   const media =
     asset.kind === "video"
       ? `<span class="video-card" aria-hidden="true"><span class="play-mark"></span><span class="video-time">${asset.durationMs ? (asset.durationMs / 1000).toFixed(1) + "s" : "video"}</span></span>`
@@ -1146,6 +1142,8 @@ function assetCard(asset) {
     <button class="thumb" data-action="open-asset" data-id="${esc(asset.id)}" aria-label="Open ${esc(asset.title)}">${media}<span class="badge">${esc(asset.kind)}</span></button>
     <div class="meta">
       <strong title="${esc(asset.title)}">${esc(asset.title)}</strong>
+      ${fields.length ? '<small>Matched ' + esc(fields.join(", ")) + '</small>' : ''}
+      ${copies.length > 1 ? '<button class="quiet" data-action="media-copies" data-sha="' + esc(asset.sha256) + '">Show ' + copies.length + ' copies</button>' : ''}
       <small>${asset.width && asset.height ? `${asset.width}×${asset.height} · ` : ""}${bytesLabel(asset.bytes)} · ${esc(asset.source)}</small>
     </div>
     <button data-action="open-asset" data-id="${esc(asset.id)}">Open</button>
@@ -1912,12 +1910,13 @@ async function handleAction(action, element, keyboard = false) {
         drawWaveforms();
       } else render();
       return;
+    case "media-copies":
     case "clear-library":
       state.filter = "all";
-      state.query = "";
+      state.query = action === "media-copies" ? "sha256:" + element.dataset.sha : "";
       if (mediaMounted && state.view === "project" && state.tab === "library") {
         const search = app.querySelector('[data-input="search"]');
-        if (search) search.value = "";
+        if (search) { search.value = state.query; search.focus(); }
         renderReactLibrary();
         drawWaveforms();
       } else render();
