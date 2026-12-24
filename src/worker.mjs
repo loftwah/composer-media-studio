@@ -82,6 +82,7 @@ import { models, publicModels, publicRetiredModels, getModel, validateSettings, 
 import { handleFalWebhook } from "./lib/fal-webhook.mjs";
 import { builtinRecipe, projectRecipes, renderPrompt, builtinRecipes } from "./lib/recipes.ts";
 import { reuseStillFor, sharingDestinations } from "./lib/sharing.ts";
+import { inspectJob } from "./lib/job-inspection.mjs";
 import { assetView, generationView } from "./lib/library-views.ts";
 import { shareAsset, shareOriginal, sharePage, woodhouseUrl, shareApi } from "./lib/woodhouse-share.ts";
 import { shell, loginPage, notFoundPage, reviewRoomPage, reviewComparePage, reviewRefusalPage } from "./lib/ui.mjs";
@@ -1563,16 +1564,20 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     return json({ revoked: true });
   }
 
-  const generationMatch = path.match(/^\/api\/generations\/([a-z0-9_]+)(?:\/(cancel|reconcile|save-retry))?$/);
+  const generationMatch = path.match(/^\/api\/generations\/([a-z0-9_]+)(?:\/(cancel|reconcile|save-retry|inspection))?$/);
   if (generationMatch) {
     const [, generationId, action] = generationMatch;
     let generation = await loadGeneration(env, generationId);
     await assertProjectAccess(env, session, generation.project_id);
+    if (method === "GET" && action === "inspection") {
+      if (generation.deleted_at) throw new HttpError(410, "This job has been deleted.", "unavailable");
+      return json(await inspectJob(env, generation, BUILD.revision));
+    }
     if (method === "GET" && !action) {
       // The browser may advance a multi-stage render here. MCP read-only
       // connections must only observe saved state: advancing a social render
       // can submit its next paid provider stage.
-      if (!scopedAgent && ["submitted", "running", "provider_complete", "saving", "submitting"].includes(generation.status))
+      if (!scopedAgent && can(session, "generate") && ["submitted", "running", "provider_complete", "saving", "submitting"].includes(generation.status))
         generation = await advanceGeneration(env, generation);
       return json({
         generation: generationView(generation),

@@ -91,7 +91,7 @@ export interface GenerationV1 {
   id: string; model: string; kind: string; status: string; prompt: string;
   aspect: string | null; durationSeconds: number | null; assetId: string | null;
   referenceAssetId?: string | null; referenceSha256?: string | null;
-  createdAt: string | number; costAllocatedMicro: number | null; costEstimateMicro: number;
+  createdAt: string | number; updatedAt?:number; costAllocatedMicro: number | null; costEstimateMicro: number;
   error: { code: string; message: string } | null;
 }
 export interface PublicationV1 { id: string; title: string; path: string; createdAt: string | number; listed: boolean; hidden: boolean; hasThumb?: boolean }

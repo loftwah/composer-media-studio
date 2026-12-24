@@ -148,6 +148,10 @@ test('OAuth PKCE consent binds one project, denies revoked access, and connects 
   try {
     const job = await client.callTool({ name: 'studio_get_job', arguments: { generationId: 'gen_passive' } });
     assert.equal(job.structuredContent.generation.status, 'submitted');
+    const report = await client.callTool({ name:'studio_inspect_job', arguments:{generationId:'gen_passive'} });
+    assert.equal(report.structuredContent.stage, 'accepted');
+    assert.equal(report.structuredContent.chargeMicro, null);
+    assert.doesNotMatch(JSON.stringify(report), /provider-id|slate/);
     assert.equal(providerCalls, 0);
   } finally { globalThis.fetch = oldFetch; }
   const denied = await client.callTool({ name: 'studio_get_project', arguments: { projectId: 'prj_wrong' } });

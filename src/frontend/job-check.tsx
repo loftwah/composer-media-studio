@@ -1,0 +1,60 @@
+import {useRef, useState, useEffect} from 'react';
+import type { GenerationV1 } from './contracts';
+
+interface Snapshot {
+  schema:string; project:string; job:string; revision:string; updatedAt:number;
+  stage:string; build:string; operation:string|null; chargeMicro:number|null;
+  output:null|{id?:string; storage:string; linked?:boolean; activePublication?:boolean};
+}
+
+export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFailed:boolean}) {
+  const [snapshot,setSnapshot] = useState<Snapshot>();
+  const [pending,setPending] = useState(false);
+  const [failed,setFailed] = useState(false);
+  const active = useRef<AbortController|null>(null);
+  useEffect(()=>()=>active.current?.abort(),[]);
+  async function check() {
+    if (active.current) return;
+    const controller=new AbortController();
+    active.current=controller;
+    const timeout = setTimeout(()=>controller.abort(),12000);
+    setPending(true); setFailed(false); setSnapshot(undefined);
+    try {
+      const response=await fetch('/api/generations/'+encodeURIComponent(job.id)+'/inspection',
+        {cache:'no-store',redirect:'error',signal:controller.signal});
+      if(!response.ok) throw Error();
+      const report=await response.json();
+      if(report.schema!=='studio.job/1'||report.job!==job.id) throw Error();
+      setSnapshot(report);
+    } catch { setFailed(true); }
+    finally { clearTimeout(timeout); active.current=null; setPending(false); }
+  }
+  const stale = snapshot && (job.updatedAt != null && snapshot.updatedAt !== job.updatedAt || (!!job.assetId && job.assetId !== snapshot.output?.id));
+  function download(){
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([JSON.stringify({...snapshot,playbackFailed,stale},null,2)],{type:'application/json'}));
+    link.download='studio-job.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  }
+  return <div className="job-check">
+    {playbackFailed && <p role="status">The preview couldn’t load. Check the saved file before trying another generation.</p>}
+    <button type="button" className="secondary" disabled={pending} onClick={check}>{pending?'Checking…':snapshot||failed?'Check again':'Check job and file'}</button>
+    <div role="status">
+      {failed && <p>Couldn’t read this job. Check your connection and project access. No request was sent to the provider.</p>}
+      {snapshot && <>
+        <p><strong>{snapshot.stage === 'unknown' ? 'Outcome unknown. Reconcile before trying again.' : 'Job · '+snapshot.stage}</strong></p>
+        {stale && <p>The saved record differs from this view. Reopen History before acting.</p>}
+        {snapshot.output && <p>File · {snapshot.output.storage}. {snapshot.output.storage==='size matches'?'Playback still needs checking.':''}{snapshot.output.linked===false?' The file record does not link back to this job.':''}</p>}
+        <p>Provider charge · {snapshot.chargeMicro==null?'Unknown':'$'+(snapshot.chargeMicro/1e6).toFixed(6)}</p>
+        <details>
+          <summary>Private report</summary>
+          <p>Project {snapshot.project} · Job {snapshot.job}</p>
+          <p>Build {snapshot.build?.slice(0,12)} · Revision {snapshot.revision.slice(0,12)}</p>
+          <p>Includes identifiers, times, costs and any linked file checksum. Review before sharing. Prompts and media stay out.</p>
+          <button type="button" className="secondary" onClick={download}>Download report</button>
+        </details>
+      </>}
+    </div>
+  </div>;
+}

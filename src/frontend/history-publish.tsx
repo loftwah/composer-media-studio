@@ -1,3 +1,5 @@
+import {JobCheck} from './job-check';
+import {useState} from 'react';
 import {ReleaseLinks} from './release-links';
 import type {
   GenerationV1,
@@ -71,6 +73,7 @@ function JobCard({
   model?: ModelV1;
 }) {
   const [tone, label] = statusLabels[job.status] ?? ["", job.status];
+  const [broken,setBroken] = useState<string>();
   const pending = pendingStatuses.has(job.status);
   return (
     <article className="job" data-job={job.id}>
@@ -83,7 +86,7 @@ function JobCard({
           </span>
         </div>
         <span className="small">
-          Estimated allocation: {money(job.costAllocatedMicro ?? job.costEstimateMicro)}
+          Estimated allocation: {job.costAllocatedMicro == null && job.costEstimateMicro == null ? "Unknown" : money(job.costAllocatedMicro ?? job.costEstimateMicro)}
         </span>
       </header>
       <p className="prompt">{job.prompt}</p>
@@ -93,7 +96,7 @@ function JobCard({
         {job.error ? `· ${job.error.message}` : ""}
       </p>
       {asset && (
-        <div className="result">
+        <div className="result" onErrorCapture={()=>setBroken(asset.file)} onLoadCapture={()=>setBroken(undefined)} onLoadedDataCapture={()=>setBroken(undefined)}>
           {(asset.kind === "video" || asset.kind === "audio") && asset.durationMs != null && <p className="small">Saved file: {(asset.durationMs / 1000).toFixed(2)}s</p>}
           {asset.kind === "video" ? (
             <video src={asset.file} controls playsInline preload="none" aria-label={`Play ${asset.title}`} />
@@ -110,6 +113,7 @@ function JobCard({
           )}
         </div>
       )}
+      <JobCheck key={job.updatedAt} job={job} playbackFailed={!!asset && broken===asset.file}/>
       <div className="row">
         {asset && (
           <>
