@@ -65,6 +65,16 @@ function VideoPlaceholder({ asset }: { asset: MediaAssetV1 }) {
   </span>;
 }
 
+// A tab may still be running an earlier studio.js when this chunk arrives.
+// Use the existing search control rather than requiring a new shell action.
+function showCopies(sha256: string) {
+  const search = document.querySelector<HTMLInputElement>('#search[data-input="search"]');
+  if (!search) return;
+  search.value = "sha256:" + sha256;
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  search.focus();
+}
+
 function AssetCard({ asset, fields, copies, comparisonKind, selected, full, previewToken }: { asset: MediaAssetV1; fields: string[]; copies: string[]; comparisonKind: LibraryProps["comparisonKind"]; selected: boolean; full: boolean; previewToken: number }) {
   const version = comparisonKind === "video" && asset.kind === "video" ? clipVersion(asset) : "";
   return <article className="asset">
@@ -73,7 +83,7 @@ function AssetCard({ asset, fields, copies, comparisonKind, selected, full, prev
       <span className="badge">{asset.kind}</span>
     </button>
     <div className="meta"><strong title={asset.title}>{asset.title}</strong><small>{asset.width && asset.height ? `${asset.width}×${asset.height} · ` : ""}{bytesLabel(asset.bytes)} · {asset.source}</small>{fields.length > 0 && <small>Matched {fields.join(", ")}</small>}
-      {copies.length > 1 && <button type="button" className="quiet" data-action="media-copies" data-sha={asset.sha256}>Show {copies.length} copies</button>}
+      {copies.length > 1 && <button type="button" className="quiet" onClick={() => showCopies(asset.sha256)}>Show {copies.length} copies</button>}
       {version && <small className="compare-clip-version">{version}</small>}</div>
     {asset.kind === comparisonKind && <button type="button" className="secondary compare-select" data-action="compare-toggle" data-id={asset.id} aria-pressed={selected} aria-label={`${selected ? "Remove" : "Select"} ${asset.title} ${selected ? "from" : "for"} comparison${version ? ` · ${version}` : ""}`} disabled={full && !selected}>{selected ? "Selected" : "Compare"}</button>}
     <button type="button" data-action="open-asset" data-id={asset.id}>Open</button>
