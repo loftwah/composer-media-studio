@@ -343,3 +343,7 @@
 .all-media > details p {max-width:68ch;margin-block:.65rem}
 .all-media > details input {min-width:0;max-width:100%}
 .all-media .media-tools select {min-height:44px}
+.file-match{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:.5rem}
+.file-match button.secondary{min-height:44px;align-self:flex-start;font-size:.8rem;white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:.4rem .65rem}
+.media-list .file-match{padding-block-end:1rem}
+.media-grid .file-match button.secondary{margin-top:auto}

@@ -188,3 +188,25 @@ test("all media searches only accessible, retained files", async () => {
   await env.DB.prepare("UPDATE projects SET workspace_id='another' WHERE id=?1").bind(project.id).run();
   assert.equal((await list("project="+project.id)).total,0);
 });
+
+test("saved fingerprints count only live copies inside the selected grant",async()=>{
+  const {env,project}=await setup();
+  const cookie=await bridge(env);
+  const search=async q=>call(env,"/api/library/search",{method:"POST",cookie,body:{q}});
+  const digest="abcdef01".repeat(8);
+  for (let n=0;n<37;n++) await addAsset(env,project,{id:"match_"+n,kind:"video"});
+  await env.DB.prepare("UPDATE assets SET sha256=? WHERE id LIKE 'match_%'").bind(digest).run();
+  const page=await (await search("is:duplicate sha256:"+digest)).json();
+  assert.equal(page.items.length,36);
+  assert.equal(page.items[0].copies,37);
+  assert.equal(page.nextOffset,36);
+  assert.equal((await search("sha256:%")).status,400);
+  const last=await (await call(env,"/api/library/search",{method:"POST",cookie,body:{offset:"36",q:"is:duplicate"}})).json();
+  assert.equal(last.items.length,1);
+  assert.equal(last.nextOffset,null);
+  await env.DB.prepare("UPDATE assets SET deleted_at=1 WHERE id!='match_1'").run();
+  assert.equal((await (await search("is:duplicate")).json()).total,0);
+  assert.equal((await (await search("sha256:ABCDEF01")).json()).items[0].copies,1);
+  await env.DB.prepare("UPDATE projects SET workspace_id='unrelated'").run();
+  assert.equal((await (await search("sha256:"+digest)).json()).total,0);
+});

@@ -6,7 +6,7 @@ import { composerShare } from "../lib/composer-share.ts";
 interface FileItem {
   id: string; project_id: string; title: string; name: string;
   caption: string; kind: string; mime: string; bytes: number;
-  preview: number; duration_ms: number | null; width: number | null; height: number | null;
+  sha256?:string; copies?:number; preview: number; duration_ms: number | null; width: number | null; height: number | null;
 }
 
 function CheckFile({ project }: { project: string }) {
@@ -67,7 +67,8 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch("/api/library?" + params, {signal:controller.signal});
+        const response = await fetch("/api/library/search", {method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify(Object.fromEntries(params)),signal:controller.signal});
         if (!response.ok) throw Error();
         const data = await response.json();
         if (!controller.signal.aborted) show(data);
@@ -91,17 +92,29 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
       </select>
       <button className="secondary" onClick={()=>toggle(!list)}>{list?"Grid view":"List view"}</button>
     </div>
+    <div className="row">
+      <button className="secondary" aria-pressed={params.get("q")==="is:duplicate"}
+        onClick={()=>change("q",params.get("q")==="is:duplicate"?"":"is:duplicate")}>
+        {params.get("q")==="is:duplicate"?"Show all files":"Find copies"}
+      </button>
+      <small>Copies share a saved fingerprint within the selected studios. Check the original before reuse.</small>
+    </div>
     <CheckFile key={params.get("project")} project={params.get("project") ?? ""}/>
     <div role="status">{result === null ? <>Couldn’t load your files. <button onClick={()=>update(new URLSearchParams(params))}>Try again</button></> :
       !result ? "Finding files…" : result.total ? `${offset+1}–${offset+result.items.length} of ${result.total} · Newest first` : <>No matching files. <a href="/?media=all">Clear filters</a></>}</div>
     <div className={list?"media-list":"media-grid"}>{result?.items.map(f=>{
       const src = "/api/assets/"+encodeURIComponent(f.id)+"/file";
-      return <a key={f.id} href={`#/a/${encodeURIComponent(f.project_id)}/${encodeURIComponent(f.id)}`}>
+      return <div key={f.id} className="file-match"><a href={`#/a/${encodeURIComponent(f.project_id)}/${encodeURIComponent(f.id)}`}>
         {f.kind==="image"?<img loading="lazy" src={result.previews && f.preview ? "/api/studio/assets/"+encodeURIComponent(f.id)+"/preview" : src} alt="" onError={e=>{if(e.currentTarget.getAttribute("src")!==src)e.currentTarget.src=src}}/>:<b>{f.kind==="video"?"Play video":"Listen"} {f.duration_ms ? (f.duration_ms/1000).toFixed(1)+"s":""}</b>}
         <span><small>{f.name} · {f.kind}</small><strong>{f.title || f.id}</strong>
           {list && f.caption && <span>{f.caption}</span>}
           <small>{f.mime.split("/")[1]?.toUpperCase()} · {f.width && f.height ? f.width+" × "+f.height+" · ":""}{(f.bytes/1048576).toFixed(2)} MB</small></span>
       </a>
+      {f.sha256 && <button className="secondary" onClick={()=>change("q","sha256:"+f.sha256)}
+        aria-label={`Find files with the same fingerprint as ${f.title || f.id}`}>
+        {f.copies && f.copies>1 ? `${f.copies} copies · ` : "SHA-256 · "}{f.sha256.slice(0,10)}
+      </button>}
+      </div>
     })}</div>
     <nav className="row" aria-label="Media pages">
       {offset>0 && <button onClick={()=>{change("offset",String(Math.max(0,offset-36)));window.scrollTo(0,0)}}>Previous</button>}

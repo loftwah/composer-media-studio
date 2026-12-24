@@ -426,6 +426,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   // session cannot read or change another project, even with a valid cookie.
   const projectIdFromPath = (path.match(/^\/api\/projects\/([a-z0-9_]+)/) ?? [])[1] ?? null;
   let action = method === "GET" || method === "HEAD" ? "read" : "edit";
+  if (path === "/api/library/search" && method === "POST") action = "read";
   if (path === "/api/state" || path === "/api/models") action = "read";
   if (path === "/api/capabilities/refresh" && method === "POST") action = "admin";
   if (path === "/api/projects" && method === "POST") action = "edit";
@@ -531,25 +532,48 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (path === "/api/capabilities" && method === "GET")
     return json({ manifest: await readCapabilityManifest(env), state: await readCapabilityState(env) });
 
-  if (path === "/api/library" && method === "GET") {
-    if (scopedAgent) throw new HttpError(403, "Open the library in Studio.", "forbidden");
+  const librarySearch = path === "/api/library/search" && method === "POST";
+  if (librarySearch || (path === "/api/library" && method === "GET")) {
+    const input = librarySearch ? await body(request,4096) : Object.fromEntries(url.searchParams);
+    const param = key => typeof input?.[key] === "string" ? input[key].trim().slice(0,160) : "";
+    const project = param("project");
+    if (scopedAgent && (!librarySearch || !session.project || session.project !== project))
+      throw new HttpError(403, "Choose the studio in this connection.", "forbidden");
     const { results } = await env.DB.prepare("SELECT id,workspace_id FROM projects").all();
-    const ids = results.filter(project => projectAccessible(session, project)).map(project => project.id);
-    const param = key => (url.searchParams.get(key) ?? "").trim().slice(0, 160);
+    const ids = results.filter(p => (!project || p.id === project) && projectAccessible(session,p)).map(p=>p.id);
     const words = param("q").toLowerCase().split(/\s+/).filter(Boolean);
     const offset = Math.min(100000000, Math.max(0, parseInt(param("offset"), 10) || 0));
-    const filters = words.map(() => " AND instr(lower(a.title||' '||coalesce(a.caption,'')||' '||p.name||' '||a.mime||' '||a.source), ?) > 0").join("");
+    const args = [];
+    const filters = words.map(word => {
+      if(word === "is:duplicate") return " AND copies>1";
+      if(word.startsWith("sha256:")) {
+        if(!/^sha256:[a-f0-9]{8,64}$/.test(word))
+          throw new HttpError(400,"Use 8 to 64 hexadecimal digits after sha256.");
+        args.push(word.slice(7)+"%");
+        return " AND a.sha256 LIKE ?";
+      }
+      args.push(word);
+      return " AND instr(lower(a.id||' '||a.title||' '||coalesce(a.caption,'')||' '||a.name||' '||a.mime||' '||a.source), ?) > 0";
+    }).join("");
+    // Count retained copies inside this view before narrowing by words or paging.
     const rows = await env.DB.prepare(`
+      WITH visible AS (
+        SELECT a.id,a.project_id,a.title,a.kind,a.mime,a.bytes,a.width,a.height,a.duration_ms,
+          a.caption,a.source,a.sha256,a.created_at,a.updated_at,p.name,
+          CASE WHEN length(a.sha256)=64 THEN count(*) OVER (PARTITION BY a.sha256) ELSE 1 END AS copies
+        FROM assets a JOIN projects p ON a.project_id=p.id
+        WHERE a.deleted_at IS NULL AND a.project_id IN (SELECT value FROM json_each(?1))
+      )
       SELECT a.id,a.project_id,a.title,a.kind,a.mime,a.bytes,a.width,a.height,a.duration_ms,
+        a.sha256,a.copies,a.source,a.updated_at,a.name,
         EXISTS(SELECT 1 FROM asset_previews v WHERE v.asset_id=a.id AND v.source_sha256=a.sha256) AS preview,
-        substr(a.caption,1,240) AS caption,p.name,count(*) OVER () AS total
-      FROM assets a JOIN projects p ON a.project_id=p.id
-      WHERE a.deleted_at IS NULL AND a.project_id IN (SELECT value FROM json_each(?1))
-        AND (?2='' OR a.project_id=?2) AND (?3='' OR a.kind=?3)
-        ${filters}
+        substr(a.caption,1,240) AS caption,count(*) OVER () AS total
+      FROM visible a WHERE (?2='' OR a.kind=?2) ${filters}
       ORDER BY a.created_at DESC,a.id DESC LIMIT 36 OFFSET ?`)
-      .bind(JSON.stringify(ids), param("project"), param("kind"), ...words, offset).all();
-    return json({ previews: can(session, "admin"), items: rows.results, total: rows.results[0]?.total ?? 0 });
+      .bind(JSON.stringify(ids), param("kind"), ...args, offset).all();
+    const total = rows.results[0]?.total ?? 0;
+    return json({ previews: can(session,"admin"), items:rows.results, total,
+      nextOffset:offset+36<total ? offset+36 : null });
   }
 
   if (path === "/api/state" && method === "GET") {
