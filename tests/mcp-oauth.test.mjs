@@ -131,8 +131,8 @@ test('OAuth PKCE consent binds one project, denies revoked access, and connects 
   assert.equal(deniedPublish.isError, true);
   assert.equal((await env.DB.prepare('SELECT count(*) AS n FROM publications').first()).n, 0);
   await addAsset(env, project, { id: 'asset_chunk', kind: 'image' });
-  const find = projectId=>client.callTool({name:'studio_find_files',arguments:{projectId,query:'sha256:abcdef12'}});
-  await env.DB.prepare("UPDATE assets SET sha256=? WHERE id='asset_chunk'").bind("abcdef12".repeat(8)).run();
+  const find = projectId=>client.callTool({name:'studio_find_files',arguments:{projectId,query:'portrait 1080x1920 sha256:abcdef12'}});
+  await env.DB.prepare("UPDATE assets SET width=1080,height=1920,sha256=? WHERE id='asset_chunk'").bind("abcdef12".repeat(8)).run();
   const files=await find(project.id);
   assert.equal(files.structuredContent.items[0].id,'asset_chunk');
   assert.equal(files.structuredContent.items[0].copies,1);

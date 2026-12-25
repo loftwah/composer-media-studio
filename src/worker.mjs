@@ -554,7 +554,11 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         return " AND instr(a.sha256, ?) = 1";
       }
       args.push(word);
-      return " AND instr(lower(a.id||' '||a.title||' '||coalesce(a.caption,'')||' '||a.name||' '||a.mime||' '||a.source), ?) > 0";
+      return ` AND instr(lower(a.id||' '||a.title||' '||coalesce(a.caption,'')||' '||a.name||' '||a.mime||' '||a.source||
+        CASE WHEN a.kind IN ('image','video') AND a.width>0 AND a.height>0 THEN
+          CASE WHEN a.width=a.height THEN ' square ' WHEN a.width>a.height THEN ' landscape ' ELSE ' portrait ' END
+          ||a.width||'x'||a.height||' '||a.width||'×'||a.height
+        ELSE '' END), ?) > 0`;
     }).join("");
     // Count retained copies inside this view before narrowing by words or paging.
     const rows = await env.DB.prepare(`

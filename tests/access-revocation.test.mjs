@@ -177,10 +177,12 @@ test("new projects record the workspace of the handoff that created them", async
 test("all media searches only accessible, retained files", async () => {
   const { env, project } = await setup();
   const asset = await addAsset(env, project, { id: "asset_library", kind: "image" });
-  await env.DB.prepare("UPDATE assets SET title='Ocean',caption='Blue waves' WHERE id=?1").bind(asset.id).run();
+  await env.DB.prepare("UPDATE assets SET width=1920,height=1080,title='Ocean',caption='Blue waves' WHERE id=?1").bind(asset.id).run();
   const cookie = await bridge(env);
   const list = async query => (await call(env, "/api/library?" + query, {cookie})).json();
   assert.equal((await list("q=waves+OCEAN&kind=image")).items[0].id,asset.id);
+  assert.equal((await list("q=waves+landscape+1920×1080")).total,1);
+  assert.equal((await list("q=portrait")).total,0);
   assert.equal((await list("kind=video")).total,0);
   await env.DB.prepare("UPDATE assets SET deleted_at=1 WHERE id=?1").bind(asset.id).run();
   assert.equal((await list("")).total,0);
