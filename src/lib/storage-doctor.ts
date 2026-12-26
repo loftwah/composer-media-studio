@@ -455,6 +455,10 @@ export async function projectStorageReport(
   const tombstoned = assets.filter((asset) => asset.deleted_at !== null);
 
   const uses = new Map<string, UseEntry[]>();
+  // Keep the cheap scan for short lists. Only heavily reused assets need
+  // an index. Together the indexes hold at most MAX_USES accepted entries.
+  const useKeys = new Map<string, Set<string>>();
+  const useKey = (entry: UseEntry) => JSON.stringify([entry.type, entry.parentId, entry.href]);
   const dangling: DanglingReference[] = [];
   let danglingTotal = 0;
   let totalUses = 0;
@@ -485,11 +489,24 @@ export async function projectStorageReport(
       active: use.active !== false,
     };
     const list = uses.get(assetId) ?? [];
-    if (list.some((existing) => existing.type === entry.type && existing.parentId === entry.parentId && existing.href === entry.href)) return;
+    let keys: Set<string> | undefined;
+    if (list.length >= 16) {
+      keys = useKeys.get(assetId);
+      if (!keys) {
+        keys = new Set(list.map(useKey));
+        useKeys.set(assetId, keys);
+      }
+    }
+    const key = keys ? useKey(entry) : "";
+    const duplicate = keys
+      ? keys.has(key)
+      : list.some((existing) => existing.type === entry.type && existing.parentId === entry.parentId && existing.href === entry.href);
+    if (duplicate) return;
     if (totalUses >= MAX_USES) {
       usesTruncated = true;
       return;
     }
+    keys?.add(key);
     list.push(entry);
     uses.set(assetId, list);
     totalUses += 1;
