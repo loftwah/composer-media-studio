@@ -86,7 +86,7 @@ import { listPromoBriefs, createPromoBrief, updatePromoBrief } from "./lib/promo
 import { models, publicModels, publicRetiredModels, getModel, validateSettings, estimateCost, PROVIDER_FAL, PROVIDER_CLOUDFLARE } from "./lib/providers.mjs";
 import { handleFalWebhook } from "./lib/fal-webhook.mjs";
 import { builtinRecipe, projectRecipes, renderPrompt, builtinRecipes } from "./lib/recipes.ts";
-import { reuseStillFor, sharingDestinations } from "./lib/sharing.ts";
+import { createStillResolver, sharingDestinations } from "./lib/sharing.ts";
 import { inspectJob } from "./lib/job-inspection.mjs";
 import { assetView, generationView } from "./lib/library-views.ts";
 import { shareAsset, shareOriginal, sharePage, woodhouseUrl, shareApi } from "./lib/woodhouse-share.ts";
@@ -877,17 +877,11 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       const assetRows = assets.results;
       const receiptRows = await env.DB.prepare("SELECT r.output_asset_id FROM local_render_receipts r JOIN assets a ON a.id=r.output_asset_id AND a.project_id=r.project_id WHERE r.project_id=?1 AND a.deleted_at IS NULL").bind(project.id).all();
       const receiptAssetIds = new Set(receiptRows.results.map(row => row.output_asset_id));
-      const reuseById = new Map(
-        assetRows.map((asset) => [
-          asset.id,
-          reuseStillFor({
-            asset,
-            assets: assetRows,
-            generations: generationReferences,
-            publications: publications.results,
-          }),
-        ]),
-      );
+      const resolveStill = createStillResolver({
+        assets: assetRows,
+        generations: generationReferences,
+        publications: publications.results,
+      });
       const compositions = await env.DB.prepare(
         "SELECT * FROM compositions WHERE project_id=?1 ORDER BY created_at DESC",
       )
@@ -909,7 +903,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         assets: assetRows.map((asset) =>
           assetView(asset, {
             ...(asset.cut_plan ? { songOutput: { planId: asset.cut_plan, revision: asset.cut_revision, format: asset.cut_format } } : {}),
-            reuseStillId: reuseById.get(asset.id)?.id ?? null,
+            reuseStillId: resolveStill(asset)?.id ?? null,
             hasLocalRenderReceipt: receiptAssetIds.has(asset.id),
             hasPreview: previewSource.get(asset.id) === asset.sha256,
           }),
