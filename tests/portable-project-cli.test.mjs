@@ -31,10 +31,41 @@ test('CLI inspect verifies a bundle and rejects a tampered file', async () => {
     assert.equal(report.bundleId, manifest.bundleId);
     assert.equal(report.stats.mediaAssets, 1);
 
+    const release = join(root, 'release.json');
+    const sha = manifest.assets[0].sha256;
+    const use = { project:'spin', id:'private-source', title:'Private title', role:'Poster',
+      description:'Private notes', credit:'Creator', hidden:false };
+    const row = { project:'spin', path:'/private.png', state:'listed', sha, uses:[use] };
+    const save = (rows, revision = '1'.repeat(40)) => writeFile(release, JSON.stringify({revision,rows}));
+    const coverage = (...files) => run(process.execPath, ['scripts/studio-project.mjs', 'coverage',
+      '--release', release, '--bundle', file, ...files]);
+    await save([row]);
+    const result = JSON.parse((await coverage()).stdout);
+    assert.equal(result.format,'share-projects/1');
+    assert.equal(result.release,'1'.repeat(40));
+    const [snapshot] = result.projects;
+    assert.equal(snapshot.source,manifest.bundleId);
+    assert.equal(snapshot.project,project.id);
+    assert.deepEqual(snapshot.entries,[{path:'/assets/asset_one.png',sha,size:PNG_1x1.length,coverage:'listed'}]);
+    assert.doesNotMatch(JSON.stringify(result),/private|Creator|fixture|One/);
+    const hidden = {...row,state:'withdrawn',uses:[{...use,hidden:true}]};
+    await save([hidden], '2'.repeat(40));
+    const withdrawn = JSON.parse((await coverage()).stdout);
+    assert.equal(withdrawn.release,'2'.repeat(40));
+    assert.equal(withdrawn.projects[0].counts.withdrawn,1);
+    assert.equal(withdrawn.projects[0].entries[0].sha,sha);
+    assert.doesNotMatch(JSON.stringify(withdrawn),/private|Creator/);
+    await save([hidden,row]);
+    assert.equal(JSON.parse((await coverage()).stdout).projects[0].counts.listed,1);
+    await assert.rejects(coverage(file), e => !e.stdout && /one archive/.test(e.stderr));
+    await assert.rejects(coverage('--bundle',file), e => !e.stdout && /one --bundle/.test(e.stderr));
+    await assert.rejects(coverage('--studio','https://studio.invalid'), e => !e.stdout && /Use coverage/.test(e.stderr));
+
     const tampered = new Uint8Array(archive);
     tampered[tampered.length - 140] ^= 0xff;
     const bad = join(root, 'tampered.studio');
     await writeFile(bad, tampered);
+    await assert.rejects(coverage(bad), e => !e.stdout && /integrity|media|manifest/i.test(e.stderr));
     await assert.rejects(run(process.execPath, ['scripts/studio-project.mjs', 'inspect', '--bundle', bad], { cwd: new URL('..', import.meta.url).pathname }), (error) => /integrity|media|manifest/i.test(error.stderr));
   } finally {
     await rm(root, { recursive: true, force: true });

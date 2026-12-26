@@ -43,6 +43,32 @@ Inspect and verify an archive before importing:
 node scripts/studio-project.mjs inspect --bundle ./portable/my-project.studio
 ```
 
+### Compare originals with a Maestro release
+
+Download the [private release export](https://maestro.loftwah.com/share/library/coverage?download=1).
+Choose up to 32 authorised archives with distinct project IDs. Use a fresh output filename.
+
+```sh
+umask 077
+node scripts/studio-project.mjs coverage --release release.json \
+  --bundle ./portable/my-project.studio ./portable/second.studio > studio-files.json
+```
+
+This command runs offline. It verifies the manifest and media bytes in each archive.
+Open the resulting private report in Maestro's release coverage view alongside
+the same release. Only choose the JSON report there. Keep the archives private.
+The report uses the sealed bundle ID as the project revision. Paths such as
+`/assets/asset_one.png` identify Studio records locally. They are not links.
+Deleted assets are excluded. A withdrawn match keeps the Studio fingerprint
+without disclosing the withdrawn release link. A listed copy elsewhere may
+still match. Check the source credits and permissions before reuse.
+
+Use a fresh archive to check a later revision. If any archive fails verification,
+the command stops without printing a partial inventory. An archive proves what
+was saved at export time. It cannot establish whether the hosted copy still exists.
+
+### Restore an archive
+
 Dry-run against a fresh installation. This reads and validates the archive and
 reports conflicts, required bytes, duplicate content and warnings, and writes
 nothing:

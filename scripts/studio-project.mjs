@@ -188,6 +188,7 @@ function report(args, value) {
 const usage = `Usage:
   node scripts/studio-project.mjs export    --studio URL --project prj_... --out FILE --confirm [--force]
   node scripts/studio-project.mjs inspect   --bundle FILE
+  node scripts/studio-project.mjs coverage  --release FILE --bundle FILE [FILE ...]
   node scripts/studio-project.mjs import    --studio URL --bundle FILE [--dry-run | --confirm]
   node scripts/studio-project.mjs inventory --studio URL [--project prj_...]
   node scripts/studio-project.mjs cleanup   --studio URL --import-id imp_... --confirm
@@ -200,6 +201,14 @@ const args = parseArgs(process.argv.slice(2));
 const command = args._[0] ?? 'help';
 try {
   if (command === 'export') await cmdExport(args);
+  else if (command === 'coverage') {
+    for (const flag of ['--release', '--bundle']) {
+      if (process.argv.slice(2).filter(x => x === flag || x.startsWith(flag + '=')).length !== 1)
+        fail('Use one --release and one --bundle followed by all archive filenames.');
+    }
+    const { studioCoverage } = await import('./studio-coverage.mjs');
+    report(args, await studioCoverage(args));
+  }
   else if (command === 'inspect') await cmdInspect(args);
   else if (command === 'import' || command === 'restore') await cmdImport(args);
   else if (command === 'inventory') await cmdInventory(args);
