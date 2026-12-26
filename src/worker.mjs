@@ -1,3 +1,4 @@
+import { checkReleaseFiles } from "./lib/release-file-check.mjs";
 // MIT. Media Studio Worker: owner studio, public pages and the job engine.
 
 import { CatalogueError, digestPattern, maxSnapshotBytes, prepareCatalogue, searchCatalogue, insertCatalogue, listCatalogues, getCatalogue } from "./lib/reference-catalogues.mjs";
@@ -546,6 +547,13 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       throw new HttpError(403, "Choose the studio in this connection.", "forbidden");
     const { results } = await env.DB.prepare("SELECT id,workspace_id FROM projects").all();
     const ids = results.filter(p => (!project || p.id === project) && projectAccessible(session,p)).map(p=>p.id);
+    if (librarySearch && input?.fingerprints !== undefined) {
+      if (!project || ids.length !== 1 || ids[0] !== project)
+        throw new HttpError(403, "Select one accessible studio.", "forbidden");
+      if (param("q") || param("kind") || (param("offset") && param("offset") !== "0"))
+        throw new HttpError(400, "Check release fingerprints separately from search filters.");
+      return json(await checkReleaseFiles(env, project, input.fingerprints));
+    }
     const words = param("q").toLowerCase().split(/\s+/).filter(Boolean);
     const offset = Math.min(100000000, Math.max(0, parseInt(param("offset"), 10) || 0));
     const args = [];

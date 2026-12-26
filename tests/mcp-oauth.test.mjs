@@ -137,6 +137,11 @@ test('OAuth PKCE consent binds one project, denies revoked access, and connects 
   assert.equal(files.structuredContent.items[0].id,'asset_chunk');
   assert.equal(files.structuredContent.items[0].copies,1);
   assert.equal((await find('prj_wrong')).isError,true);
+  const inspect = (projectId,extra={}) => client.callTool({name:"studio_find_files", arguments:{projectId,fingerprints:["abcdef12".repeat(8)],...extra}});
+  assert.equal((await inspect(project.id)).structuredContent.items[0].storage,"missing");
+  assert.equal((await inspect("prj_wrong")).isError,true);
+  assert.equal((await inspect(project.id,{query:"any"})).isError,true);
+  assert.equal((await inspect(project.id,{fingerprints:["bad"]})).isError,true);
   const fixture = Uint8Array.from([0,1,2,3,4,5,6,7,8,9]);
   env.MEDIA.get = async (_key, opts) => ({ body: new Response(fixture.slice(opts.range.offset, opts.range.offset + opts.range.length)).body });
   const firstChunk = await client.callTool({ name: 'studio_download_asset_chunk', arguments: { assetId: 'asset_chunk', offset: 0, length: 4 } });

@@ -347,3 +347,10 @@
 .file-match button.secondary{min-height:44px;align-self:flex-start;font-size:.8rem;white-space:normal;overflow-wrap:anywhere;max-width:100%;padding:.4rem .65rem}
 .media-list .file-match{padding-block-end:1rem}
 .media-grid .file-match button.secondary{margin-top:auto}
+
+.release-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem;margin-block:1rem}
+.release-check label {display:grid;gap:.5rem;min-width:0;max-width:30rem}
+.release-check :is(select,input) {min-height:44px;min-width:0;width:100%}
+.release-check li {padding-block:.75rem;border-top:1px solid currentColor}
+.release-check ul {padding:0;list-style:none}
+.release-check :is(button,.button) {margin-block:.5rem;display:block;width:fit-content}

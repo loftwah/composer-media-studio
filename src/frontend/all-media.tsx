@@ -1,3 +1,4 @@
+import { ReleaseCheck } from "./release-check";
 import { checkOriginal } from "./check-original.ts";
 import { useEffect, useRef, useState } from "react";
 import type { ProjectSummaryV1 } from "./contracts";
@@ -54,6 +55,7 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
   function change(key: string, value: string) {
     const next = new URLSearchParams(params);
     next.delete("offset");
+    if (key === "q" && /^sha256:[a-f0-9]{64}$/.test(value)) next.delete("kind");
     if (value) next.set(key, value); else next.delete(key);
     // Keep private search terms out of navigation on reload.
     const saved = new URLSearchParams(next);
@@ -100,6 +102,7 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
       <small>Copies share a saved fingerprint within the selected studios. Check the original before reuse.</small>
     </div>
     <CheckFile key={params.get("project")} project={params.get("project") ?? ""}/>
+    <ReleaseCheck key={"release-"+params.get("project")} project={projects.find(p=>p.id===params.get("project"))?.id??""} find={q=>change("q",q)}/>
     <div role="status">{result === null ? <>Couldn’t load your files. <button onClick={()=>update(new URLSearchParams(params))}>Try again</button></> :
       !result ? "Finding files…" : result.total ? `${offset+1}–${offset+result.items.length} of ${result.total} · Newest first` : <>No matching files. <a href="/?media=all">Clear filters</a></>}</div>
     <div className={list?"media-list":"media-grid"}>{result?.items.map(f=>{
