@@ -76,7 +76,10 @@ export function reviseScene(
       !prior ||
       prior.fingerprints ||
       change.fingerprints.blend === change.fingerprints.glb ||
-      samePair(prior.previousPair?.fingerprints, change.fingerprints)
+      // Reject stale files on a new binding. An older archive might already
+      // contain a mixed pair and must still be readable for recovery.
+      prior.previousPair?.fingerprints.blend === change.fingerprints.blend ||
+      prior.previousPair?.fingerprints.glb === change.fingerprints.glb
     )
       return null;
     return {

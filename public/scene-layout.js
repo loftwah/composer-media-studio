@@ -241,6 +241,11 @@ export function mountScene(slot, saved, canEdit, save) {
       } else if (priorMatch) {
         feedback.textContent = "These files match revision " + prior.revision +
           ". Choose the updated files for the current layout.";
+      } else if (prior && (prior.fingerprints.blend === fingerprints.blend ||
+          prior.fingerprints.glb === fingerprints.glb)) {
+        const type = prior.fingerprints.blend === fingerprints.blend ? ".blend" : ".glb";
+        feedback.textContent = "The " + type + " file matches revision " +
+          prior.revision + ". Choose the updated source and export.";
       } else if (canEdit) {
         saved = await save({ expectedRevision: saved.revision, fingerprints });
         show();

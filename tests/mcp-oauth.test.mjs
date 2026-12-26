@@ -851,6 +851,11 @@ test('a scoped scene edit changes one object, preserves unrelated defaults and e
       assert.equal(savedScene.safeParse({...edited,previousPair:{...previousPair,revision:4}}).success,false);
       assert.equal((await write({scenePlan:{expectedRevision:4,fingerprints}})).status,409);
       const current={blend:'c'.repeat(64),glb:'d'.repeat(64)};
+      for (const key of ['blend','glb']) {
+        const mixed={...current,[key]:fingerprints[key]};
+        assert.equal((await write({scenePlan:{expectedRevision:4,fingerprints:mixed}})).status,409);
+        assert.equal(savedScene.safeParse({...edited,revision:5,fingerprints:mixed}).success,true);
+      }
       assert.equal((await write({scenePlan:{expectedRevision:3,fingerprints:current}})).status,409);
       assert.equal((await write({scenePlan:{expectedRevision:4,fingerprints:current}})).status,200);
       const archive=await (await call(env,path+'/portable-export',{headers:{cookie}})).json();
