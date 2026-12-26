@@ -185,3 +185,14 @@
 .music-release .music-record { padding: 1rem; border-left: .3rem solid var(--accent); background: var(--panel); }
 .music-release .music-cover { width: min(100%, 14rem); border-radius: .7rem; }
 .music-release li label + label, .music-release details label { margin-top: .75rem; }
+
+.shot-sheet {min-width:0;overflow-wrap:anywhere;border-block:1px solid var(--line);padding:.75rem 0}
+.shot-sheet summary {cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.shot-sheet summary::before {content:'+';margin-right:.6rem;color:var(--accent)}
+.shot-sheet[open]>summary::before,.shot-sheet details[open]>summary::before {content:'-'}
+.shot-sheet figure {margin:0 0 1rem}
+.shot-sheet img {display:block;width:100%;max-height:55vh;object-fit:contain;background:#11131b;border-radius:.7rem}
+.shot-sheet figcaption {margin-top:.4rem;font-size:.875rem}
+.shot-sheet pre,.shot-prompt {white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;border-left:3px solid var(--accent);padding:.7rem 1rem}
+.shot-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.75rem}
+.shot-fields>* {min-width:0}

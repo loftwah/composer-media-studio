@@ -1,3 +1,4 @@
+import {inspectShot} from './shot-request.mjs';
 import { MAX_SHOTS, MAX_SHOT_MS, MAX_TOTAL_MS, hasStoryboardDuration } from "../../public/shot-trims.js";
 import { publishCandidate } from "./publication-policy.mjs";
 // MIT. One durable job authority for images and video.
@@ -164,9 +165,16 @@ async function referenceFor(env, projectId, assetId) {
   };
 }
 
+export function previewShot(env,project,planId,input) {
+  return inspectShot(env,project,planId,input,id=>referenceFor(env,project.id,id));
+}
+
 function replayConflict() { throw new HttpError(409, "This request ID was already used for different inputs. Start a new request.", "idempotency_conflict"); }
 function validateGenerationReplay(row, model, settings, input) {
   const saved = safeJson(row.request_json, {});
+  if ((saved.shot?.planId??null)!==(input.shot?.planId??null) ||
+      (saved.shot?.sceneId??null)!==(input.shot?.sceneId??null) ||
+      (saved.shot?.revision??null)!==(input.shot?.revision??null)) replayConflict();
   if (row.model !== model.id || row.kind !== model.kind || Object.entries(settings).some(([key,value]) => JSON.stringify(saved[key]) !== JSON.stringify(value)) ||
       (saved.referenceAssetId ?? null) !== (input.referenceAssetId ?? null) || (saved.maskAssetId ?? null) !== (input.maskAssetId ?? null) || (saved.parentAssetId ?? null) !== (model.restyle ? input.sourceAssetId : (input.parentAssetId ?? null))) replayConflict();
 }
@@ -209,6 +217,18 @@ export async function createGeneration(env, project, input) {
   if (model.references === 0 && reference)
     throw new HttpError(400, `${model.label} does not take a reference image`);
 
+  let shot;
+  if (input.shot != null) {
+    const {planId,sceneId,revision}=input.shot;
+    if (!reference) throw new HttpError(400,'A shot needs its saved reference.');
+    const checked=await inspectShot(env,project,planId,{sceneId,expectedRevision:revision,model:model.id,durationSeconds:settings.durationSeconds},id=>{
+      if(id!==reference.asset.id)throw new HttpError(409,'The selected frame differs from the saved shot.');
+      return reference;
+    });
+    if(settings.prompt!==checked.body.prompt)throw new HttpError(409,'The direction differs from the saved shot.');
+    shot={planId,sceneId,revision,revisionDigest:checked.revisionDigest,inputSha256:checked.inputSha256,
+      frame:checked.frame,subject:checked.subject,planning:checked.planning};
+  }
   let mask = null;
   if (model.edit === "fill") {
     mask = await referenceFor(env, project.id, input.maskAssetId);
@@ -247,6 +267,7 @@ export async function createGeneration(env, project, input) {
         model.id,
         JSON.stringify({
           ...settings,
+          ...(shot ? {shot} : {}),
           budgetAdmission: "atomic-v1",
           modelEndpoint: model.endpoint,
           referenceAssetId: reference?.asset.id ?? null,

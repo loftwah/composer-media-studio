@@ -318,13 +318,7 @@ function withWebhook(env, url) {
   return parsed.href;
 }
 
-export async function submitVideo(env, model, settings, reference) {
-  if (!reference) throw new HttpError(400, "Select the still to animate");
-  if (reference.bytes.length > 8 * 1024 * 1024)
-    throw new HttpError(400, "The still is larger than the 8 MiB reference limit", "reference_too_large");
-  const mime = reference.format === "png" ? "image/png" : "image/jpeg";
-  const dataUri = `data:${mime};base64,${toBase64(reference.bytes)}`;
-
+export function videoBody(model, settings, dataUri) {
   const body = {
     prompt: settings.prompt,
     image_url: dataUri,
@@ -340,6 +334,17 @@ export async function submitVideo(env, model, settings, reference) {
     body.prompt_optimizer = false;
   }
 
+  return body;
+}
+
+export async function submitVideo(env, model, settings, reference) {
+  if (!reference) throw new HttpError(400, "Select the still to animate");
+  if (reference.bytes.length > 8 * 1024 * 1024)
+    throw new HttpError(400, "The still is larger than the 8 MiB reference limit", "reference_too_large");
+  const mime = reference.format === "png" ? "image/png" : "image/jpeg";
+  const dataUri = `data:${mime};base64,${toBase64(reference.bytes)}`;
+
+  const body = videoBody(model, settings, dataUri);
   const response = await fetch(`${FAL_ORIGIN}/${model.endpoint}`, {
     method: "POST",
     headers: {

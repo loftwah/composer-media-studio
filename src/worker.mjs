@@ -30,6 +30,7 @@ import {
   createComposition,
   createStoryboardFromSongPlan,
   createGeneration,
+  previewShot,
   createRender,
   dispatchGeneration,
   eraseDeletedGeneration,
@@ -450,7 +451,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   // session or a scoped agent cannot browse the Share catalogue either.
   if (/^\/api\/projects\/[a-z0-9_]+\/assets\/woodhouse$/.test(path)) action = "edit";
   if (method === "POST" && /^\/api\/projects\/[a-z0-9_]+\/song-plans\/[a-z0-9_]+\/scene-proposal\/preview$/.test(path)) action = "read";
-  if (method === "POST" && /^\/api\/projects\/[a-z0-9_]+\/song-plans\/[a-z0-9_]+\/shot-diagnosis$/.test(path)) action = "read";
+  if (method === "POST" && /^\/api\/projects\/[a-z0-9_]+\/song-plans\/[a-z0-9_]+\/(?:shot-diagnosis|shot-input)$/.test(path)) action = "read";
   if (method === "POST" && /^\/api\/projects\/[a-z0-9_]+\/song-plans\/[a-z0-9_]+\/director$/.test(path)) action = "edit";
 
   const session = scopedAgent ?? await requireSession(env, request, action);
@@ -1131,6 +1132,8 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     if (rest === "song-plans" && method === "POST") return json({ plan: await createSongPlan(env, project, await body(request)) }, 201);
     const sceneProposal = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/scene-proposal\/(preview|apply)$/);
     const directorProposal = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/director$/);
+    const shotInput = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/shot-input$/);
+    if (shotInput && method === "POST") return json(await previewShot(env, project, shotInput[1], await body(request,8192)));
     const shotDiagnosis = rest && rest.match(/^song-plans\/([a-z0-9_]+)\/shot-diagnosis$/);
     if (directorProposal && method === "POST") return json(await proposeSceneDirection(env, project, directorProposal[1], await body(request, 48 * 1024)));
     if (shotDiagnosis && method === "POST") return json(await diagnoseShots(env, project, shotDiagnosis[1], await body(request, 8192)));

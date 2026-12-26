@@ -1,4 +1,6 @@
 // MIT. Durable, project-scoped editorial planning; no provider calls or spend.
+import { readShot } from './shot-fields.ts';
+import type { Shot } from './shot-direction.ts';
 import { maxSongCaptions, readSongCaptionFields } from './song-caption-fields.ts';
 import { HttpError, id, now, safeJson, sha256Hex, text } from './util.mjs';
 import { readSongPlanPack, type PortableSongPlan } from './song-plan-pack.ts';
@@ -43,6 +45,7 @@ export interface SubjectOrigin {
 }
 export type SongAspect = '16:9' | '9:16' | '1:1';
 export interface SongPlanScene {
+  shot?: Shot | null;
   id: string;
   startMs: number;
   endMs: number;
@@ -66,6 +69,7 @@ export interface Captions {
   cues: CaptionCue[];
 }
 export interface SongPlanSpec {
+  look?: string;
   title: string;
   treatment: string;
   aspect: SongAspect;
@@ -90,6 +94,7 @@ export interface SongPlanRevisionView extends SongPlanView {
 }
 /** The plan fields a create or replace request may carry, after validation. */
 export interface SongPlanDraft {
+  look?: string;
   title: string;
   treatment?: string | null;
   aspect: SongAspect;
@@ -179,6 +184,9 @@ async function validateSpec(env: SongPlanEnv, project: SongPlanProject, song: So
     if (referenceAssetId) await asset(env, project, referenceAssetId, 'image');
     const take = selectedTakeId ? await asset(env, project, selectedTakeId, 'video') : null;
     const prior = previousScenes.find(scene => scene.id === entry.id);
+    const raw = Object.hasOwn(entry, 'shot') ? entry.shot : prior?.shot;
+    const shot = raw == null ? undefined : readShot(raw);
+    if (raw != null && !shot) fail('Check the shot details and planning references');
     const inPointMs = Object.hasOwn(entry, 'inPointMs') ? integer(entry.inPointMs, 'Take in-point')
       : prior?.selectedTakeId === selectedTakeId ? prior.inPointMs ?? 0 : 0;
     if (inPointMs < 0 || (inPointMs && (!take?.duration_ms || inPointMs + to - from > take.duration_ms)))
@@ -209,11 +217,20 @@ async function validateSpec(env: SongPlanEnv, project: SongPlanProject, song: So
         newOrigins.push(subjectOrigin);
       }
     }
-    scenes.push({ id: entry.id, startMs: from, endMs: to, direction, referenceAssetId, selectedTakeId, ...(inPointMs ? {inPointMs} : {}), ...(takeNotes.length ? {takeNotes} : {}), ...(subjectOrigin ? {subjectOrigin} : {}) });
+    scenes.push({ ...(shot ? {shot} : {}), id: entry.id, startMs: from, endMs: to, direction, referenceAssetId, selectedTakeId, ...(inPointMs ? {inPointMs} : {}), ...(takeNotes.length ? {takeNotes} : {}), ...(subjectOrigin ? {subjectOrigin} : {}) });
     cursor = to;
   }
   if (cursor !== endMs) fail('Scenes must cover the whole chosen segment');
-  return { title, treatment, aspect, startMs, endMs, rightsConfirmed: true, scenes };
+  const look = text(input.look ?? '', 240, 'Shared look', {required:false});
+  const refs = scenes.flatMap(scene => scene.shot?.planning ?? []);
+  if (refs.length) {
+    const {results}=await env.DB.prepare("SELECT id,sha256 FROM assets WHERE project_id=?1 AND kind='image' AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?2))")
+      .bind(project.id, JSON.stringify(refs.map(r=>r.assetId))).all<{id:string;sha256:string}>();
+    const available=new Map(results.map(r=>[r.id,r.sha256]));
+    if (refs.some(ref=>available.get(ref.assetId)!==ref.sha256))
+      throw new HttpError(409,'A planning image is missing or has changed. Choose an available project image.','reference_changed');
+  }
+  return { title, treatment, ...(look?{look}:{}), aspect, startMs, endMs, rightsConfirmed: true, scenes };
 }
 export async function createSongPlan(env: SongPlanEnv, project: SongPlanProject, input: CreateSongPlanInput): Promise<SongPlanRevisionView> {
   if (input.rightsConfirmed !== true) fail('Confirm you own the song or have permission to use it');
@@ -253,7 +270,7 @@ export async function alternateSongPlan(env: SongPlanEnv, project: SongPlanProje
   if (!input || input.expectedRevision !== source.revision) throw new HttpError(409, 'The source changed. Reload before making another cut.', 'revision_conflict');
   const song = await asset(env, project, source.song_asset_id, 'audio');
   const previous = safeJson(source.spec_json, {}) as SongPlanSpec;
-  const spec = await validateSpec(env, project, song, input, previous.scenes);
+  const spec = await validateSpec(env, project, song, {look:previous.look,...input}, previous.scenes);
   if (!previous.rightsConfirmed || song.sha256 !== source.song_sha256 || spec.startMs < previous.startMs || spec.endMs > previous.endMs)
     fail('Keep the alternate within the original song segment');
   if (previous.captions) {
@@ -283,7 +300,7 @@ export async function updateSongPlan(env: SongPlanEnv, project: SongPlanProject,
   const song = await asset(env, project, row.song_asset_id, 'audio');
   if (song.sha256 !== row.song_sha256) throw new HttpError(409, 'The source song changed. Reload the plan.', 'song_changed');
   const previousSpec = safeJson(row.spec_json, {}) as SongPlanSpec, newOrigins: SubjectOrigin[] = [];
-  const spec = await validateSpec(env, project, song, input, previousSpec.scenes ?? [], newOrigins);
+  const spec = await validateSpec(env, project, song, {look:previousSpec.look,...input}, previousSpec.scenes ?? [], newOrigins);
   const existingCaptions = previousSpec.captions;
   if (existingCaptions) spec.captions = validateCaptions(existingCaptions, spec.startMs, spec.endMs);
   let sql='UPDATE song_plans SET spec_json=?1, revision=revision+1, updated_at=?2 WHERE id=?3 AND project_id=?4 AND revision=?5';

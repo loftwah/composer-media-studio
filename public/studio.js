@@ -793,7 +793,7 @@ function openSceneTakeDraft(projectId, scene) {
     return "Choose an available reference still for this scene.";
   }
   const models = state.models.filter(model => model.kind === "video" && model.references === 1 && model.durations?.length);
-  const model = models.find(model => model.id === state.project.defaults.videoModel) ?? models[0];
+  const model = models.find(model => model.id === (scene.model ?? state.project.defaults.videoModel)) ?? models[0];
   if (!model) return "No image-to-video model is available in this studio.";
   const durations = [...model.durations].sort((a, b) => a - b);
   const durationSeconds = durations.find(seconds => seconds * 1000 >= scene.durationMs) ?? durations.at(-1);
@@ -806,7 +806,7 @@ function openSceneTakeDraft(projectId, scene) {
     prompt: scene.direction,
     referenceAssetId: scene.referenceAssetId,
     durationSeconds,
-    songScene: { title: scene.planTitle, number: scene.sceneNumber, durationMs: scene.durationMs },
+    songScene: { shot:scene.shot, direction:scene.direction, referenceAssetId:scene.referenceAssetId, title: scene.planTitle, number: scene.sceneNumber, durationMs: scene.durationMs },
   };
   activateProjectTab("create");
   return null;
@@ -823,13 +823,17 @@ function sceneTakeDraftContext() {
       <button type="button" class="secondary" data-action="tab" data-tab="assemble">Back to music video</button>
     </div>
     <p class="small">Animate the scene’s still here, then choose the finished clip in your plan. Add the song when you assemble the film.</p>
+    ${scene.shot ? '<p class="small">Changing the prompt or still makes this an independent request. Edit the saved scene to keep its revision linked.</p>' : ''}
     ${short ? '<p>Choose a longer clip or shorten the scene before assembly.</p>' : ''}
   </div>`;
 }
 
 function renderReactAssemble() {
   const projectId = state.projectId;
-  creativeHome.renderAssemble(app.querySelector("#creative-media"), { projectId, production: parseHash().production, canPublish: Boolean(state.session?.actions.includes("publish")), onSceneTakeDraft: (scene) => openSceneTakeDraft(projectId, scene), onVoiceDraft: (script) => {
+  const shotModels=state.models.filter(m=>m.kind==="video" && m.references===1 && m.durations?.length)
+    .sort((a,b)=>Number(b.id===state.project.defaults.videoModel)-Number(a.id===state.project.defaults.videoModel))
+    .map(({id,label})=>({id,label}));
+  creativeHome.renderAssemble(app.querySelector("#creative-media"), { shotModels, projectId, production: parseHash().production, canPublish: Boolean(state.session?.actions.includes("publish")), onSceneTakeDraft: (scene) => openSceneTakeDraft(projectId, scene), onVoiceDraft: (script) => {
     if (!state.project || state.project.id !== projectId || state.projectId !== projectId || createProjectId !== projectId || state.view !== "project" || state.tab !== "assemble" || !state.session?.actions.includes("edit")) return "Reopen this studio before preparing narration.";
     try {
       const { previous, voice } = prepareVoiceDraft(state.create, script, modelById("studio-voice"));
@@ -2911,6 +2915,7 @@ async function submitCreate() {
       kind: create.kind,
       model: create.model,
       recipeId: create.recipeSlug,
+      shot: create.kind==='video'&&!create.recipeSlug&&create.songScene?.direction===create.prompt&&create.songScene?.referenceAssetId===create.referenceAssetId ? create.songScene?.shot : undefined,
       prompt: create.prompt,
       aspect: create.kind === "image" ? (model?.edit ? "match-reference" : create.aspect) : create.kind === "video" ? "from-image" : undefined,
       durationSeconds: create.kind === "video" || (create.kind === "audio" && model?.audio?.mode !== "speech") ? Number(create.durationSeconds) : undefined,

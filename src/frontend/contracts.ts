@@ -107,11 +107,13 @@ export interface ComposeGenerationV1 extends GenerationV1 { compositionId?: stri
 /** Read-only inputs for the promo desk: slices of the same project summary. */
 export interface PromoDeskDataV1 { assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[] }
 export interface SceneTakeDraft {
+  model?:string;
+  shot?: {planId:string;sceneId:string;revision:number};
   planTitle: string;
   sceneNumber: number;
   direction: string;
   referenceAssetId: string;
   durationMs: number;
 }
-export interface AssembleProps { canPublish?: boolean; production?: { kind: "song" | "footage" | "promo"; id: string }; projectId: string; canEdit: boolean; onSceneTakeDraft: (scene: SceneTakeDraft) => string | null; onVoiceDraft: (script: string) => string | null; onAssetSaved: (asset: MediaAssetV1) => void; onSongStoryboard: (composition: CompositionV1) => void; compose: ComposeStateV1; assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[]; assemblyCost: number; socialCost: number; desk: PromoDeskDataV1 }
+export interface AssembleProps { shotModels?: {id:string;label:string}[]; canPublish?: boolean; production?: { kind: "song" | "footage" | "promo"; id: string }; projectId: string; canEdit: boolean; onSceneTakeDraft: (scene: SceneTakeDraft) => string | null; onVoiceDraft: (script: string) => string | null; onAssetSaved: (asset: MediaAssetV1) => void; onSongStoryboard: (composition: CompositionV1) => void; compose: ComposeStateV1; assets: MediaAssetV1[]; compositions: CompositionV1[]; generations: ComposeGenerationV1[]; assemblyCost: number; socialCost: number; desk: PromoDeskDataV1 }
 export interface SettingsProps { project: { id: string; name: string; creativeDirection: string; visibility: string; references?: { id: string; title: string; url: string }[] }; draft?: { name: string; creativeDirection: string; visibility: string; referenceTitle: string; referenceUrl: string } }

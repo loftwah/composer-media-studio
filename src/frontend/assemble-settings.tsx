@@ -258,6 +258,7 @@ function CompositionCard({
 }
 
 export function Assemble({
+  shotModels,
   production,
   canPublish,
   projectId,
@@ -299,7 +300,7 @@ export function Assemble({
         <a href="#/">All productions</a>
         <a href={`#/p/${projectId}/assemble`}>All assembly tools</a>
       </nav>}
-      {(!production || production.kind === "song") && <SongPlans canPublish={canPublish} requestedId={production?.id} key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} onSceneTakeDraft={onSceneTakeDraft} generations={generations} />}
+      {(!production || production.kind === "song") && <SongPlans shotModels={shotModels} canPublish={canPublish} requestedId={production?.id} key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} onSceneTakeDraft={onSceneTakeDraft} generations={generations} />}
       {(!production || production.kind === "promo") && <PromoBriefs requestedId={production?.id} key={`promo-${projectId}`} projectId={projectId} canEdit={canEdit} onVoiceDraft={onVoiceDraft} desk={{ assets, compositions, generations }} />}
       {(!production || production.kind === "footage") && <FootagePlans requestedId={production?.id} key={`footage-${projectId}`} projectId={projectId} assets={assets} canEdit={canEdit} onAssetSaved={onAssetSaved} />}
       {(!production || production.kind === "song") && <>

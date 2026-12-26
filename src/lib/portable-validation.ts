@@ -11,6 +11,7 @@
 // portable-bundle.mjs. Nothing here writes, authorizes, stages or transports
 // anything; the input stays `unknown` until the runtime checks below accept it.
 
+import {readShot} from './shot-fields.ts';
 import {
   MAX_PORTABLE_ASSET_BYTES,
   MAX_PORTABLE_BUNDLE_BYTES,
@@ -497,12 +498,23 @@ export async function validateManifest(
       typeof songAssetId === "string" ? assets.get(songAssetId) : undefined;
     if (referenced?.sha256 !== readField(plan, "songSha256"))
       invalid("A song plan fingerprint does not match its source", "integrity_failed");
+    const look=readField(readField(plan, "spec"),"look");
+    if (look!==undefined && (typeof look!=="string"||look.length>240)) invalid("A shared look is malformed");
     collectRecordRefs(readField(plan, "spec"), assets, `song plan ${String(planId)}`);
     const spec = readField(plan, "spec");
     const scenes = isRecord(spec) && Array.isArray(spec.scenes) ? spec.scenes : [];
     for (const scene of scenes) {
       if (scene === null || scene === undefined)
         invalid("A song plan scene is malformed");
+      const raw=readField(scene,"shot");
+      if(raw!=null) {
+        const shot=readShot(raw);
+        if(!shot) invalid("A shot direction is malformed");
+        for(const ref of shot?.planning??[]) {
+          const asset=assets.get(ref.assetId);
+          if(!asset || MIME_KINDS.get(asset.mime)!=="image" || asset.sha256!==ref.sha256) invalid("A planning image does not match the saved shot","integrity_failed");
+        }
+      }
       const origin = readField(scene, "subjectOrigin");
       if (
         origin &&

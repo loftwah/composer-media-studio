@@ -1,3 +1,5 @@
+import {ShotSheet} from './shot-sheet';
+import {shotPrompt,suggestPilot,type Shot} from '../lib/shot-direction';
 import {SongReleases} from "./song-releases";
 import type { OwnerReviewRoomView } from "../lib/review-rooms";
 import { captionPlayheadProposal } from './caption-playhead';
@@ -30,9 +32,9 @@ import { SongPlanImport, downloadSongPlan } from './song-plan-portability';
 import { parseLoftwahFmTrackLink } from '../lib/loftwahfm-track-link';
 import { SceneTakePicker } from './scene-take-picker';
 
-type Scene = { id: string; startMs: number; endMs: number; direction: string; referenceAssetId: string | null; selectedTakeId: string | null; inPointMs?: number; takeNotes?: { assetId: string; note: string }[]; subjectOrigin?: { subjectId: string; revision: number; name: string } | null };
+type Scene = { shot?:Shot|null; id: string; startMs: number; endMs: number; direction: string; referenceAssetId: string | null; selectedTakeId: string | null; inPointMs?: number; takeNotes?: { assetId: string; note: string }[]; subjectOrigin?: { subjectId: string; revision: number; name: string } | null };
 type Cue = { id: string; startMs: number; endMs: number; text: string; speaker: string };
-type Plan = { id: string; songAssetId: string; songSha256: string; revision: number; revisionDigest?: string; title: string; treatment: string; aspect: string; startMs: number; endMs: number; scenes: Scene[]; captions?: { cues: Cue[] } | null };
+type Plan = { look?:string; id: string; songAssetId: string; songSha256: string; revision: number; revisionDigest?: string; title: string; treatment: string; aspect: string; startMs: number; endMs: number; scenes: Scene[]; captions?: { cues: Cue[] } | null };
 const seconds = (ms: number) => String(ms / 1000);
 const milliseconds = (s: string) => Math.round(Number(s) * 1000);
 const copy = <T,>(value: T): T => structuredClone(value);
@@ -115,12 +117,13 @@ function SceneCaptionContext({ scene, cues, changed, index }: { scene: Scene; cu
     <button type="button" className="quiet" onClick={() => { const heading = document.getElementById('song-captions-heading'); heading?.scrollIntoView({ block:'start' }); heading?.focus({ preventScroll:true }); }}>Go to captions</button>
   </details>;
 }
-export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit, onStoryboard, onAssetSaved, onSceneTakeDraft, generations }: { canPublish?: boolean; requestedId?: string;
+export function SongPlans({ shotModels=[], canPublish, requestedId, projectId, assets, canEdit, onStoryboard, onAssetSaved, onSceneTakeDraft, generations }: { canPublish?: boolean; requestedId?: string;
   projectId: string;
   assets: MediaAssetV1[];
   canEdit: boolean;
   onStoryboard: (composition: CompositionV1) => void;
   onAssetSaved: (asset: MediaAssetV1) => void;
+  shotModels?: AssembleProps['shotModels'];
   onSceneTakeDraft: AssembleProps['onSceneTakeDraft'];
   generations: AssembleProps['generations'];
 }) {
@@ -143,6 +146,7 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
       .catch(() => { if (active) setReviewError(true); });
     return () => { active = false; };
   }, [projectId, hasOutputs]);
+  const [models,setModels]=useState<Record<string,string>>({});
   const [plans, setPlans] = useState<Plan[]>([]);
   const cached = draftCache.get(projectId);
   const [saved, setSaved] = useState<Plan | null>(cached?.saved ?? null);
@@ -183,6 +187,7 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
   const [showDirectionPreview, setShowDirectionPreview] = useState(false);
   const [referenceDraft, setReferenceDraft] = useState<ReferenceDraft>(cached?.referenceDraft ?? emptyReferenceDraft());
   const [showReferencePreview, setShowReferencePreview] = useState(false);
+  const pilot = draft && suggestPilot(draft.scenes);
   const changedPlan = Boolean(draft && saved && scenePlanChanged(draft, saved));
   useEffect(() => { setTrimConsent(false); }, [saved?.id, saved?.revision]);
   const changedCues = Boolean(saved && JSON.stringify(cues) !== JSON.stringify(saved.captions?.cues ?? []));
@@ -213,7 +218,7 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
     void run(async () => {
       const { title, treatment, aspect, startMs, endMs, scenes } = draft;
       const result = await request(`${base}/${saved.id}`, 'PATCH', {
-        expectedRevision: saved.revision, title, treatment, aspect, startMs, endMs, scenes,
+        expectedRevision: saved.revision, title, treatment, look:draft.look, aspect, startMs, endMs, scenes,
       });
       savedScenes(result.plan);
       setMessage('Scene plan saved.');
@@ -372,7 +377,7 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
           apply={patch=>setDraft(current=>current && {...current,...patch})} save={savePlan}
           alternate={title=>void run(async()=>{
             const {treatment,aspect,startMs,endMs,scenes}=draft;
-            const {plan}=await request(`${base}/${saved.id}/alternate`,'POST',{expectedRevision:saved.revision,title,treatment,aspect,startMs,endMs,scenes});
+            const {plan}=await request(`${base}/${saved.id}/alternate`,'POST',{expectedRevision:saved.revision,title,treatment,look:draft.look,aspect,startMs,endMs,scenes});
             setPlans(current=>[plan,...current]);
             if (latestDraft.current !== draft || location.hash !== openedAt) {
               setMessage('New cut saved. Find it under Recent productions.');
@@ -412,18 +417,27 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
           save={savePlan} apply={scenes => setDraft({ ...draft, scenes })} />}
         <SceneProposalReview key={`${saved.id}:${saved.revision}`} projectId={projectId} plan={saved} images={images} assets={assets} changed={changedPlan} canEdit={canEdit && !busy && !conflict} onApply={(review,acceptSceneIds)=>{const current=latestDraft.current;if(!current || current.id!==saved.id || current.revision!==review.proposal.expectedRevision || scenePlanChanged(current,saved)) return false;const accepted=new Set(acceptSceneIds), snapshot=JSON.stringify(current), edits=new Map(review.proposal.changes.filter(change=>accepted.has(change.sceneId)).map(change=>[change.sceneId,change.after]));setDraft(previous=>!previous || JSON.stringify(previous)!==snapshot ? previous : {...previous,scenes:previous.scenes.map(scene=>edits.has(scene.id)?{...scene,...edits.get(scene.id)!}:scene)});setMessage(`${acceptSceneIds.length} of ${review.proposal.changes.length} reviewed changes applied to your draft. Save the scene plan when ready.`);return true;}} />
         <fieldset disabled={!canEdit || busy} className="song-editor-fields"><label>Plan title<input maxLength={80} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} /></label><label>Treatment<textarea maxLength={1200} value={draft.treatment} onChange={e => setDraft({ ...draft, treatment: e.target.value })} placeholder="What should the viewer understand by the end?" /></label><label>Frame<select value={draft.aspect} onChange={e => setDraft({ ...draft, aspect: e.target.value })}><option value="16:9">Landscape 16:9</option><option value="9:16">Portrait 9:16</option><option value="1:1">Square 1:1</option></select></label>
-        <button type="button" className="secondary" onClick={()=>{try{downloadSongPlan(saved);setMessage('Portable saved plan downloaded. Text may contain private information; media, references, takes and subject links are omitted.');}catch(e){setError((e as Error).message);}}}>Download portable saved plan</button><p className="small">Only saved content is included. The song fingerprint may identify the audio; text can contain sensitive information. Media, references, takes and subject links are omitted.</p><h4>Scenes</h4><p className="small">Keep scene times contiguous. Save the plan to prepare a take from a scene’s direction and reference still.</p>{planSong && <SongCutAudition song={planSong} scenes={draft.scenes} startMs={draft.startMs} endMs={draft.endMs} interruptToken={cutInterrupt} onStart={()=>{captionListen.current?.abort();captionAudio.current?.pause();}} />}
+        <button type="button" className="secondary" onClick={()=>{try{downloadSongPlan(saved);setMessage('Portable saved plan downloaded. Text may contain private information; media, references, takes and subject links are omitted.');}catch(e){setError((e as Error).message);}}}>Download portable saved plan</button><p className="small">This text pack omits staging, the shared look and planning images. Use the project archive to keep them. The song fingerprint may identify the audio; text can contain sensitive information. Media, references, takes and subject links are omitted.</p><h4>Scenes</h4><p className="small">Keep scene times contiguous. Save the plan to prepare a take from a scene’s direction and reference still.</p>{planSong && <SongCutAudition song={planSong} scenes={draft.scenes} startMs={draft.startMs} endMs={draft.endMs} interruptToken={cutInterrupt} onStart={()=>{captionListen.current?.abort();captionAudio.current?.pause();}} />}
+        <label>Shared look · every scene<input disabled={!canEdit||busy} maxLength={240} value={draft.look??''} placeholder="Palette, texture and persistent light" onChange={e=>setDraft({...draft,look:e.target.value})}/></label>
+        <p className="small">Keep the story in Treatment. It stays out of video prompts. Changing the shared look affects all {draft.scenes.length} scenes and keeps the selected takes. Use Save as a new cut to keep a separate copy.</p>
+        {pilot&&<p>Try <a href={'#song-scene-'+draft.scenes[pilot-1].id} onClick={e=>{e.preventDefault();document.getElementById('song-scene-'+draft.scenes[pilot-1].id)?.focus()}}>scene {pilot}</a> first. It has the most staging details and planning images among scenes waiting for a take.</p>}
         <BeatCuts key={draft.id} scenes={draft.scenes} onApply={scenes => setDraft({ ...draft, scenes })} />
         <ol className="song-scenes">{draft.scenes.map((scene, index) => {
           const reference = images.find(image => image.id === scene.referenceAssetId);
-          const fullDirection = [scene.direction, 'Film context', draft.treatment].join('\n\n');
-          const cantPrepare = !scene.direction.trim() || !reference || scene.endMs <= scene.startMs;
+          const prompt = shotPrompt(scene,draft.look);
+          const model = models[scene.id] ?? shotModels[0]?.id ?? 'hailuo-standard';
+          const cantPrepare = prompt.length>1800 || !scene.direction.trim() || !reference || scene.endMs <= scene.startMs;
           return <li key={scene.id} id={`song-scene-${scene.id}`} tabIndex={-1}>
             <strong>Scene {index + 1}</strong>
             <div className="song-plan-times">
               <TimeField label="Start" value={scene.startMs} onCommit={n => changeScene(index, { startMs: n })}/>
               <TimeField label="End" value={scene.endMs} onCommit={n => changeScene(index, { endMs: n })}/>
             </div>
+            {shotModels.length>0 && <label>Video model for scene {index+1}<select value={model} onChange={e=>setModels({...models,[scene.id]:e.target.value})}>
+              {shotModels.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}
+            </select></label>}
+            <ShotSheet key={draft.id+':'+saved.revision+':'+scene.id+':'+model} scene={scene} scenes={draft.scenes} images={images} look={draft.look} locked={!canEdit||busy} dirty={changedPlan||conflict}
+              edit={shot=>changeScene(index,{shot})} inspect={()=>request(`${base}/${saved.id}/shot-input`,'POST',{sceneId:scene.id,expectedRevision:saved.revision,model})}/>
             <label>Direction<textarea maxLength={1200} value={scene.direction} onChange={e => changeScene(index, { direction: e.target.value })} placeholder="Describe this scene" /></label>
             <div className="song-plan-times">
               <label>Reference still<select value={scene.referenceAssetId ?? ''} onChange={e => changeScene(index, { referenceAssetId: e.target.value || null })}>
@@ -440,23 +454,14 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
                 onClick={() => {
                   if (!reference) return;
                   const error = onSceneTakeDraft({
-                    planTitle: saved.title, sceneNumber: index + 1, direction: scene.direction,
+                    planTitle: saved.title, sceneNumber: index + 1, direction: prompt, model,
+                    shot:{planId:saved.id,sceneId:scene.id,revision:saved.revision},
                     referenceAssetId: reference.id, durationMs: scene.endMs - scene.startMs,
                   });
                   setError(error ?? '');
                 }}>
                 {scene.selectedTakeId ? 'Prepare another take' : 'Prepare a take'}
               </button>
-              {draft.treatment.trim() && <details>
-                <summary>Include the film idea in this take</summary>
-                <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{fullDirection}</p>
-                {fullDirection.length > 1800 && <p>Shorten the combined direction to 1,800 characters to use both.</p>}
-                <button type="button" className="secondary" disabled={cantPrepare || changedPlan || conflict || fullDirection.length > 1800}
-                  onClick={() => {
-                    if (!reference) return;
-                    setError(onSceneTakeDraft({planTitle:saved.title,sceneNumber:index+1,direction:fullDirection,referenceAssetId:reference.id,durationMs:scene.endMs-scene.startMs}) ?? '');
-                  }}>Review combined prompt in Create</button>
-              </details>}
               <span className="small">{conflict ? 'Reload the saved plan.' : changedPlan ? 'Save scene changes first.' : cantPrepare ? 'Add a direction, reference still and valid times.' : 'Review the video settings and estimate in Create.'}</span>
             </div>}
             {scene.subjectOrigin && <div className="small">
