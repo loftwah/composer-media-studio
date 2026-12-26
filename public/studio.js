@@ -606,7 +606,10 @@ function syncCompareLink() {
   link.setAttribute("href", state.projectId ? `/compare?project=${encodeURIComponent(state.projectId)}` : "/compare");
 }
 
+let closeScan;
 function render() {
+  closeScan?.();
+  closeScan = null;
   syncCompareLink();
   clearMixPreview();
   saveShareImportDraft();
@@ -652,6 +655,7 @@ function render() {
       renderReactLibrary();
       mediaMounted = true;
     }
+    if (state.tab === "create" && state.project?.id === state.projectId) offerScan();
     if (creativeHome && state.tab === "create" && state.project?.id === state.projectId) {
       renderReactCreate();
       mediaMounted = true;
@@ -896,6 +900,36 @@ function restoreShareImportDraft() {
   details.open = draft.open;
   form.elements.assetId.value = draft.assetId;
   form.elements.reuseConfirmed.checked = draft.reuseConfirmed;
+}
+
+function offerScan() {
+  const panel = document.createElement("details");
+  panel.className = "card";
+  panel.innerHTML = '<summary style="cursor:pointer;padding-block:10px"><strong>3D reveal</strong> · Make a short video on this device</summary><div></div>';
+  app.querySelector("[data-create-project]")?.before(panel);
+  const mount = panel.querySelector("div");
+  const project = state.project;
+  let unmount;
+  closeScan = () => { unmount?.(); unmount = null; };
+  panel.ontoggle = async () => {
+    if (!panel.open) { unmount?.(); unmount = null; return; }
+    mount.textContent = "Loading the preview…";
+    try {
+      const { mountScan } = await import("/creative/scan.js" + new URL(import.meta.url).search);
+      if (!panel.isConnected || !panel.open || unmount) return;
+      unmount = mountScan(mount, {
+        initial: project.defaults?.scanRecipe,
+        canEdit: Boolean(state.session?.actions.includes("edit")),
+        save: async (scanRecipe) => {
+          const result = await api("/api/projects/" + project.id, {
+            method: "PATCH", body: JSON.stringify({ scanRecipe }),
+          });
+          project.defaults = result.project.defaults;
+          return project.defaults.scanRecipe;
+        },
+      });
+    } catch { mount.textContent = "Reload Studio to try the preview again."; }
+  };
 }
 
 function renderReactCreate() {

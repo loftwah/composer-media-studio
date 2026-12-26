@@ -749,3 +749,47 @@ test('release suggestions stay private, scoped and separate from the publication
   assert.equal((await change('save',6,{spec:{...spec,coverId:null}})).status,409);
   assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM publications').first()).n,0);
 });
+
+test('3D reveal uses the project edit grant and revision through both transports', async () => {
+  const { env, project } = await setup();
+  const cookie = 'studio_session=' + await createSession(env);
+  const projectId = project.id;
+  const settings = { subject:'camera', palette:'lagoon', direction:'up', density:64, duration:5, seed:7, rain:75, speed:100, portrait:false };
+  const write = (body) => call(env, '/api/projects/' + projectId, {
+    method:'PATCH', headers:{cookie, origin:base, 'content-type':'application/json'}, body:JSON.stringify(body),
+  });
+  for (const scope of ['studio.read', 'studio.read studio.edit']) {
+    const token = await flow(env, project, cookie, scope);
+    const client = new Client({ name:'fixture', version:'1.0' }, { versionNegotiation:{ mode:'auto' } });
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit:{ headers:{ authorization:'Bearer ' + token } }, fetch:(url,init)=>worker.fetch(new Request(url,init),env),
+    }));
+    try {
+      const save = (expectedRevision, patch={}, id=projectId) => client.callTool({
+        name:'studio_update_project', arguments:{ projectId:id, scanRecipe:{expectedRevision, settings:{...settings,...patch}} },
+      });
+      if (scope === 'studio.read') {
+        assert.equal((await save(0)).isError,true);
+        continue;
+      }
+      assert.equal((await save(0,{},'prj_other')).isError,true);
+      const result = await save(0);
+      const saved = result.structuredContent.project.defaults.scanRecipe;
+      assert.equal(saved.revision,1);
+      assert.equal(saved.renderer,'studio-scan/webgl2-v1');
+      assert.deepEqual(saved.settings,settings);
+      assert.equal((await save(0)).isError,true);
+      assert.equal((await write({ defaults:{ scanRecipe:{ revision:0 } } })).status,400);
+      assert.equal((await write({ scanRecipe:{ expectedRevision:1, settings:{...settings,density:65536} } })).status,400);
+      assert.equal((await write({ scanRecipe:{ expectedRevision:0, settings } })).status,409);
+      assert.equal((await write({ defaults:{ mode:'private' } })).status,200);
+      const radio = {...settings, subject:'radio', portrait:true};
+      assert.equal((await write({scanRecipe:{expectedRevision:1,settings:radio}})).status,200);
+      const {defaults} = (await client.callTool({name:'studio_get_project',arguments:{projectId}})).structuredContent.project;
+      assert.equal(defaults.mode,'private');
+      assert.equal(defaults.scanRecipe.revision,2);
+      assert.deepEqual(defaults.scanRecipe.settings,radio);
+      assert.deepEqual(defaults.scanRecipe.previous,settings);
+    } finally { await client.close(); }
+  }
+});

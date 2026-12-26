@@ -1,3 +1,4 @@
+import {renderer, scanUpdate, savedScan} from './lib/scan-recipe.ts';
 import { checkReleaseFiles } from "./lib/release-file-check.mjs";
 // MIT. Media Studio Worker: owner studio, public pages and the job engine.
 
@@ -960,12 +961,32 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         input.references === undefined
           ? safeJson(project.references_json, [])
           : normalizeReferences(input.references);
-      const defaults = input.defaults === undefined ? safeJson(project.defaults_json, {}) : input.defaults;
-      await env.DB.prepare(
-        "UPDATE projects SET name=?2,creative_direction=?3,visibility=?4,defaults_json=?5,references_json=?6,updated_at=?7 WHERE id=?1",
+      const current = safeJson(project.defaults_json, {});
+      const defaults = input.defaults === undefined ? current : input.defaults;
+      const conflict = () => new HttpError(409, "The project changed. Reload Studio before saving.", "stale_project");
+      if (input.defaults !== undefined || input.scanRecipe !== undefined) {
+        if (!defaults || typeof defaults !== "object" || Array.isArray(defaults))
+          throw new HttpError(400, "Project defaults must be an object.", "invalid_defaults");
+        if (input.defaults?.scanRecipe !== undefined &&
+            JSON.stringify(input.defaults.scanRecipe) !== JSON.stringify(current?.scanRecipe))
+          throw new HttpError(400, "Save the reveal with its revision.", "invalid_scan");
+        if (current?.scanRecipe !== undefined) defaults.scanRecipe = current.scanRecipe;
+      }
+      if (input.scanRecipe !== undefined) {
+        const update = scanUpdate.safeParse(input.scanRecipe);
+        if (!update.success) throw new HttpError(400, "Check the reveal settings.", "invalid_scan");
+        const prior = savedScan.safeParse(current.scanRecipe).data;
+        if ((current.scanRecipe !== undefined && !prior) || update.data.expectedRevision !== (prior?.revision ?? 0))
+          throw conflict();
+        defaults.scanRecipe = { version: 1, renderer, revision: update.data.expectedRevision + 1,
+          settings: update.data.settings, previous: prior?.settings ?? null };
+      }
+      const changed = await env.DB.prepare(
+        "UPDATE projects SET name=?2,creative_direction=?3,visibility=?4,defaults_json=?5,references_json=?6,updated_at=?7 WHERE id=?1 AND defaults_json IS ?8 AND updated_at=?9",
       )
-        .bind(project.id, name, direction, visibility, JSON.stringify(defaults), JSON.stringify(references), now())
+        .bind(project.id, name, direction, visibility, JSON.stringify(defaults), JSON.stringify(references), now(), project.defaults_json, project.updated_at)
         .run();
+      if (!(changed.meta?.changes ?? changed.changes)) throw conflict();
       return json({ project: await projectSummary(env, await loadProject(env, project.id)) });
     }
 

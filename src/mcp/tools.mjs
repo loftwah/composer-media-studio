@@ -1,3 +1,4 @@
+import {scanUpdate} from '../lib/scan-recipe.ts';
 import {shotQuery} from '../lib/shot-request.mjs';
 import {shotFields} from '../lib/shot-fields.ts';
 // MIT. Transport-independent Studio MCP tool definitions.
@@ -107,8 +108,8 @@ export function createStudioMcpHandler(dispatch, options = {}) {
       } catch { return { isError: true, content: [{ type: 'text', text: 'The asset chunk could not be read.' }] }; }
     });
     const reference = z.object({ id: z.string().max(60).optional(), title: z.string().min(1).max(100), url: z.string().max(2048), note: z.string().max(240).optional() }).strict();
-    const projectUpdate = z.object({ projectId: id, name: z.string().min(1).max(80).optional(), creativeDirection: z.string().max(600).optional(), references: z.array(reference).max(12).optional() }).strict();
-    register('studio_update_project', 'Update the project name, direction or entire reference list. Providing references replaces the current list; inspect it first.', projectUpdate, ({ projectId }) => `/api/projects/${projectId}`, { readOnly: false, method: 'PATCH', payload: ({ projectId, ...body }) => body });
+    const projectUpdate = z.object({ projectId: id, scanRecipe: scanUpdate.optional(), name: z.string().min(1).max(80).optional(), creativeDirection: z.string().max(600).optional(), references: z.array(reference).max(12).optional() }).strict();
+    register('studio_update_project', 'Edit project name, direction, references or the local 3D reveal. Read defaults.scanRecipe first and use its revision as expectedRevision (0 for a new reveal). Studio renders v1 in the browser. No paid call. Providing references replaces the current list; inspect it first.', projectUpdate, ({ projectId }) => `/api/projects/${projectId}`, { readOnly: false, method: 'PATCH', payload: ({ projectId, ...body }) => body });
     const importArg = z.object({ projectId: id, assetId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/), reuseConfirmed: z.literal(true) }).strict();
     register('studio_import_share_artwork', 'Import one Woodhouse Share original into this project after confirming reuse rights; preserves source and credit.', importArg, ({ projectId }) => `/api/projects/${projectId}/assets/woodhouse`, { readOnly: false, openWorld: true, method: 'POST', payload: ({ assetId, reuseConfirmed }) => ({ assetId, reuseConfirmed }) });
     register('studio_list_promo_briefs', 'Read this project’s private saved spoken-promo briefs and revisions. No generation or spend.', projectArg, ({ projectId }) => `/api/projects/${projectId}/promo-briefs`);
