@@ -149,14 +149,14 @@ function JobCard({
           <button
             type="button"
             className="secondary"
-            data-action="cancel-job"
+            data-action="cancel-job" data-job-version={job.updatedAt == null ? undefined : job.status + ":" + job.updatedAt}
             data-id={job.id}
           >
             Cancel
           </button>
         )}
         {["provider_complete", "saving"].includes(job.status) && (
-          <button type="button" data-action="save-retry" data-id={job.id}>
+          <button type="button" data-action="save-retry" data-job-version={job.updatedAt == null ? undefined : job.status + ":" + job.updatedAt} data-id={job.id}>
             Retry saving
           </button>
         )}
@@ -164,7 +164,7 @@ function JobCard({
           <button
             type="button"
             className="secondary"
-            data-action="reconcile-job"
+            data-action="reconcile-job" data-job-version={job.updatedAt == null ? undefined : job.status + ":" + job.updatedAt}
             data-id={job.id}
           >
             Reconcile

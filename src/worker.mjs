@@ -1613,6 +1613,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         budget: await budgetSnapshot(env, generation.project_id),
       });
     }
+    if (method === "POST" && ["cancel","reconcile","save-retry"].includes(action)) {
+      const expected = request.headers.get("X-Studio-Job-Version");
+      if (generation.deleted_at) throw new HttpError(410, "This job has been deleted.", "unavailable");
+      if (expected !== null && expected !== generation.status + ":" + generation.updated_at)
+        throw new HttpError(409, "The job changed. Refresh History before trying again.", "stale_job");
+    }
     if (method === "POST" && action === "cancel") {
       generation = await cancelGeneration(env, generation);
       return json({ generation: generationView(generation), budget: await budgetSnapshot(env, generation.project_id) });

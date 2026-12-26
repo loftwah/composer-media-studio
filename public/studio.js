@@ -1815,6 +1815,7 @@ function renderKeepingCreateFocus(element) {
 
 async function handleAction(action, element, keyboard = false) {
   const id = element.dataset.id;
+  const recoveryHeaders = element.dataset.jobVersion ? {"X-Studio-Job-Version":element.dataset.jobVersion} : {};
   switch (action) {
     case "refresh-uncertain-history": {
       const projectId = state.projectId;
@@ -2111,13 +2112,13 @@ async function handleAction(action, element, keyboard = false) {
       return;
     case "cancel-job": {
       if (!(await confirmAction("Cancel this request?", "The provider must confirm. A local cancellation is not a refund; work already running can still finish or remain billable.", "Ask the provider to cancel"))) return;
-      await api(`/api/generations/${id}/cancel`, { method: "POST", body: "{}" });
+      await api(`/api/generations/${id}/cancel`, { method: "POST", headers: recoveryHeaders, body: "{}" });
       await refreshGeneration(id, true);
       notify("Cancellation requested. The status shows what the provider confirmed.");
       return;
     }
     case "save-retry": {
-      const result = await api(`/api/generations/${id}/save-retry`, { method: "POST", body: "{}" });
+      const result = await api(`/api/generations/${id}/save-retry`, { method: "POST", headers: recoveryHeaders, body: "{}" });
       replaceGeneration(result.generation);
       notify("Saved the retained result without generating again.");
       await loadProject(state.projectId);
@@ -2125,7 +2126,7 @@ async function handleAction(action, element, keyboard = false) {
       return;
     }
     case "reconcile-job": {
-      const result = await api(`/api/generations/${id}/reconcile`, { method: "POST", body: "{}" });
+      const result = await api(`/api/generations/${id}/reconcile`, { method: "POST", headers: recoveryHeaders, body: "{}" });
       replaceGeneration(result.generation);
       notify(result.generation.status === "unknown" ? "Still unknown. No new request was sent." : `Provider status: ${result.generation.status}.`);
       render();

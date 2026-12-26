@@ -234,7 +234,7 @@ function CompositionCard({
                 {g.status === "unknown" && (
                   <button
                     className="secondary"
-                    data-action="reconcile-job"
+                    data-action="reconcile-job" data-job-version={g.updatedAt == null ? undefined : g.status + ":" + g.updatedAt}
                     data-id={g.id}
                   >
                     Reconcile

@@ -155,6 +155,14 @@ test('OAuth PKCE consent binds one project, denies revoked access, and connects 
     const job = await client.callTool({ name: 'studio_get_job', arguments: { generationId: 'gen_passive' } });
     assert.equal(job.structuredContent.generation.status, 'submitted');
     const report = await client.callTool({ name:'studio_inspect_job', arguments:{generationId:'gen_passive'} });
+    const view = await (await call(env,'/api/generations/gen_passive/inspection',{headers:{cookie}})).json();
+    for (const key of ['project','job','revision','stage','output','operation'])
+      assert.deepEqual(view[key],report.structuredContent[key]);
+    for (const action of ['cancel','save-retry','reconcile']) {
+      const response = await call(env,'/api/generations/gen_passive/'+action,{method:'POST',headers:{cookie,origin:base,'content-type':'application/json','X-Studio-Job-Version':'admitted:1'},body:'{}'});
+      assert.equal(response.status,409);
+      assert.equal((await response.json()).error.code,'stale_job');
+    }
     assert.equal(report.structuredContent.stage, 'accepted');
     assert.equal(report.structuredContent.chargeMicro, null);
     assert.doesNotMatch(JSON.stringify(report), /provider-id|slate/);

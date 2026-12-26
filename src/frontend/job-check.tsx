@@ -9,6 +9,7 @@ interface Snapshot {
 
 export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFailed:boolean}) {
   const [snapshot,setSnapshot] = useState<Snapshot>();
+  const [includeOutput,setIncludeOutput] = useState(false);
   const [pending,setPending] = useState(false);
   const [failed,setFailed] = useState(false);
   const active = useRef<AbortController|null>(null);
@@ -18,7 +19,7 @@ export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFaile
     const controller=new AbortController();
     active.current=controller;
     const timeout = setTimeout(()=>controller.abort(),12000);
-    setPending(true); setFailed(false); setSnapshot(undefined);
+    setIncludeOutput(false); setPending(true); setFailed(false); setSnapshot(undefined);
     try {
       const response=await fetch('/api/generations/'+encodeURIComponent(job.id)+'/inspection',
         {cache:'no-store',redirect:'error',signal:controller.signal});
@@ -31,8 +32,11 @@ export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFaile
   }
   const stale = snapshot && (job.updatedAt != null && snapshot.updatedAt !== job.updatedAt || (!!job.assetId && job.assetId !== snapshot.output?.id));
   function download(){
+    if (!snapshot) return;
+    const report={...snapshot,output:includeOutput?snapshot.output:null,playbackFailed,stale,
+      reproduction:["Open Studio History","Find this job","Check job and file",...(playbackFailed?["Check the saved preview"]:[])]};
     const link=document.createElement('a');
-    link.href=URL.createObjectURL(new Blob([JSON.stringify({...snapshot,playbackFailed,stale},null,2)],{type:'application/json'}));
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
     link.download='studio-job.json';
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),30000);
@@ -51,7 +55,8 @@ export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFaile
           <summary>Private report</summary>
           <p>Project {snapshot.project} · Job {snapshot.job}</p>
           <p>Build {snapshot.build?.slice(0,12)} · Revision {snapshot.revision.slice(0,12)}</p>
-          <p>Includes identifiers, times, costs and any linked file checksum. Review before sharing. Prompts and media stay out.</p>
+          <p>Open this report in Images &amp; video in EmDash. It includes job identifiers, times and costs. Review it before sharing.</p>
+          {snapshot.output && <label><input type="checkbox" checked={includeOutput} onChange={e=>setIncludeOutput(e.currentTarget.checked)}/> Include the file record and any saved checksum</label>}
           <button type="button" className="secondary" onClick={download}>Download report</button>
         </details>
       </>}
