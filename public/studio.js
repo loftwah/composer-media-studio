@@ -907,8 +907,28 @@ function offerScan() {
   panel.className = "card";
   panel.innerHTML = '<summary style="cursor:pointer;padding-block:10px"><strong>3D reveal</strong> · Make a short video on this device</summary><div></div>';
   app.querySelector("[data-create-project]")?.before(panel);
+  const layout = document.createElement("details");
+  layout.className = "card scene-layout";
+  layout.innerHTML = '<summary><strong>Blender layout</strong> · Edit object positions and colours</summary><div></div>';
+  panel.after(layout);
   const mount = panel.querySelector("div");
   const project = state.project;
+  layout.ontoggle = async () => {
+    const slot = layout.querySelector("div");
+    if (!layout.open || slot.childElementCount) return;
+    slot.textContent = "Loading the layout…";
+    try {
+      const { mountScene } = await import("/scene-layout.js" + new URL(import.meta.url).search);
+      if (!layout.isConnected || slot.childElementCount) return;
+      mountScene(slot, project.defaults?.scenePlan, state.session?.actions.includes("edit"), async scenePlan => {
+        const result = await api("/api/projects/" + project.id, {
+          method: "PATCH", body: JSON.stringify({ scenePlan }),
+        });
+        project.defaults = result.project.defaults;
+        return project.defaults.scenePlan;
+      });
+    } catch { slot.textContent = "Reopen the layout to try again."; }
+  };
   let unmount;
   closeScan = () => { unmount?.(); unmount = null; };
   panel.ontoggle = async () => {

@@ -793,3 +793,55 @@ test('3D reveal uses the project edit grant and revision through both transports
     } finally { await client.close(); }
   }
 });
+
+test('a scoped scene edit changes one object, preserves unrelated defaults and exports the same portable revision', async () => {
+  const {env, project}=await setup();
+  const cookie='studio_session='+await createSession(env);
+  const projectId=project.id;
+  const path='/api/projects/'+projectId;
+  const write=body=>call(env,path,{method:'PATCH', headers:{cookie,origin:base,'content-type':'application/json'},body:JSON.stringify(body)});
+  const plan={version:1,title:'Station',units:'metres',objects:['lamp','bench','sign','shelter','clock'].map((id,i)=>({id,label:id,position:[i,0,0],color:'#ff5533'}))};
+  const seed={expectedRevision:0,plan};
+  for (const invalid of [
+    {...plan,script:'run'},
+    {...plan,objects:[...plan.objects,plan.objects[0]]},
+    {...plan,objects:[{...plan.objects[0],position:[0,0,1e8]}]},
+  ]) assert.equal((await write({scenePlan:{...seed,plan:invalid}})).status,400);
+  assert.equal((await write({scenePlan:seed})).status,200);
+  assert.equal((await write({scenePlan:seed})).status,409);
+  assert.equal((await write({defaults:{scenePlan:null}})).status,400);
+  assert.equal((await write({defaults:{display:'bright'}})).status,200);
+  for (const scope of ['studio.read','studio.read studio.edit']) {
+    const token=await flow(env,project,cookie,scope);
+    const client=new Client({name:'scene',version:'1.0'},{versionNegotiation:{mode:'auto'}});
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource),{
+      requestInit:{headers:{authorization:'Bearer '+token}},fetch:(url,init)=>worker.fetch(new Request(url,init),env),
+    }));
+    try {
+      const scenePlan={expectedRevision:1,objectId:'clock',position:[3,0,2]};
+      const save=(id=projectId,patch={})=>client.callTool({name:'studio_update_project',arguments:{projectId:id,scenePlan:{...scenePlan,...patch}}});
+      if (scope==='studio.read') {
+        assert.equal((await save()).isError,true);
+        continue;
+      }
+      assert.equal((await save('prj_other')).isError,true);
+      assert.equal((await save(projectId,{objectId:'missing'})).isError,true);
+      const result=await save();
+      const defaults=result.structuredContent.project.defaults;
+      assert.equal(defaults.display,'bright');
+      assert.equal(defaults.scenePlan.revision,2);
+      assert.deepEqual(defaults.scenePlan.previous,plan);
+      const next=structuredClone(plan);
+      next.objects[4].position=[3,0,2];
+      assert.deepEqual(defaults.scenePlan.plan,next);
+      assert.equal((await save()).isError,true);
+      const fingerprints={blend:'a'.repeat(64),glb:'b'.repeat(64)};
+      assert.equal((await write({scenePlan:{expectedRevision:2,fingerprints}})).status,200);
+      assert.equal((await write({scenePlan:{expectedRevision:3,fingerprints}})).status,409);
+      const pack=await (await call(env,path+'/portable-export',{headers:{cookie}})).json();
+      assert.deepEqual(pack.project.defaults.scenePlan,{ ...defaults.scenePlan,revision:3,fingerprints });
+      const changed=await save(projectId,{expectedRevision:3,position:[4,0,1]});
+      assert.equal(changed.structuredContent.project.defaults.scenePlan.fingerprints,undefined);
+    }finally{await client.close()}
+  }
+});

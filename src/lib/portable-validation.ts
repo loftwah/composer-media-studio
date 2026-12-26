@@ -1,3 +1,4 @@
+import { savedScene } from "./scene-plan.ts";
 // MIT. Full validation for portable Studio project manifests, typed.
 //
 // This is the pure owning validator for the sealed manifest shape: format,
@@ -228,6 +229,8 @@ export async function validateManifest(
     invalid("The project references are not supported");
   if (!isRecord(project.defaults))
     invalid("The project defaults are not supported");
+  if (project.defaults.scenePlan !== undefined && !savedScene.safeParse(project.defaults.scenePlan).success)
+    invalid("Check the saved Blender scene plan and its earlier version");
   integer(project.createdAt, "Project created time");
   integer(project.updatedAt, "Project updated time");
 

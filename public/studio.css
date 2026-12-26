@@ -1110,3 +1110,21 @@ input::file-selector-button {
 #task-finder details { border-top: 1px solid var(--line); }
 #task-finder details p { max-width: 65ch; margin: 0; }
 #task-finder a { display: inline-block; min-height: 44px; padding: .75rem 0; font-weight: 700; }
+
+.scene-layout summary { cursor:pointer; padding-block:12px }
+.scene-layout fieldset { min-width:0; margin:0; border:0; padding:0 }
+.scene-layout label { display:grid; min-width:0; gap:6px; margin-bottom:14px }
+.scene-layout :is(input, select, button) { width:100%; min-width:0; max-width:100%; min-height:44px }
+.scene-layout h3 { overflow-wrap:anywhere }
+.scene-layout .actions { display:flex; flex-wrap:wrap; gap:16px }
+.scene-layout .actions a { padding-block:10px }
+.scene-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr)); gap:18px }
+.scene-grid > div { min-width:0 }
+.scene-grid canvas { width:100%; height:auto; border-radius:12px }
+.scene-coordinates { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.scene-layout [role="status"] { margin-block:14px; overflow-wrap:anywhere }
+.scene-layout button.secondary { margin-top:12px }
+.scene-layout [hidden] { display:none }
+.scene-picker { position:relative; min-width:0 }
+.scene-picker select { appearance:none; padding-inline:12px 36px }
+.scene-picker::after { content:""; position:absolute; top:42%; right:16px; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); pointer-events:none }

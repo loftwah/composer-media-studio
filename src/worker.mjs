@@ -1,3 +1,4 @@
+import {sceneUpdate, reviseScene} from './lib/scene-plan.ts';
 import {renderer, scanUpdate, savedScan} from './lib/scan-recipe.ts';
 import { checkReleaseFiles } from "./lib/release-file-check.mjs";
 // MIT. Media Studio Worker: owner studio, public pages and the job engine.
@@ -964,13 +965,24 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       const current = safeJson(project.defaults_json, {});
       const defaults = input.defaults === undefined ? current : input.defaults;
       const conflict = () => new HttpError(409, "The project changed. Reload Studio before saving.", "stale_project");
-      if (input.defaults !== undefined || input.scanRecipe !== undefined) {
+      if (input.defaults !== undefined || input.scanRecipe !== undefined || input.scenePlan !== undefined) {
         if (!defaults || typeof defaults !== "object" || Array.isArray(defaults))
           throw new HttpError(400, "Project defaults must be an object.", "invalid_defaults");
+        if (input.defaults?.scenePlan !== undefined &&
+            JSON.stringify(input.defaults.scenePlan) !== JSON.stringify(current?.scenePlan))
+          throw new HttpError(400, "Save the scene with its revision.", "invalid_scene");
+        if (current?.scenePlan !== undefined) defaults.scenePlan = current.scenePlan;
         if (input.defaults?.scanRecipe !== undefined &&
             JSON.stringify(input.defaults.scanRecipe) !== JSON.stringify(current?.scanRecipe))
           throw new HttpError(400, "Save the reveal with its revision.", "invalid_scan");
         if (current?.scanRecipe !== undefined) defaults.scanRecipe = current.scanRecipe;
+      }
+      if (input.scenePlan !== undefined) {
+        const update = sceneUpdate.safeParse(input.scenePlan);
+        if (!update.success) throw new HttpError(400, "Check the scene version, object IDs, coordinates and colours.", "invalid_scene");
+        const next = reviseScene(current.scenePlan, update.data);
+        if (!next) throw conflict();
+        defaults.scenePlan = next;
       }
       if (input.scanRecipe !== undefined) {
         const update = scanUpdate.safeParse(input.scanRecipe);
