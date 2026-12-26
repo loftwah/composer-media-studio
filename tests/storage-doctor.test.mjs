@@ -425,3 +425,23 @@ test("report, preflight and reuse make zero D1 or R2 writes", async () => {
   for (const table of tables)
     assert.equal(env.DB.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, snapshot[table], `${table} changed`);
 });
+
+test("repeated shots keep the first saved use in order and do not consume the report limit", async () => {
+  const { env, project } = await setup();
+  await insertAsset(env, project, { id: "shared" });
+  const spec = { shots: [{ assetId: "shared" }, { assetId: "shared" }] };
+  await env.DB.prepare(
+    `WITH RECURSIVE boards(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM boards WHERE n<5000)
+     INSERT INTO compositions(id,project_id,title,spec_json,created_at,updated_at)
+     SELECT 'board_' || n, ?1, 'Shared still', ?2, n, n FROM boards`,
+  ).bind(project.id, JSON.stringify(spec)).run();
+  const full = await assetUsageReport(env, project, "shared");
+  assert.equal(full.coverage.usesTruncated, false);
+  assert.deepEqual(full.uses.map((use) => use.parentId), Array.from({ length: 5000 }, (_, i) => `board_${i + 1}`));
+
+  await env.DB.prepare("UPDATE compositions SET spec_json=?1 WHERE id='board_5000'")
+    .bind(JSON.stringify({ ...spec, slateAssetId: "shared" })).run();
+  const extra = await assetUsageReport(env, project, "shared");
+  assert.equal(extra.coverage.usesTruncated, true);
+  assert.deepEqual(extra.uses, full.uses);
+});
