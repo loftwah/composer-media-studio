@@ -166,26 +166,42 @@ let nearestPalette: Uint8Array | null = null;
 function nearestPaletteEntries(): Uint8Array {
   if (nearestPalette) return nearestPalette;
   const table = new Uint8Array(32 * 32 * 32);
-  for (let red = 0; red < 32; red += 1) {
-    const r = red * 8 + 4;
-    for (let green = 0; green < 32; green += 1) {
-      const g = green * 8 + 4;
-      for (let blue = 0; blue < 32; blue += 1) {
-        const b = blue * 8 + 4;
-        let best = 0;
-        let bestDistance = Number.POSITIVE_INFINITY;
-        for (let entry = 0; entry < GIF_PALETTE_SIZE; entry += 1) {
-          const dr = r - GIF_PALETTE[entry * 3];
-          const dg = g - GIF_PALETTE[entry * 3 + 1];
-          const db = b - GIF_PALETTE[entry * 3 + 2];
-          const distance = dr * dr + dg * dg + db * db;
-          if (distance < bestDistance) {
-            bestDistance = distance;
-            best = entry;
-            if (distance === 0) break;
-          }
-        }
-        table[(red << 10) | (green << 5) | blue] = best;
+  // The nearest cube colour minimises each channel independently.
+  const level = new Uint8Array(32);
+  const error = new Uint16Array(32);
+  for (let i = 0; i < 32; i++) {
+    const centre = i * 8 + 4;
+    level[i] = Math.round(centre / 51);
+    error[i] = (centre - level[i] * 51) ** 2;
+  }
+
+  // The nearest grey minimises distance to the mean of the channels.
+  // There are only 94 possible sums. Keep the first entry on ties.
+  const grey = new Uint8Array(3 * 31 + 1);
+  for (let sum = 0; sum < grey.length; sum++) {
+    let distance = Infinity;
+    for (let entry = 216; entry < GIF_PALETTE_SIZE; entry++) {
+      const delta = Math.abs(sum * 8 + 12 - 3 * GIF_PALETTE[entry * 3]);
+      if (delta < distance) {
+        distance = delta;
+        grey[sum] = entry;
+      }
+    }
+  }
+
+  let key = 0;
+  for (let red = 0; red < 32; red++) {
+    for (let green = 0; green < 32; green++) {
+      for (let blue = 0; blue < 32; blue++) {
+        const entry = grey[red + green + blue];
+        const value = GIF_PALETTE[entry * 3];
+        const dr = red * 8 + 4 - value;
+        const dg = green * 8 + 4 - value;
+        const db = blue * 8 + 4 - value;
+        const cubeDistance = error[red] + error[green] + error[blue];
+        table[key++] = dr * dr + dg * dg + db * db < cubeDistance
+          ? entry
+          : level[red] * 36 + level[green] * 6 + level[blue];
       }
     }
   }
