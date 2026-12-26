@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { crc32 as referenceCrc32 } from "node:zlib";
 
 import { createZip, crc32, ZIP_MIME } from "../src/frontend/image-zip.ts";
 
@@ -129,4 +130,18 @@ test("empty archives and writer bounds are explicit", () => {
 test("CRC-32 matches the standard check value", () => {
   assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
   assert.equal(crc32(new TextEncoder().encode("The quick brown fox jumps over the lazy dog")), 0x414fa339);
+});
+
+test("CRC-32 matches zlib for offset views, short tails and incremental checksums", () => {
+  const data = Uint8Array.from({ length: 271 }, (_, i) => (i * 157 + 53) & 255);
+  for (let offset = 0; offset < 8; offset += 1) {
+    for (let length = 0; length <= 256; length += 1) {
+      const bytes = data.subarray(offset, offset + length);
+      const seed = 0x89abcdef;
+      const expected = referenceCrc32(bytes, seed);
+      assert.equal(crc32(bytes, seed), expected);
+      const first = crc32(bytes.subarray(0, 13), seed);
+      assert.equal(crc32(bytes.subarray(13), first), expected);
+    }
+  }
 });
