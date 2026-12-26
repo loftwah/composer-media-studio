@@ -870,3 +870,83 @@ test('a scoped scene edit changes one object, preserves unrelated defaults and e
     }finally{await client.close()}
   }
 });
+
+test('review rooms expose only selected open notes on the granted project and recheck access', async () => {
+  const { env, project } = await setup();
+  const projectId = project.id;
+  const cookie = 'studio_session=' + await createSession(env);
+  const token = await flow(env, project, cookie, 'studio.read');
+  const client = new Client({ name: 'review-reader', version: '1.0' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    requestInit: { headers: { authorization: 'Bearer ' + token } },
+    fetch: (url, init) => worker.fetch(new Request(url, init), env),
+  }));
+  const path = '/api/projects/' + projectId + '/review-rooms';
+  const name = 'studio_list_review_rooms';
+  const read = (args = {}) => client.callTool({ name, arguments: { projectId, ...args } });
+  async function post(url, data, owner = false) {
+    const response = await call(env, url, { method: 'POST', body: JSON.stringify(data),
+      headers: { 'content-type': 'application/json', ...(owner ? { cookie } : {}) } });
+    assert.equal(response.status, 201);
+    return response.json();
+  }
+  try {
+    assert.equal((await client.listTools()).tools.find(tool => tool.name === name).annotations.readOnlyHint, true);
+    assert.deepEqual((await read()).structuredContent.rooms, []);
+    for (const kind of ['video', 'image']) {
+      const assetId = 'asset_review_' + kind;
+      const asset = await addAsset(env, project, { id: assetId, kind, durationMs: kind === 'video' ? 5000 : null });
+      const hash = (kind === 'video' ? 'a' : 'b').repeat(64);
+      await env.DB.prepare('UPDATE assets SET mime=?2,sha256=?3 WHERE id=?1')
+        .bind(asset.id, kind === 'video' ? 'video/mp4' : 'image/png', hash).run();
+      const created = await post(path, { assetId, versionLabel: 'Draft', expiresInHours: 24 }, true);
+      const roomId = created.room.id;
+      const guest = created.reviewUrl.split('/').pop();
+      const { feedback } = await post('/api/review/' + guest + '/feedback', {
+        reviewerName: 'Private reviewer', body: 'Hold this detail.',
+        ...(kind === 'video' ? { atMs: 1537, endMs: 2401 } : {}),
+        region: { x: 0.25, y: 0.5, w: 0.1, h: 0.3 },
+      });
+      const list = await read();
+      assert.equal(list.structuredContent.rooms[0].id, roomId);
+      assert.equal(list.structuredContent.rooms[0].unresolvedCount, 1);
+      assert.doesNotMatch(JSON.stringify(list), /Hold this detail|Private reviewer|decision|reviewUrl/);
+      const selected = await read({ roomId });
+      assert.equal(selected.structuredContent.room.sha256, hash);
+      const { author, ...note } = feedback;
+      assert.equal(author, 'Private reviewer');
+      assert.deepEqual(selected.structuredContent.feedback, [note]);
+      assert.equal(selected.structuredContent.nextOffset, null);
+      assert.doesNotMatch(JSON.stringify(selected), /Private reviewer|decision|token|reviewUrl/);
+      assert.ok(!JSON.stringify([list, selected]).includes(guest));
+      assert.equal((await read({ projectId: 'prj_other', roomId })).isError, true);
+      assert.equal((await read({ roomId, resolved: true })).isError, true);
+      assert.equal((await read({ offset: 1 })).isError, true);
+      if (kind === 'video') {
+        await env.DB.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<10)
+          INSERT INTO review_feedback(id,room_id,project_id,version_sha256,reviewer_name,body,created_at)
+          SELECT 'rvf_extra_'||n,?1,?2,?3,'Private reviewer','More notes',?4+n FROM seq`)
+          .bind(roomId, projectId, hash, Date.now()).run();
+        const first = (await read({ roomId })).structuredContent;
+        assert.equal(first.feedback.length, 10);
+        assert.equal(first.nextOffset, 10);
+        const second = (await read({ roomId, offset: first.nextOffset })).structuredContent;
+        assert.equal(second.feedback.length, 1);
+        assert.equal(second.nextOffset, null);
+        assert.equal(new Set([...first.feedback, ...second.feedback].map(row => row.id)).size, 11);
+        await env.DB.prepare('UPDATE review_rooms SET revoked_at=?1 WHERE id=?2').bind(Date.now(), roomId).run();
+      } else {
+        await env.DB.prepare('UPDATE review_rooms SET expires_at=1 WHERE id=?1').bind(roomId).run();
+      }
+      assert.deepEqual((await read()).structuredContent.rooms, []);
+      const hidden = await read({ roomId });
+      assert.deepEqual(hidden.structuredContent, (await read({ roomId: 'rev_unknown' })).structuredContent);
+      assert.equal(hidden.structuredContent.unavailable, true);
+      assert.doesNotMatch(JSON.stringify(hidden), /Private reviewer|Hold this detail/);
+    }
+    await env.DB.prepare('UPDATE mcp_tokens SET revoked_at=?1').bind(Date.now()).run();
+    await assert.rejects(() => read(), /Authentication required/i);
+  } finally {
+    await client.close();
+  }
+});
