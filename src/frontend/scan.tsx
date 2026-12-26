@@ -10,7 +10,14 @@ import {
 import { createStage, example, type Look } from "./scan-stage";
 import { savedScan, scanSettings, type SavedScan } from "../lib/scan-recipe.ts";
 
+// Keep unsaved controls when the panel closes, without retaining an old
+// workspace, an encoder, a frame buffer or a download URL.
+const drafts = new WeakMap<
+  object,
+  { look: Look; previous: Look; base: number }
+>();
 interface Props {
+  project: object;
   initial: unknown;
   canEdit: boolean;
   save: (value: {
@@ -64,11 +71,15 @@ async function encode(
   }
 }
 
-function Reveal({ initial, canEdit, save }: Props) {
+function Reveal({ project, initial, canEdit, save }: Props) {
   const [saved, setSaved] = useState(() => savedScan.safeParse(initial).data);
-  const [look, setLook] = useState<Look>(saved?.settings ?? example);
+  const draft = drafts.get(project);
+  const pending = draft?.base === (saved?.revision ?? 0) ? draft : undefined;
+  const [look, setLook] = useState<Look>(
+    pending?.look ?? saved?.settings ?? example,
+  );
   const [previous, setPrevious] = useState<Look | null>(
-    saved?.previous ?? null,
+    pending?.previous ?? saved?.previous ?? null,
   );
   const [dry, setDry] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -158,6 +169,11 @@ function Reveal({ initial, canEdit, save }: Props) {
     const next = scanSettings.parse({ ...look, ...patch });
     setPlaying(false);
     setPrevious(look);
+    drafts.set(project, {
+      look: next,
+      previous: look,
+      base: saved?.revision ?? 0,
+    });
     setLook(next);
     setDownload("");
     setNote("");
@@ -170,6 +186,7 @@ function Reveal({ initial, canEdit, save }: Props) {
         expectedRevision: saved?.revision ?? 0,
         settings: look,
       });
+      if (drafts.get(project)?.look === look) drafts.delete(project);
       setSaved(result);
       setNote("Saved revision " + result.revision + ".");
     } catch (error) {

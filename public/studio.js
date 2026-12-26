@@ -918,6 +918,7 @@ function offerScan() {
       const { mountScan } = await import("/creative/scan.js" + new URL(import.meta.url).search);
       if (!panel.isConnected || !panel.open || unmount) return;
       unmount = mountScan(mount, {
+        project,
         initial: project.defaults?.scanRecipe,
         canEdit: Boolean(state.session?.actions.includes("edit")),
         save: async (scanRecipe) => {
