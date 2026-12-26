@@ -20,13 +20,16 @@ export function encodeWav(buffer) {
   view.setUint16(34, 16, true);
   write(36, "data");
   view.setUint32(40, frames * channels * 2, true);
-  const data = Array.from({ length: channels }, (_, channel) => buffer.getChannelData(channel));
-  let offset = 44;
-  for (let frame = 0; frame < frames; frame += 1) {
-    for (let channel = 0; channel < channels; channel += 1) {
-      const sample = Math.max(-1, Math.min(1, data[channel][frame] || 0));
-      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-      offset += 2;
+  const stride = channels * 2;
+  for (let channel = 0; channel < channels; channel += 1) {
+    const samples = buffer.getChannelData(channel);
+    let offset = 44 + channel * 2;
+    for (let frame = 0; frame < frames; frame += 1) {
+      const sample = Math.max(-1, Math.min(1, samples[frame]));
+      // Signed PCM has one extra negative step. setInt16 truncates toward
+      // zero and writes silence for NaN.
+      view.setInt16(offset, sample * (32767 + Number(sample < 0)), true);
+      offset += stride;
     }
   }
   return new Blob([view.buffer], { type: "audio/wav" });
