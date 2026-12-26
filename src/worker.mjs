@@ -29,6 +29,7 @@ import {
 import {
   advanceGeneration,
   budgetSnapshot,
+  budgetView,
   cancelGeneration,
   createComposition,
   createStoryboardFromSongPlan,
@@ -138,6 +139,7 @@ import {
   json,
   money,
   now,
+  periodKey,
   problem,
   safeJson,
   sha256Hex,
@@ -249,6 +251,13 @@ async function projectSummary(env, project) {
   )
     .bind(project.id)
     .first();
+  return projectView(project, {
+    counts: { image: byKind.image ?? 0, video: byKind.video ?? 0, audio: byKind.audio ?? 0 },
+    cover: cover ? `/api/assets/${cover.id}/file` : null,
+  }, await budgetSnapshot(env, project.id));
+}
+
+function projectView(project, assets, budget) {
   return {
     id: project.id,
     name: project.name,
@@ -258,10 +267,41 @@ async function projectSummary(env, project) {
     defaults: safeJson(project.defaults_json, {}),
     createdAt: project.created_at,
     updatedAt: project.updated_at,
-    counts: { image: byKind.image ?? 0, video: byKind.video ?? 0, audio: byKind.audio ?? 0 },
-    cover: cover ? `/api/assets/${cover.id}/file` : null,
-    budget: await budgetSnapshot(env, project.id),
+    ...assets,
+    budget,
   };
+}
+
+async function projectSummaries(env, projects) {
+  if (!projects.length) return [];
+  if (projects.length === 1) return [await projectSummary(env, projects[0])];
+  const period = periodKey();
+  // SQLite takes the bare id from the row with the single MAX. Group by
+  // kind so the image group supplies the latest live still for each project.
+  const ids = JSON.stringify(projects.map(project => project.id));
+  const [assets, budgets] = await Promise.all([
+    env.DB.prepare(`
+      SELECT project_id, kind, id, COUNT(*) AS n, MAX(created_at) AS latest
+      FROM assets WHERE project_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
+      GROUP BY project_id, kind
+    `).bind(ids).all(),
+    env.DB.prepare(`
+      SELECT project_id, allowance_micro, reserved_micro, spent_micro FROM budgets
+      WHERE project_id IN (SELECT value FROM json_each(?1)) AND period=?2
+    `).bind(ids, period).all(),
+  ]);
+  const byProject = new Map(projects.map(project => [project.id, {
+    counts: { image: 0, video: 0, audio: 0 }, cover: null,
+  }]));
+  for (const row of assets.results) {
+    const summary = byProject.get(row.project_id);
+    summary.counts[row.kind] = row.n;
+    if (row.kind === "image") summary.cover = `/api/assets/${row.id}/file`;
+  }
+  const rows = new Map(budgets.results.map(row => [row.project_id, row]));
+  return projects.map(project => projectView(
+    project, byProject.get(project.id), budgetView(env, period, rows.get(project.id)),
+  ));
 }
 
 async function handleLogin(request, env) {
@@ -599,11 +639,14 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   if (path === "/api/state" && method === "GET") {
     const { results } = await env.DB.prepare("SELECT p.*, (SELECT json_extract(brief,'$.goal') FROM project_briefs b WHERE b.project_id=p.id AND action IN ('save','accept') ORDER BY revision DESC LIMIT 1) AS brief_goal FROM projects p ORDER BY updated_at DESC").all();
     const visible = results.filter((project) => projectAccessible(session, project));
-    const [index,attention,releaseTotals] = await Promise.all([productionIndex(env,visible),attentionIndex(env,visible),releaseIndex(env,visible)]);
+    const [index, attention, releaseTotals, summaries] = await Promise.all([
+      productionIndex(env, visible), attentionIndex(env, visible),
+      releaseIndex(env, visible), projectSummaries(env, visible),
+    ]);
     return json({
-      projects: await Promise.all(visible.map(async project => ({
-        ...await projectSummary(env, project), productions: index.get(project.id) ?? [], attention:attention.get(project.id) ?? [],goal:project.brief_goal??"",releaseTotals:releaseTotals.get(project.id),
-      }))),
+      projects: visible.map((project, i) => ({
+        ...summaries[i], productions: index.get(project.id) ?? [], attention:attention.get(project.id) ?? [],goal:project.brief_goal??"",releaseTotals:releaseTotals.get(project.id),
+      })),
       showcase: await homeShowcase(env),
       models: publicModels(),
       retiredModels: publicRetiredModels(),

@@ -80,6 +80,10 @@ export async function budgetSnapshot(env, projectId) {
   const row = await env.DB.prepare("SELECT * FROM budgets WHERE project_id=?1 AND period=?2")
     .bind(projectId, period)
     .first();
+  return budgetView(env, period, row);
+}
+
+export function budgetView(env, period, row) {
   const allowance = row?.allowance_micro ?? allowanceFor(env);
   return {
     period,
