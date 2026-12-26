@@ -1,3 +1,4 @@
+import {SongReleases} from "./song-releases";
 import type { OwnerReviewRoomView } from "../lib/review-rooms";
 import { captionPlayheadProposal } from './caption-playhead';
 import { parseSongTime } from './song-time';
@@ -324,6 +325,7 @@ export function SongPlans({ canPublish, requestedId, projectId, assets, canEdit,
     {error && <p className="notice" role="alert">{error} {conflict && saved && <button type="button" className="secondary" disabled={busy} onClick={() => { if (window.confirm('Discard unsaved edits and load the latest saved plan?')) void run(async () => { await refresh(saved.id); setMessage('Loaded the latest saved plan.'); }); }}>Reload saved plan</button>}</p>}
     {message && <p className="notice calm" role="status">{message}</p>}
     {loading ? <p>Loading saved plans…</p> : <>
+      <SongReleases projectId={projectId} plans={plans} assets={assets} canEdit={canEdit} canPublish={canPublish}/>
       {!canEdit && <p className="small">This connection can view and download plans; editing requires project edit access.</p>}
       {(!requestedId || requestedId !== saved?.id) && <div className="song-plan-columns">
         <details className="song-plan-setup" open={!saved}><summary>Start with a song</summary>
