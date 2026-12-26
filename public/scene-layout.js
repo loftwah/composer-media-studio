@@ -24,8 +24,9 @@ export function mountScene(slot, saved, canEdit, save) {
     <details hidden>
       <summary>Match local Blender files</summary>
       <p>Choose the .blend source and its .glb export together. Keep both files locally. Only their SHA-256 fingerprints are saved. Matching bytes cannot prove the geometry is correct.</p>
-      <label>Files for this saved layout · up to 64 MB each<input type="file" accept=".blend,.glb" multiple></label>
+      <label>Local files · up to 64 MB each<input type="file" accept=".blend,.glb" multiple></label>
       <button type="button"></button>
+      <button type="button" class="secondary" hidden></button>
       <p role="status"></p>
     </details>`;
   const form = slot.querySelector("form");
@@ -49,6 +50,7 @@ export function mountScene(slot, saved, canEdit, save) {
     feedback.textContent = "";
   };
   const match = pair.querySelector("button");
+  const previous = pair.querySelector("button.secondary");
   const feedback = pair.querySelector('[role="status"]');
   const pending = () =>
     saved &&
@@ -130,7 +132,11 @@ export function mountScene(slot, saved, canEdit, save) {
     input.required = !loaded;
     input.disabled = !canEdit;
     undo.hidden = !loaded || !canEdit;
-    pair.hidden = !loaded || (!canEdit && !saved?.fingerprints);
+    match.hidden = !canEdit && !saved?.fingerprints;
+    previous.hidden = !saved?.previousPair;
+    if (!previous.hidden)
+      previous.textContent = "Check previous revision " + saved.previousPair.revision;
+    pair.hidden = !loaded || (match.hidden && previous.hidden);
     match.textContent = saved?.fingerprints
       ? "Check files"
       : "Save fingerprints";
@@ -198,14 +204,16 @@ export function mountScene(slot, saved, canEdit, save) {
       b.toString(16).padStart(2, "0"),
     ).join("");
   }
-  match.onclick = async () => {
-    if (group.disabled && canEdit) return;
+  match.onclick = () => checkFiles(false);
+  previous.onclick = () => checkFiles(true);
+  async function checkFiles(usePrevious) {
+    if (group.disabled || (usePrevious && !saved.previousPair)) return;
     if (pending()) {
       feedback.textContent = "Save your object edits before matching files.";
       return;
     }
     sources.disabled = true;
-    match.disabled = true;
+    previous.disabled = match.disabled = true;
     group.disabled = true;
     feedback.textContent = "Reading files on this device…";
     try {
@@ -216,12 +224,23 @@ export function mountScene(slot, saved, canEdit, save) {
         blend: await fingerprint(local.find((f) => /\.blend$/i.test(f.name))),
         glb: await fingerprint(local.find((f) => /\.glb$/i.test(f.name))),
       };
-      if (saved.fingerprints) {
+      const prior = saved.previousPair;
+      const priorMatch = prior &&
+        prior.fingerprints.blend === fingerprints.blend &&
+        prior.fingerprints.glb === fingerprints.glb;
+      if (usePrevious) {
+        feedback.textContent = priorMatch
+          ? "Both files match revision " + prior.revision + "."
+          : "Files differ from revision " + prior.revision + ". Check the original files.";
+      } else if (saved.fingerprints) {
         feedback.textContent =
           saved.fingerprints.blend === fingerprints.blend &&
           saved.fingerprints.glb === fingerprints.glb
             ? "Both files match the saved fingerprints."
             : "Files differ. Keep both originals and check the saved revision.";
+      } else if (priorMatch) {
+        feedback.textContent = "These files match revision " + prior.revision +
+          ". Choose the updated files for the current layout.";
       } else if (canEdit) {
         saved = await save({ expectedRevision: saved.revision, fingerprints });
         show();
@@ -235,9 +254,9 @@ export function mountScene(slot, saved, canEdit, save) {
     } finally {
       group.disabled = false;
       sources.disabled = false;
-      match.disabled = false;
+      previous.disabled = match.disabled = false;
     }
-  };
+  }
   for (const field of [...coords, colour])
     field.oninput = () => {
       draw();

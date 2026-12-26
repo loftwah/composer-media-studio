@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import worker from '../src/worker.mjs';
+import { savedScene, reviseScene } from '../src/lib/scene-plan.ts';
 import { createSession } from '../src/lib/auth.mjs';
 import { setup, addAsset, jpeg } from './harness.mjs';
 import { withDarkroom } from './support/darkroom-env.mjs';
@@ -842,6 +843,25 @@ test('a scoped scene edit changes one object, preserves unrelated defaults and e
       assert.deepEqual(pack.project.defaults.scenePlan,{ ...defaults.scenePlan,revision:3,fingerprints });
       const changed=await save(projectId,{expectedRevision:3,position:[4,0,1]});
       assert.equal(changed.structuredContent.project.defaults.scenePlan.fingerprints,undefined);
+      const edited=changed.structuredContent.project.defaults.scenePlan;
+      const previousPair={revision:3,fingerprints};
+      assert.deepEqual(edited.previousPair,previousPair);
+      assert.deepEqual(edited.previous,next);
+      assert.equal(savedScene.safeParse({...edited,previous:null}).success,false);
+      assert.equal(savedScene.safeParse({...edited,previousPair:{...previousPair,revision:4}}).success,false);
+      assert.equal((await write({scenePlan:{expectedRevision:4,fingerprints}})).status,409);
+      const current={blend:'c'.repeat(64),glb:'d'.repeat(64)};
+      assert.equal((await write({scenePlan:{expectedRevision:3,fingerprints:current}})).status,409);
+      assert.equal((await write({scenePlan:{expectedRevision:4,fingerprints:current}})).status,200);
+      const archive=await (await call(env,path+'/portable-export',{headers:{cookie}})).json();
+      const restored=savedScene.parse(archive.project.defaults.scenePlan);
+      assert.deepEqual(restored,{...edited,revision:5,fingerprints:current});
+      assert.equal(savedScene.safeParse({...restored,fingerprints}).success,false);
+      const noChange={expectedRevision:5,objectId:'clock',position:[4,0,1]};
+      assert.deepEqual(reviseScene(restored,noChange),restored);
+      const newer=reviseScene(restored,{...noChange,position:[4,0,2]});
+      assert.deepEqual(newer.previousPair,{revision:5,fingerprints:current});
+      assert.equal(reviseScene(newer,{...scenePlan,expectedRevision:6}).previousPair,undefined);
     }finally{await client.close()}
   }
 });

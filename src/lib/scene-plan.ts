@@ -22,14 +22,28 @@ export const scenePlan = z
   );
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const fingerprints = z.object({ blend: digest, glb: digest }).strict();
+type FilePair = z.infer<typeof fingerprints>;
+function samePair(a?: FilePair, b?: FilePair) {
+  return !!a && !!b && a.blend === b.blend && a.glb === b.glb;
+}
 export const savedScene = z
   .object({
     revision: z.number().int().positive(),
     plan: scenePlan,
     previous: scenePlan.nullable(),
     fingerprints: fingerprints.optional(),
+    previousPair: z.object({
+      revision: z.number().int().positive(),
+      fingerprints,
+    }).strict().optional(),
   })
-  .strict();
+  .strict()
+  .refine(({ previousPair, previous, revision, fingerprints }) =>
+    !previousPair || (previous !== null &&
+      previousPair.revision === revision - (fingerprints ? 2 : 1) &&
+      previousPair.fingerprints.blend !== previousPair.fingerprints.glb &&
+      !samePair(previousPair.fingerprints, fingerprints)),
+  );
 
 export const sceneUpdate = z.union([
   z
@@ -61,7 +75,8 @@ export function reviseScene(
     if (
       !prior ||
       prior.fingerprints ||
-      change.fingerprints.blend === change.fingerprints.glb
+      change.fingerprints.blend === change.fingerprints.glb ||
+      samePair(prior.previousPair?.fingerprints, change.fingerprints)
     )
       return null;
     return {
@@ -82,6 +97,10 @@ export function reviseScene(
   return {
     revision: prior.revision + 1,
     previous: prior.plan,
+    // Carry only the immediately preceding layout's receipt, never its files.
+    ...(prior.fingerprints && {
+      previousPair: { revision: prior.revision, fingerprints: prior.fingerprints },
+    }),
     plan: {
       ...prior.plan,
       objects: prior.plan.objects.map((item) =>
