@@ -193,6 +193,14 @@ test("saving a retained original after a lost result read does not dispatch twic
   assert.equal(saved.generation.status, "saved");
   assert.equal(saved.budget.reservedMicro, 0);
   assert.equal(saved.budget.spentMicro, 25_000);
+  const replay = await worker.fetch(new Request(path, { method: "POST", headers: { cookie,
+    "X-Studio-Job-Version": unknown.status + ":" + unknown.updated_at } }), env,
+    { waitUntil() {}, exports: { MediaOperationDO } });
+  assert.equal(replay.status,409);
+  assert.equal((await replay.json()).error.code,"stale_job");
+  assert.equal((await budgetSnapshot(env, project.id)).spentMicro, 25_000);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM assets WHERE generation_id=?1").bind(generation.id).first()).n,1);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM publications").first()).n,0);
   assert.equal(env.aiCalls.length, 1);
 });
 

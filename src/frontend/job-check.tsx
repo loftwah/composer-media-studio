@@ -1,3 +1,4 @@
+import {failureHref,failureReport} from "./failure-report";
 import {useRef, useState, useEffect} from 'react';
 import type { GenerationV1 } from './contracts';
 
@@ -11,7 +12,7 @@ export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFaile
   const [snapshot,setSnapshot] = useState<Snapshot>();
   const [includeOutput,setIncludeOutput] = useState(false);
   const [pending,setPending] = useState(false);
-  const [failed,setFailed] = useState(false);
+  const [failed,setFailed] = useState<string>();
   const active = useRef<AbortController|null>(null);
   useEffect(()=>()=>active.current?.abort(),[]);
   async function check() {
@@ -19,15 +20,17 @@ export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFaile
     const controller=new AbortController();
     active.current=controller;
     const timeout = setTimeout(()=>controller.abort(),12000);
-    setIncludeOutput(false); setPending(true); setFailed(false); setSnapshot(undefined);
+    setIncludeOutput(false); setPending(true); setFailed(undefined); setSnapshot(undefined);
+    let status:number|undefined;
     try {
       const response=await fetch('/api/generations/'+encodeURIComponent(job.id)+'/inspection',
         {cache:'no-store',redirect:'error',signal:controller.signal});
+      status=response.status;
       if(!response.ok) throw Error();
       const report=await response.json();
       if(report.schema!=='studio.job/1'||report.job!==job.id) throw Error();
       setSnapshot(report);
-    } catch { setFailed(true); }
+    } catch(error) { setFailed(failureHref(failureReport(error,"inspection",status))); }
     finally { clearTimeout(timeout); active.current=null; setPending(false); }
   }
   const stale = snapshot && (job.updatedAt != null && snapshot.updatedAt !== job.updatedAt || (!!job.assetId && job.assetId !== snapshot.output?.id));
@@ -45,7 +48,7 @@ export function JobCheck({job, playbackFailed}: {job:GenerationV1; playbackFaile
     {playbackFailed && <p role="status">The preview couldn’t load. Check the saved file before trying another generation.</p>}
     <button type="button" className="secondary" disabled={pending} onClick={check}>{pending?'Checking…':snapshot||failed?'Check again':'Check job and file'}</button>
     <div role="status">
-      {failed && <p>Couldn’t read this job. Check your connection and project access. No request was sent to the provider.</p>}
+      {failed && <p>Couldn’t read this job. Check your connection and project access. No request was sent to the provider. <a href={failed} download="studio-failure.json">Download private error report</a></p>}
       {snapshot && <>
         <p><strong>{snapshot.stage === 'unknown' ? 'Outcome unknown. Reconcile before trying again.' : 'Job · '+snapshot.stage}</strong></p>
         {stale && <p>The saved record differs from this view. Reopen History before acting.</p>}

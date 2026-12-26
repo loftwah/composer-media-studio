@@ -1,3 +1,4 @@
+import {failureHref,failureReport} from "./failure-report";
 import {
   DEFAULT_RESIZE_LONG_EDGE,
   CROP_ANCHOR_LABELS,
@@ -338,6 +339,7 @@ type WorkItem = {
   status: ItemStatus;
   result?: RenderedImage;
   stripped?: StrippedImage;
+  failure?: string;
   error?: string;
   /** A reversible one-image export format. Undefined follows the batch. */
   formatOverride?: ExportFormat;
@@ -366,7 +368,7 @@ type WorkItem = {
   socialPost?: SocialPostText;
 };
 
-type Rejection = { name: string; message: string; still?: File };
+type Rejection = { failure?:string; name: string; message: string; still?: File };
 
 type PublicImageSource =
   | { kind: "poster"; path: string }
@@ -1963,6 +1965,8 @@ function Images() {
         localRejections.push({ name: file.name, message: problem });
         continue;
       }
+      let inspected: ImageMetadataSummary | undefined;
+      let checkedBytes: Uint8Array<ArrayBuffer> | undefined;
       try {
         const buffer = await file.arrayBuffer();
         if (currentRevision !== revision.current) break;
@@ -2014,6 +2018,8 @@ function Images() {
         // The header and pixel limits cannot prove there are pixels: a
         // structurally valid PNG can carry IHDR and IEND with no image data.
         // Refuse it here, before the first queued item or export reset.
+        inspected = source;
+        checkedBytes = bytes;
         const decodeProblem = await browserDecodeProblem(file);
         if (currentRevision !== revision.current) break;
         if (decodeProblem)
@@ -2053,7 +2059,10 @@ function Images() {
         const reason = publicImage?.kind === "composer"
           ? "Studio could not decode the Composer image. Try again or download it from the source artwork page."
           : error instanceof Error ? error.message : "Could not read this image.";
-        localRejections.push({ name: file.name, message: reason });
+        const source = inspected && {mime: inspected.mime, width: inspected.orientedWidth, height: inspected.orientedHeight,
+          sha256: checkedBytes ? await sha256Hex(checkedBytes).catch(()=>null) : null};
+        const failure = failureHref({...failureReport(error, inspected ? "decode" : "read"), source});
+        localRejections.push({ name: file.name, message: reason, failure });
         // A public Composer file that passed the byte sniff but failed header or
         // pixel decode gets an invalid-image diagnostic, without touching the
         // local processing paths or any other source.
@@ -2328,6 +2337,7 @@ function Images() {
           candidate.id === item.id ? { ...candidate, status: "working", error: undefined } : candidate,
         ),
       );
+      let transform: Pick<Settings,"format"|"resizeMode"|"longEdge"|"exactWidth"|"exactHeight"|"rotate"|"quality"> | undefined;
       try {
         const itemSettings = settingsForImage(
           snapshot,
@@ -2339,6 +2349,8 @@ function Images() {
           item.qualityOverride,
           item.formatOverride,
         );
+        const {format, resizeMode, longEdge, exactWidth, exactHeight, rotate, quality} = itemSettings;
+        transform = {format, resizeMode, longEdge, exactWidth, exactHeight, rotate, quality};
         let cropRect: ImageBounds | null = null;
         let cropKind: AppliedCrop["kind"] = "alpha-trim";
         if (list.length === 1) {
@@ -2408,6 +2420,8 @@ function Images() {
               ? {
                   ...candidate,
                   status: "error",
+                  failure: failureHref({...failureReport(error, "render"), transform,
+                    source: {mime:item.source.mime, width:item.source.orientedWidth, height:item.source.orientedHeight, sha256:item.sourceHash}}),
                   error: error instanceof Error ? error.message : "This image could not be processed.",
                 }
               : candidate,
@@ -4036,6 +4050,7 @@ function Images() {
               {rejections.map((rejection, index) => (
                 <li key={`${index}:${rejection.name}:${rejection.message}`}>
                   <strong>{rejection.name}</strong> — {rejection.message}
+                  {rejection.failure && <> <a download="studio-failure.json" href={rejection.failure}>Download private error report</a></>}
                   {rejection.still && <button type="button" className="secondary" disabled={adding || running || socialBusy || importing}
                     onClick={() => { if (rejection.still) void addFiles([rejection.still], false, undefined, undefined, undefined, true); }}>
                     Use still from {rejection.name}
@@ -4157,6 +4172,7 @@ function Images() {
               </fieldset>
             </details>
             {targetProblem && <p className="image-plan is-error" role="alert">{targetProblem}</p>}
+            {selected.error && selected.failure && <a download="studio-failure.json" href={selected.failure}>Download private error report</a>}
             {selected.error && <p className="notice warn" role="alert">{selected.error}</p>}
             <div className="image-control-actions">
               <button
