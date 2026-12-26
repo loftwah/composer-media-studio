@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useEffect, useRef, useState } from 'react';
 import type { GenerationV1, MediaAssetV1 } from './contracts';
 import type { CaptionCue } from './local-captions';
 import {
@@ -40,6 +40,16 @@ export function CuttingRoom(props: Props) {
     return <p role="status">The song has changed. Reopen the project before previewing.</p>;
   return <Stage key={plan.startMs + '-' + plan.endMs + '-' + song.id} {...props} />;
 }
+
+// Playback updates the clock every 32 ms. The footage list only changes
+// when the project library changes. Keep the selection on the live scene.
+const FootageOptions = memo(function FootageOptions({ videos }: { videos: MediaAssetV1[] }) {
+  return videos.map((v) => (
+    <option key={v.id} value={v.id}>
+      {v.title} · {v.durationMs ? clock(v.durationMs) : '?'} · {v.id.slice(-6)}
+    </option>
+  ));
+});
 
 function Stage({
   jump,
@@ -497,11 +507,7 @@ function Stage({
                 onChange={(e) => patch({ selectedTakeId: e.target.value || null, inPointMs: 0 })}
               >
                 <option value="">No take</option>
-                {videos.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.title} · {v.durationMs ? clock(v.durationMs) : '?'} · {v.id.slice(-6)}
-                  </option>
-                ))}
+                <FootageOptions videos={videos} />
               </select>
             </label>
             {scene.takeNotes?.map((n) => {
