@@ -9,6 +9,7 @@ import { helpPage, publicPage } from "../src/lib/ui.mjs";
 import { escapeHtml } from "../src/lib/util.mjs";
 import {
   extensionForMime,
+  createStillResolver,
   publicDestination,
   reuseStillFor,
   sharingDestinations,
@@ -477,4 +478,42 @@ test("publication guidance acknowledges public source credits", () => {
   assert.match(page, /Example artist/);
   assert.match(page, /Public source and provenance/);
   assert.match(helpPage(), /eligible public source credits and links/);
+});
+
+test("project still lookups preserve relationship priority and stay inside one library", () => {
+  const assets = ["parent", "reference", "fallback", "poster"].map(id => still({ id }));
+  assets.push(still({ id: "removed", deleted_at: 1 }));
+  const video = { id: "clip", kind: "video", mime: "video/mp4" };
+  const generations = [
+    { id: "first", outputAssetId: "clip", referenceAssetId: "poster" },
+    { id: "second", assetId: "clip", referenceAssetId: "fallback" },
+    { id: "third", assetId: "clip", referenceAssetId: "parent" },
+    { id: "direct", referenceAssetId: "reference" },
+    { id: "direct", referenceAssetId: "poster" },
+    { id: "missing", referenceAssetId: "removed" },
+  ];
+  const publications = [
+    { asset_id: "clip", poster_asset_id: "removed" },
+    { assetId: "clip", posterAssetId: "poster" },
+    { asset_id: "clip", poster_asset_id: "parent" },
+  ];
+  const lookup = createStillResolver({ assets, generations, publications });
+  assert.equal(lookup({ ...video, generation_id: "direct", parent_asset_id: "parent" })?.id, "parent");
+  assert.equal(lookup({ ...video, generation_id: "direct", generationId: "second" })?.id, "reference");
+  assert.equal(lookup(video)?.id, "fallback");
+  assert.equal(lookup({ ...video, generationId: "missing" })?.id, "poster");
+  assert.equal(lookup(assets[4]), null);
+  assert.equal(createStillResolver({ assets: [], generations, publications })(video), null);
+  assert.equal(createStillResolver({ assets: [still({ id: "unrelated" })], generations, publications })(video), null);
+});
+
+test("resolving more clips does not rescan the library", () => {
+  let reads = 0;
+  const image = { ...still(), get mime() { reads++; return "image/png"; } };
+  const lookup = createStillResolver({ assets: [image] });
+  for (let i = 0; i < 100; i++) {
+    const clip = { id: String(i), kind: "video", mime: "video/mp4", parentAssetId: image.id };
+    assert.equal(lookup(clip), image);
+  }
+  assert.equal(reads, 1);
 });

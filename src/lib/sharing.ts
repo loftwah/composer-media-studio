@@ -106,38 +106,52 @@ function isImportableStill(asset: ReuseAsset | null | undefined): asset is Reuse
  * `publications` carry the stored relationships. A still is returned only when
  * it is listed there, still present, a still image and importable.
  */
-export function reuseStillFor({ asset, assets = [], generations = [], publications = [] }: ReuseStillInput = {}): ReuseAsset | null {
+export function reuseStillFor({ asset, ...library }: ReuseStillInput = {}): ReuseAsset | null {
   if (!asset) return null;
+  if (library.assets?.length === 1 && library.assets[0] === asset)
+    return isImportableStill(asset) ? asset : null;
+  return createStillResolver(library)(asset);
+}
+
+/** Build once per authorised project read. Never share this lookup across requests. */
+export function createStillResolver({ assets = [], generations = [], publications = [] }: Omit<ReuseStillInput, "asset">) {
   const importable = new Map<string, ReuseAsset>();
   for (const candidate of assets) {
     if (isImportableStill(candidate)) importable.set(candidate.id, candidate);
   }
-  if (importable.size === 0) return null;
+  if (!importable.size) return () => null;
 
-  if (asset.kind === "image") return importable.get(asset.id) ?? null;
-  if (asset.kind !== "video") return null;
-
-  const generation =
-    generations.find((item) => asset.generation_id && item.id === asset.generation_id) ??
-    generations.find((item) => asset.generationId && item.id === asset.generationId) ??
-    generations.find((item) => item.assetId && item.assetId === asset.id) ??
-    generations.find((item) => item.outputAssetId && item.outputAssetId === asset.id) ??
-    null;
-
-  const candidates = [
-    asset.parent_asset_id ?? asset.parentAssetId ?? null,
-    generation?.referenceAssetId ?? null,
-    ...publications
-      .filter((publication) => publication.assetId === asset.id || publication.asset_id === asset.id)
-      .map((publication) => publication.posterAssetId ?? publication.poster_asset_id ?? null),
-  ];
-
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    const still = importable.get(candidate);
-    if (still) return still;
+  // Keep the first match for each field, in the same priority as the original searches.
+  const byId = new Map<string, ReuseGeneration>();
+  const byAsset = new Map<string, ReuseGeneration>();
+  const byOutput = new Map<string, ReuseGeneration>();
+  for (const item of generations) {
+    if (item.id && !byId.has(item.id)) byId.set(item.id, item);
+    if (item.assetId && !byAsset.has(item.assetId)) byAsset.set(item.assetId, item);
+    if (item.outputAssetId && !byOutput.has(item.outputAssetId)) byOutput.set(item.outputAssetId, item);
   }
-  return null;
+
+  const poster = new Map<string, ReuseAsset>();
+  for (const publication of publications) {
+    const id = publication.posterAssetId ?? publication.poster_asset_id;
+    const still = id && importable.get(id);
+    if (!still) continue;
+    for (const key of [publication.assetId, publication.asset_id]) {
+      if (key != null && !poster.has(key)) poster.set(key, still);
+    }
+  }
+
+  return (asset: ReuseAsset): ReuseAsset | null => {
+    if (asset.kind === "image") return importable.get(asset.id) ?? null;
+    if (asset.kind !== "video") return null;
+    const parent = asset.parent_asset_id ?? asset.parentAssetId;
+    const parentStill = parent && importable.get(parent);
+    if (parentStill) return parentStill;
+    const generation = byId.get(asset.generation_id ?? "") ?? byId.get(asset.generationId ?? "") ??
+      byAsset.get(asset.id) ?? byOutput.get(asset.id);
+    const reference = generation?.referenceAssetId;
+    return (reference ? importable.get(reference) : null) ?? poster.get(asset.id) ?? null;
+  };
 }
 
 /** Extension used for a Launch Kit download filename. */
