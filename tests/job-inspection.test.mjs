@@ -41,3 +41,22 @@ test('private inspection never advances the job, leaks raw provider data or trea
  await env.DB.prepare('UPDATE generations SET deleted_at=10').run();
  assert.equal((await request('/inspection',cookie)).status,410);
 });
+
+test('one logical attempt spans social render stages and keeps the shot list private',async()=>{
+  const {inspectJob}=await import('../src/lib/job-inspection.mjs');
+  const {env,project}=await setup();
+  await addAsset(env,project,{id:'clip',kind:'video',durationMs:2000});
+  const row={id:'gen_demo',project_id:project.id,client_request_id:'PRIVATE',recipe_id:'composition',
+    created_at:1,updated_at:2,status:'running'};
+  row.request_json=JSON.stringify({variant:'social',stage:'slate',title:'PRIVATE'});
+  const first=await inspectJob(env,row,'dev');
+  assert.deepEqual(first.render,{phase:'opening clip',plannedMs:null});
+  assert.match(first.attemptRef,/^[a-f0-9]{20}$/);
+  row.request_json=JSON.stringify({variant:'social',stage:'compose',totalMs:5000,shots:[{id:'PRIVATE'}]});
+  const final=await inspectJob(env,{...row,status:'saved',output_asset_id:'clip'},'dev');
+  assert.equal(final.attemptRef,first.attemptRef);
+  assert.deepEqual(final.render,{phase:'assembly',plannedMs:5000});
+  assert.equal(final.output.durationMs,2000);
+  assert.doesNotMatch(JSON.stringify([first,final]),/PRIVATE/);
+  assert.equal((await inspectJob(env,{...row,request_json:'invalid'},'dev')).render,null);
+});
