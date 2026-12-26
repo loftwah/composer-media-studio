@@ -4,6 +4,7 @@
 import { createMcpHandler, McpServer, createRequestStateCodec, inputRequired, acceptedContent } from '@modelcontextprotocol/server';
 import { findMedia } from '../../public/find-media.js';
 import { z } from 'zod/v4';
+import { releaseProposal } from '../lib/song-releases.mjs';
 import { sha256Hex } from '../lib/util.mjs';
 
 const id = z.string().regex(/^[a-z0-9_]{1,80}$/);
@@ -128,6 +129,11 @@ export function createStudioMcpHandler(dispatch, options = {}) {
     register('studio_list_subjects', 'Read the latest saved subject version in this project, including whether its reference remains available. Private project data; no generation or spend.', projectArg, ({ projectId }) => `/api/projects/${projectId}/subjects`);
     const subjectArg = z.object({ projectId: id, subjectId: id }).strict();
     register('studio_get_subject_versions', 'Read this project subject’s immutable saved versions and reference availability. Historical links do not prove likeness, use or owner approval. No generation or spend.', subjectArg, ({ projectId, subjectId }) => `/api/projects/${projectId}/subjects/${subjectId}`);
+    register('studio_list_song_releases','List the 50 most recently revised private music releases. No publication.',projectArg,({projectId})=>`/api/projects/${projectId}/song-releases`);
+    register('studio_get_song_release','Read the current track order, pinned recordings, source checks and recent revisions. Approval is for private handoff only.',projectArg.extend({releaseId:releaseProposal.shape.releaseId}),({projectId,releaseId})=>`/api/projects/${projectId}/song-releases/${releaseId}`);
+    register('studio_propose_song_release','Suggest an ordered release for editor review. Use current song plan IDs and revisions. For alternate takes set workId and workRevision to the original song plan. For a new release choose rel_ and 32 lowercase hex digits with expectedRevision 0. Reopen after an uncertain result. No publishing or approval.',
+      releaseProposal.extend({projectId:id}),({projectId})=>`/api/projects/${projectId}/song-releases`,
+      {method:'POST',readOnly:false,payload:({projectId,...draft})=>({...draft,action:'propose'})});
     register('studio_list_song_plans', 'Read this project’s saved song-scene plans and revisions. No generation or spend.', projectArg, ({ projectId }) => `/api/projects/${projectId}/song-plans`);
     const planCreate = z.object({ projectId: id, songAssetId: id, rightsConfirmed: z.literal(true), title: z.string().min(1).max(80), treatment: z.string().max(1200).optional(), aspect: z.enum(['16:9', '9:16', '1:1']), startMs: z.number().int().min(0), endMs: z.number().int().min(1), sceneCount: z.number().int().min(2).max(6) }).strict();
     register('studio_create_song_plan', 'Save a proposed 2–60 second song segment with evenly suggested scene boundaries. No clips are generated and no charge occurs.', planCreate, ({ projectId }) => `/api/projects/${projectId}/song-plans`, { readOnly: false, method: 'POST', payload: ({ projectId, ...body }) => body });

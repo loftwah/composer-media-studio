@@ -51,6 +51,7 @@ import { projectBrief,changeBrief } from "./lib/project-brief.mjs";
 import { releaseIndex,releases,updateRelease,recordRelease } from "./lib/release-links.mjs";
 import { planWork,projectWork, reportWork, saveWork, attentionIndex } from "./lib/project-work.mjs";
 import { productionIndex } from "./lib/productions.mjs";
+import {listReleases,releaseView,changeRelease} from "./lib/song-releases.mjs";
 import { alternateSongPlan, songPlanRevisionDigest, createSongPlan, importSongPlan, listSongPlans, updateSongPlan, updateSongCaptions, exportSongCaptions } from "./lib/song-plans.ts";
 import { createLocalRenderReceipt } from "./lib/local-render-receipts.ts";
 import { createFootageExportReceipt } from "./lib/footage-export-receipts.ts";
@@ -1106,6 +1107,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     if (footageReceiptStart && method === "POST") return json({ receipt: await createFootageExportReceipt(env, project, footageReceiptStart[1], await body(request, 4096)) }, 201);
     const footagePlanEdit = rest && rest.match(/^footage-plans\/([a-z0-9_]+)$/);
     if (footagePlanEdit && method === "PATCH") return json({ plan: await updateFootagePlan(env, project, footagePlanEdit[1], await body(request)) });
+
+    if(rest==="song-releases" && method==="GET") return json(await listReleases(env,project.id));
+    const release=rest && rest.match(/^song-releases\/(rel_[a-f0-9]{32})$/);
+    if(release && method==="GET") return json(await releaseView(env,project.id,release[1]));
+    if(rest==="song-releases" && method==="POST")
+      return json(await changeRelease(env,project.id,await body(request,16384),{agent:!!scopedAgent,publish:can(session,"publish")}));
 
     const alternate = rest && rest.match(/^song-plans\/(plan_[a-f0-9]{32})\/alternate$/);
     if (alternate && method === "POST")

@@ -166,3 +166,22 @@
 .promo-cut-picker .row { flex-wrap: wrap; }
 .promo-cut-picker select { flex: 1 1 14rem; min-width: 0; max-width: 100%; height: 44px; padding-inline: .5rem; font: inherit; }
 .promo-cut-picker button { min-height: 44px; }
+
+.music-release {
+  margin-block: 1.25rem;
+  padding: clamp(.85rem, 3vw, 1.5rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.music-release > summary { cursor: pointer; font-size: 1.12rem; font-weight: 700; }
+.music-release > * + * { margin-top: 1rem; }
+.music-release ol { list-style: none; padding: 0; }
+.music-release li { padding-block: 1rem; border-block-start: 1px solid var(--line); }
+.music-release button { justify-self: start; white-space: normal; }
+.music-release .music-fields { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.music-release .music-record { padding: 1rem; border-left: .3rem solid var(--accent); background: var(--panel); }
+.music-release .music-cover { width: min(100%, 14rem); border-radius: .7rem; }
+.music-release li label + label, .music-release details label { margin-top: .75rem; }

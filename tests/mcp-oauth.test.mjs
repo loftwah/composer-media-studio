@@ -682,3 +682,65 @@ test('a failed narration has the same recovery action for an owner and scoped pr
     await client.close();
   }
 });
+
+test('release suggestions stay private, scoped and separate from the publication lifecycle', async t=>{
+  const {env,project}=await setup();
+  const owner='studio_session='+await createSession(env);
+  const editor='studio_session='+await createSession(env,{mode:'bridge',workspace:'workspace',actor:'editor',project:project.id,actions:['read','edit']});
+  const url='/api/projects/'+project.id+'/song-releases';
+  const releaseId='rel_'+'a'.repeat(32),planId='plan_'+'b'.repeat(32);
+  const change=(action,expectedRevision,extra={},cookie=owner)=>call(env,url,{method:'POST',headers:{cookie,origin:base,'content-type':'application/json'},body:JSON.stringify({action,expectedRevision,releaseId,...extra})});
+  const file=async (id,kind)=>{
+    await addAsset(env,project,{id,kind,durationMs:12000});
+    await env.DB.prepare('UPDATE assets SET sha256=?1 WHERE id=?2').bind(id[0].repeat(64),id).run();
+    await env.MEDIA.put('k-'+id,new Uint8Array(10));
+  };
+  await file('audio_demo','audio');
+  await file('cover','image');
+  await env.DB.prepare("INSERT INTO song_plans VALUES(?1,?2,'audio_demo',?3,?4,1,1,1)").bind(planId,project.id,'a'.repeat(64),JSON.stringify({title:'First',rightsConfirmed:true,treatment:'PRIVATE'})).run();
+  const spec={title:'Winter',edition:'Original',artist:'Test',kind:'single',coverId:'cover',tracks:[{planId,revision:1,title:'First'}]};
+  async function connect(scope){
+    const token=await flow(env,project,owner,scope);
+    const client=new Client({name:'fictional-client',version:'1.0'},{versionNegotiation:{mode:'auto'}});
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource),{requestInit:{headers:{authorization:'Bearer '+token}},fetch:(u,i)=>worker.fetch(new Request(u,i),env)}));
+    t.after(()=>client.close());
+    return (name,args={})=>client.callTool({name:'studio_'+name,arguments:{projectId:project.id,...args}});
+  }
+  const read=await connect('studio.read'), edit=await connect('studio.read studio.edit');
+  const proposal={spec,expectedRevision:0,releaseId,reason:'Lead with the shorter take'};
+  assert.equal((await read('propose_song_release',proposal)).isError,true);
+  const proposed=(await edit('propose_song_release',proposal)).structuredContent;
+  assert.equal(proposed.state,'proposed');
+  assert.equal((await edit('propose_song_release',proposal)).isError,true);
+  assert.equal((await read('get_song_release',{projectId:'prj_other',releaseId})).isError,true);
+  const browser=async()=> (await call(env,url+'/'+releaseId,{headers:{cookie:owner}})).json();
+  assert.deepEqual(await browser(),proposed);
+  assert.doesNotMatch(JSON.stringify(proposed),/PRIVATE|k-audio_demo/);
+  assert.equal((await change('approve',1,{rightsConfirmed:true},editor)).status,403);
+  assert.equal((await change('decline',1,{reason:'Keep the full mix'})).status,200);
+  assert.equal((await change('approve',2,{rightsConfirmed:true})).status,409);
+  assert.equal((await change('save',2,{spec})).status,200);
+  assert.equal((await change('approve',3,{})).status,400);
+  assert.equal((await change('approve',3,{rightsConfirmed:true})).status,200);
+  const approved=await browser();
+  assert.equal(approved.ready,true);
+  assert.deepEqual((await read('get_song_release',{releaseId})).structuredContent,approved);
+  assert.equal((await read('list_song_releases')).structuredContent.releases.length,1);
+  const other=await change('save',0,{releaseId:'rel_'+'c'.repeat(32),spec:{...spec,edition:'Compilation'}});
+  assert.equal((await other.json()).spec.tracks[0].assetId,approved.spec.tracks[0].assetId);
+  assert.equal(env.MEDIA.puts.length,2);
+  assert.equal((await change('save',4,{spec:{...spec,tracks:[{...spec.tracks[0],workId:'plan_other',workRevision:1}]}})).status,409);
+  assert.equal((await call(env,url+'/'+releaseId)).status,401);
+  await env.MEDIA.delete('k-audio_demo');
+  assert.equal((await browser()).ready,false);
+  await env.MEDIA.put('k-audio_demo',new Uint8Array(10));
+  assert.equal((await change('withdraw',4)).status,200);
+  assert.equal((await browser()).ready,false);
+  assert.equal((await change('restore',5,{fromRevision:4})).status,200);
+  assert.equal((await browser()).state,'draft');
+  await env.DB.prepare('UPDATE assets SET deleted_at=10 WHERE id=?1').bind('cover').run();
+  assert.equal((await change('approve',6,{rightsConfirmed:true})).status,409);
+  await env.DB.prepare("UPDATE song_plans SET revision=revision+1,spec_json='{}'").run();
+  assert.equal((await change('save',6,{spec:{...spec,coverId:null}})).status,409);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM publications').first()).n,0);
+});
