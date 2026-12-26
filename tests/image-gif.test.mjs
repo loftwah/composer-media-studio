@@ -481,3 +481,28 @@ test("GIF playback order returns through the middle without holding the endpoint
   assert.equal(gifSequence(5, "bounce", false).length, 9);
   assert.deepEqual(gifSequence(9, "forward", true), []);
 });
+
+test("every five-bit colour cell keeps the first nearest palette entry", () => {
+  const width = 256, height = 128;
+  const rgba = new Uint8Array(width * height * 4);
+  const expected = [];
+  for (let key = 0; key < width * height; key++) {
+    const r = (key >> 10) * 8 + 4;
+    const g = ((key >> 5) & 31) * 8 + 4;
+    const b = (key & 31) * 8 + 4;
+    rgba.set([r, g, b, 255], key * 4);
+    let nearest = 0, best = Infinity;
+    for (let i = 0; i < GIF_PALETTE_SIZE; i++) {
+      const distance = (r - GIF_PALETTE[i * 3]) ** 2 +
+        (g - GIF_PALETTE[i * 3 + 1]) ** 2 +
+        (b - GIF_PALETTE[i * 3 + 2]) ** 2;
+      if (distance < best) {
+        best = distance;
+        nearest = i;
+      }
+    }
+    expected.push(nearest);
+  }
+  const bytes = encodeGif({ frames: [rgba, rgba], width, height, delayMs: 500 });
+  assert.deepEqual(decodeFrame(parseGif(bytes).frames[0].data), expected);
+});
