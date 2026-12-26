@@ -278,3 +278,40 @@ test('Library and MCP rank the same project, exclude deleted assets and check th
     assert.equal((await find({offset:1})).isError, true);
   } finally { await client.close(); }
 });
+
+test('a shot binding reaches the generation estimate but cannot bypass confirmation', async () => {
+  const estimates = [], dispatches = [];
+  const server = createStudioMcpHandler(async request => {
+    dispatches.push(request);
+    return { status: 403, body: {} };
+  }, {
+    binding: 'fixture',
+    stateKey: new Uint8Array(32).fill(3),
+    quote: async request => {
+      estimates.push(request);
+      return { costMicro: 1, modelLabel: 'Video', projectName: 'Fixture' };
+    },
+  });
+  const client = new Client({ name: 'fixture', version: '1.0' }, {
+    versionNegotiation: { mode: 'auto' }, capabilities: { elicitation: { form: {} } },
+  });
+  let prompts = 0;
+  client.setRequestHandler('elicitation/create', async () => {
+    prompts++;
+    return { action: 'decline' };
+  });
+  await client.connect(new StreamableHTTPClientTransport(new URL('https://studio.test/mcp'), {
+    fetch: (url, init) => server.fetch(new Request(url, init)),
+  }));
+  try {
+    const shot = { planId: 'plan_sample', sceneId: 'scn_final', revision: 3 };
+    const args = { projectId: 'prj_test', kind: 'video', model: 'hailuo-standard', prompt: 'Open the door', durationSeconds: 6, referenceAssetId: 'asset_frame', clientRequestId: 'req_storyboard', maxCostMicro: 1, shot };
+    const result = await client.callTool({ name: 'studio_generate', arguments: args });
+    assert.deepEqual(estimates[0].body.shot, shot);
+    assert.equal(prompts, 1);
+    assert.equal(result.isError, true);
+    assert.equal(dispatches.length, 0);
+  } finally {
+    await client.close();
+  }
+});
