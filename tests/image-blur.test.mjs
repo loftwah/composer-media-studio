@@ -108,3 +108,17 @@ test("an invalid rectangle or radius is refused before any pixel changes", () =>
   }
   assert.deepEqual(image.data, before);
 });
+
+test("both passes drop the trailing sample and clip at offset edges", () => {
+  for (const vertical of [false, true]) {
+    const image = pixels(7, 7, () => [255, 255, 255, 255]);
+    const point = (i) => vertical ? [3, i + 1] : [i + 1, 3];
+    const line = vertical ? region(3, 1, 1, 5) : region(1, 3, 5, 1);
+    for (const [i, red] of [10, 20, 60, 80, 100].entries()) {
+      fill(image, region(...point(i), 1, 1), [red, 0, 0, 255]);
+    }
+    blurPixels(image, line, 1);
+    assert.deepEqual([0, 1, 2, 3, 4].map((i) => at(image, ...point(i))[0]), [15, 30, 53, 80, 90]);
+    assert.deepEqual(at(image, ...point(5)), [255, 255, 255, 255]);
+  }
+});
