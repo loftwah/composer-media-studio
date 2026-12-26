@@ -104,6 +104,7 @@ async function main() {
     } else {
       await page.getByRole("button", {name: "Apply Web-ready image", exact: true}).click();
       await page.getByRole("button", {name: "Make this image", exact: true}).click();
+      await page.locator("#image-downloads .image-technicals:not([open]) > summary").click();
       actual = JSON.parse((await download(page, "Download image receipt (.json)")).toString("utf8"));
       exported = await download(page, "Download WEBP");
       assert(isDeepStrictEqual(actual, expected), "The Web-ready preset did not reproduce the selected receipt.");

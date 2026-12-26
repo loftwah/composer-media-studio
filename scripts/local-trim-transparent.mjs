@@ -30,14 +30,16 @@ async function main() {
 
   const { bytes, receipt, ...report } = await runLocalImages(source, async (page) => {
     const trim = await readTrim(page);
-    await page.getByLabel(/^Resize by/).selectOption("exact");
-    await page.getByLabel("Width (px)", { exact: true }).fill(String(trim.width));
-    await page.getByLabel("Height (px)", { exact: true }).fill(String(trim.height));
+    const resize = page.getByRole("group", { name: "Resize and crop", exact: true });
+    await resize.getByLabel(/^Resize by/).selectOption("exact");
+    await resize.getByLabel("Width (px)", { exact: true }).fill(String(trim.width));
+    await resize.getByLabel("Height (px)", { exact: true }).fill(String(trim.height));
     await page.getByLabel(/^Format/).selectOption("png");
     await page.getByRole("button", { name: "Make this image", exact: true }).click();
     const result = page.locator("#image-downloads");
     await result.waitFor();
     const image = await downloadLink(page, result.getByRole("link", { name: "Download PNG", exact: true }));
+    await result.locator(".image-technicals:not([open]) > summary").click();
     const json = await downloadLink(page, result.getByRole("link", { name: "Download image receipt (.json)", exact: true }));
     return { bytes: image.bytes, receipt: JSON.parse(json.bytes.toString("utf8")), trim };
   });
