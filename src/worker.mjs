@@ -455,6 +455,9 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
   const session = scopedAgent ?? await requireSession(env, request, action);
   if (scopedAgent && !can(session, action))
     throw new HttpError(403, "This agent connection does not permit this action.", "forbidden");
+  // Preserve the upload-link refusal code before the shared project guard.
+  if (scopedAgent && projectIdFromPath && path.endsWith("/assets/upload-link") && scopedAgent.project !== projectIdFromPath)
+    throw new HttpError(403, "This agent connection can only upload into its granted project. No upload link was created.", "upload_project_mismatch");
   if (projectIdFromPath) await assertProjectAccess(env, session, projectIdFromPath);
 
   if (method !== "GET" && method !== "HEAD") assertSameOrigin(request, env);

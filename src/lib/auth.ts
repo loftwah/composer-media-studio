@@ -321,12 +321,15 @@ export interface StudioSessionProject {
  * Projects created before workspace binding keep a NULL workspace, so they stay
  * installation-wide until an owner reviews and assigns them. A project claim in
  * the session can only narrow that access, never widen it. An MCP token issued
- * from a standalone owner session keeps that installation ownership. */
+ * from a standalone owner session inherits workspace access only within its selected project. */
 export function projectAccessible(
   session: ProjectAccessSession | null | undefined,
   project: StudioSessionProject | null,
 ): boolean {
   if (!project) return false;
+  // Job and asset URLs carry no project ID. Check the resolved row even
+  // when the owner of the whole installation issued this agent grant.
+  if (session?.mode === "agent" && (!session.project || session.project !== project.id)) return false;
   if (session?.mode === "owner" || session?.installationOwner === true) return true;
   if (!session?.workspace) return false;
   if (project.workspace_id && project.workspace_id !== session.workspace) return false;

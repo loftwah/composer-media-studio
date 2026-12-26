@@ -164,6 +164,13 @@ test('OAuth PKCE consent binds one project, denies revoked access, and connects 
       assert.equal((await response.json()).error.code,'stale_job');
     }
     assert.equal(report.structuredContent.stage, 'accepted');
+    await env.DB.prepare("INSERT INTO projects(id,name,slug,creative_direction,visibility,defaults_json,created_at,updated_at) VALUES('prj_second','Second studio','second','','private','{}',1,1)").run();
+    await env.DB.prepare("UPDATE generations SET project_id='prj_second' WHERE id='gen_passive'").run();
+    for (const name of ['studio_inspect_job','studio_get_job']) {
+      const denied = await client.callTool({name,arguments:{generationId:'gen_passive'}});
+      assert.equal(denied.isError,true);
+      assert.equal(denied.structuredContent?.job,undefined);
+    }
     assert.equal(report.structuredContent.chargeMicro, null);
     assert.doesNotMatch(JSON.stringify(report), /provider-id|slate/);
     assert.equal(providerCalls, 0);
