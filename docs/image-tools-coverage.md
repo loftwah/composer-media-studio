@@ -132,3 +132,17 @@ exported dark stripe's centroid at 10% and 90% of the result height and compares
 its measured tilt with `tan(angle)`, and also requires every exported alpha to be
 255 so no empty rotated corner reached the file. It is evidence tooling, not part
 of `pnpm check`, and it needs `PLAYWRIGHT_MODULE` plus `pnpm build:frontend`.
+
+### Try the sample without an account
+
+Open [Image tools](https://media.loftwah.com/tools/images) and choose **Try the
+sample**. The silent walkthrough beside the sample shows how to select **Mono**
+under **Light and colour**, make a PNG and slide between the versions. Open
+**Result details** to download an image receipt. The JSON keeps the source and
+output hashes and the settings used for that export. It contains no image bytes.
+
+The public page loads its own entry point. It starts a local module worker for
+sharpening, colour adjustments, the full-resolution alpha scan or GIF encoding.
+A cancelled export stops the filter worker. Each job releases its worker on
+completion, failure or a 45-second timeout. Decoding, drawing and reading the
+canvas still use browser APIs on the page. No model or provider is required.

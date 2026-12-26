@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { imagesPage, loginPage, publicPage } from "../src/lib/ui.mjs";
 
+const worker = readFileSync(new URL("../src/frontend/image-worker.ts", import.meta.url), "utf8");
 const workbench = readFileSync(new URL("../src/frontend/images.tsx", import.meta.url), "utf8");
 
 test("the public image page mounts the tracked wrapper with the build revision", () => {
@@ -93,11 +94,11 @@ test("the workbench exposes labelled colour and output controls", () => {
 });
 
 test("the export path wires trim, target search and nearest-neighbour smoothing", () => {
-  assert.match(workbench, /alphaBounds\(data/);
+  assert.match(worker, /alphaBounds\(data/);
   assert.match(workbench, /mapBoundsThroughTransform\(found\.bounds/);
   assert.match(workbench, /const smoothing = imageSmoothingFor\(settings\.resample\)/);
   assert.match(workbench, /context\.imageSmoothingEnabled = smoothing\.enabled/);
-  assert.match(workbench, /sharpenPixels\(pixels\.data/);
+  assert.match(worker, /sharpenPixels\(data/);
   assert.match(workbench, /sharpen: selected\.result\.settings\.sharpen/);
   assert.match(workbench, /Sharpen edges changed \{selected\.result\.sharpenChanged\.toLocaleString\(\)\}/);
   assert.match(workbench, /searchTargetQuality\(\{/);
@@ -144,7 +145,7 @@ test("the workbench ships local photo adjustments with real pixel values", () =>
   assert.match(workbench, /ADJUSTMENT_PRESETS\.map/);
   assert.match(workbench, /presetIdFor\(settings\.adjust\)/);
   assert.match(workbench, /setAdjustment\(key, Number\(event\.target\.value\)\)/);
-  assert.match(workbench, /adjustPixels\(pixels\.data, \{/);
+  assert.match(worker, /adjustPixels\(data, \{/);
   assert.match(workbench, /adjustmentsAreNeutral\(settings\.adjust\)/);
   assert.match(workbench, /Reset adjustments/);
   assert.match(workbench, /key === "highlights"\s*\?\s*"image-highlights-note"/);
@@ -313,7 +314,7 @@ test("batch writes a bounded GIF from the ordered source stills", () => {
   );
   assert.match(
     workbench,
-    /encodeGif\(\{\s*frames,\s*width: size,\s*height: size,\s*delayMs,\s*\.\.\.\(hasOverrides \? \{ frameDelaysMs \} : \{\}\),\s*loop,\s*compact,\s*\}\)/,
+    /await computeImage\(\{ kind: "gif", options: \{\s*frames,\s*width: size,\s*height: size,\s*delayMs,\s*\.\.\.\(hasOverrides \? \{ frameDelaysMs \} : \{\}\),\s*loop,\s*compact,\s*\}\}\)/,
   );
   assert.match(workbench, /const \[gifCompact, setGifCompact\] = useState\(false\)/);
   assert.match(workbench, /const compact = gifCompact/);
@@ -377,4 +378,45 @@ test("freeform crop is a per-source draft with deliberate apply and selected-onl
   assert.match(workbench, /Clear the applied exact crop before making new social sizes/);
   assert.match(workbench, /manualCrop: selected\.result\.crop\?\.kind === "manual"/);
   assert.match(workbench, /createImageBitmap\(blob\)[\s\S]*encoded exact-crop result did not match its planned pixel dimensions/);
+});
+
+test("the public sample only loads its silent player on request", () => {
+  assert.match(workbench, /demoOpen && <video controls playsInline muted/);
+  const film = readFileSync(new URL("../public/image-workbench-demo.mp4", import.meta.url));
+  assert.equal(film.toString("ascii", 4, 8), "ftyp");
+  assert.ok(film.length < 1024 * 1024);
+});
+
+test("one-shot image jobs transfer shared frames once and terminate on cancel or failure", async () => {
+  const { computeImage } = await import("../src/frontend/image-compute.ts");
+  const created = [];
+  globalThis.document = { getElementById: () => ({ dataset: { studioRevision: "rev" } }) };
+  globalThis.Worker = class {
+    constructor(url) {
+      this.url = url;
+      created.push(this);
+    }
+    postMessage(job, transfer) {
+      this.message = structuredClone(job, { transfer });
+    }
+    terminate() { this.terminated = true; }
+  };
+  try {
+    const frame = Uint8Array.of(1, 2, 3, 4);
+    const abort = new AbortController();
+    const result = computeImage({ kind: "gif", options: { frames: [frame, frame] } }, abort.signal);
+    assert.equal(created[0].url, "/creative/image-worker.js?v=rev");
+    assert.equal(frame.byteLength, 0);
+    assert.equal(created[0].message.options.frames[1][3], 4);
+    abort.abort();
+    await assert.rejects(result, { name: "AbortError" });
+    assert.equal(created[0].terminated, true);
+    const failed = computeImage({ kind: "trim", data: new Uint8ClampedArray(4), width: 1, height: 1 });
+    created[1].onerror();
+    await assert.rejects(failed, /local image job/);
+    assert.equal(created[1].terminated, true);
+  } finally {
+    delete globalThis.Worker;
+    delete globalThis.document;
+  }
 });

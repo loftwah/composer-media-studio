@@ -9,6 +9,15 @@ export default defineConfig({
     outDir: "public/creative",
     emptyOutDir: true,
     minify: true,
-    lib: { entry: "src/frontend/home.tsx", formats: ["es"], fileName: () => "home.js", cssFileName: "home" },
+    lib: {
+      entry: {
+        home: "src/frontend/home.tsx",
+        images: "src/frontend/images.tsx",
+        "image-worker": "src/frontend/image-worker.ts",
+      },
+      formats: ["es"],
+      fileName: (_, entry) => entry + ".js",
+      cssFileName: "home",
+    },
   },
 });

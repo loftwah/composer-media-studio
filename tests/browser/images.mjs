@@ -129,7 +129,7 @@ try {
       type,
       ...size,
       pixel,
-      caption: document.querySelector(".image-result .trim-note")?.textContent?.trim(),
+      caption: document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.trim(),
       downloadName: link.getAttribute("download"),
       before: document.querySelectorAll(".image-compare figcaption")[0]?.textContent?.trim(),
       after: document.querySelectorAll(".image-compare figcaption")[1]?.textContent?.trim(),
@@ -150,7 +150,7 @@ try {
   const presetValue = await page.getByLabel("Preset").inputValue();
   await page.getByRole("button", { name: "Make this image" }).click();
   await page.waitForFunction(
-    () => document.querySelector(".image-result .trim-note")?.textContent?.includes("saturation -100"),
+    () => document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.includes("saturation -100"),
     null,
     { timeout: 30_000 },
   );
@@ -181,8 +181,8 @@ try {
       samples,
       grey: samples.every(([r, g, b]) => r === g && g === b),
       alphaValues: [...alphas],
-      changed: document.querySelector(".image-result .trim-note + .trim-note")?.textContent?.trim(),
-      caption: document.querySelector(".image-result .trim-note")?.textContent?.trim(),
+      changed: document.querySelector(".image-result .image-technicals .trim-note + .trim-note")?.textContent?.trim(),
+      caption: document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.trim(),
     };
   });
   record("the Mono preset is a real greyscale export", mono.grey, mono.samples);
@@ -280,7 +280,7 @@ try {
   await page.locator("#image-edit-settings").getByLabel("Crop position").selectOption("bottom");
   await page.getByRole("button", { name: "Make this image" }).click();
   await page.waitForFunction(
-    () => document.querySelector(".image-result .trim-note")?.textContent?.includes("bottom crop"),
+    () => document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.includes("bottom crop"),
     null,
     { timeout: 30_000 },
   );
@@ -302,7 +302,7 @@ try {
       size: [bitmap.width, bitmap.height],
       transparent,
       total: bitmap.width * bitmap.height,
-      caption: document.querySelector(".image-result .trim-note")?.textContent?.trim(),
+      caption: document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.trim(),
     };
   });
   record(
@@ -344,7 +344,7 @@ try {
       downloadName: link.getAttribute("download"),
       top: at(50, 20),
       matte: at(50, 150),
-      caption: document.querySelector(".image-result .trim-note")?.textContent?.trim(),
+      caption: document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.trim(),
     };
   });
   record(
@@ -476,7 +476,7 @@ try {
 
   await page.getByRole("button", { name: "Make this image" }).click();
   await page.waitForFunction(
-    () => document.querySelector(".image-result .trim-note")?.textContent?.includes("straighten 10.0° clockwise"),
+    () => document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.includes("straighten 10.0° clockwise"),
     null,
     { timeout: 30_000 },
   );
@@ -521,7 +521,7 @@ try {
       tilt: top !== null && bottom !== null ? top - bottom : null,
       expectedTilt: bitmap.height * 0.8 * Math.tan((10 * Math.PI) / 180),
       downloadName: link.getAttribute("download"),
-      caption: document.querySelector(".image-result .trim-note")?.textContent?.replace(/\s+/g, " ").trim(),
+      caption: document.querySelector(".image-result .image-technicals .trim-note")?.textContent?.replace(/\s+/g, " ").trim(),
       keepCaption: document.querySelector(".image-keep figcaption")?.textContent?.replace(/\s+/g, " ").trim(),
       sourceFacts: document.querySelector(".image-facts")?.textContent?.replace(/\s+/g, " ").trim(),
     };

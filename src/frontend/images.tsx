@@ -1,3 +1,4 @@
+import { computeImage } from "./image-compute.ts";
 import {failureHref,failureReport} from "./failure-report";
 import {
   DEFAULT_RESIZE_LONG_EDGE,
@@ -27,7 +28,6 @@ import {
   ADJUSTMENT_PRESETS,
   ADJUSTMENT_RANGE,
   DEFAULT_ADJUSTMENTS,
-  adjustPixels,
   adjustmentsAreNeutral,
   describeAdjustments,
   normaliseAdjustments,
@@ -41,7 +41,6 @@ import {
   SHARPEN_AMOUNT_STEP,
   SHARPEN_RADIUS,
   normaliseSharpen,
-  sharpenPixels,
   type SharpenSettings,
 } from "./image-sharpen.ts";
 import {
@@ -57,7 +56,6 @@ import { imageFileFromBase64 } from "./image-base64-input.ts";
 import {
   MAX_PALETTE_COLOURS,
   PALETTE_WORKING_EDGE,
-  alphaBounds,
   alphaMapPlan,
   alphaProfile,
   buildAlphaReport,
@@ -135,7 +133,6 @@ import {
   GIF_MAX_FRAMES,
   GIF_MIN_DELAY_MS,
   GIF_MIN_FRAMES,
-  encodeGif,
   gifDelaySummary,
   gifFrameDelaysProblem,
   gifFramePlacement,
@@ -869,25 +866,17 @@ async function renderImage(
     let sharpenChanged = 0;
     if (needsPixels) {
       const pixels = context.getImageData(0, 0, output.width, output.height);
-      if (needsSharpen && sharpen) {
-        const sharpened = sharpenPixels(pixels.data, {
-          width: output.width,
-          height: output.height,
-          sharpen,
-        });
-        if (!sharpened.ok) throw new Error(sharpened.error);
-        sharpenChanged = sharpened.changed;
-      }
-      if (needsAdjust) {
-        const adjusted = adjustPixels(pixels.data, {
-          width: output.width,
-          height: output.height,
-          adjustments,
-        });
-        if (!adjusted.ok) throw new Error(adjusted.error);
-        adjustChanged = adjusted.changed;
-      }
-      context.putImageData(pixels, 0, 0);
+      const result = await computeImage({
+        kind: "filter",
+        data: pixels.data,
+        width: output.width,
+        height: output.height,
+        ...(needsSharpen && sharpen ? { sharpen } : {}),
+        ...(needsAdjust ? { adjustments } : {}),
+      }, signal);
+      adjustChanged = result.adjustChanged;
+      sharpenChanged = result.sharpenChanged;
+      context.putImageData(new ImageData(result.data, output.width, output.height), 0, 0);
       if (signal.aborted) throw abortError();
     }
     if (frame) {
@@ -1150,6 +1139,7 @@ function CompareSlide({original, output, backdrop}: {
 }
 
 function Images() {
+  const [demoOpen, setDemoOpen] = useState(false);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [markLoaded, setMarkLoaded] = useState(false);
   const [pixelsOpen, setPixelsOpen] = useState(location.hash === "#pixel-effects");
@@ -2750,7 +2740,7 @@ function Images() {
         }
       }
       const frames = sequence.map(index => decoded[index]);
-      const bytes = encodeGif({
+      const bytes = await computeImage({ kind: "gif", options: {
         frames,
         width: size,
         height: size,
@@ -2758,7 +2748,7 @@ function Images() {
         ...(hasOverrides ? { frameDelaysMs } : {}),
         loop,
         compact,
-      });
+      }});
       if (attempt !== gifRevision.current) return;
       const blob = blobFromBytes(bytes, "image/gif");
       const url = trackUrl(blob);
@@ -3620,6 +3610,10 @@ function Images() {
     }
   }
 
+  const trimKey = JSON.stringify([selected?.id, settings.rotate, settings.flipH, settings.flipV, settings.straighten, manualCropApplied]);
+  const currentTrimKey = useRef(trimKey);
+  currentTrimKey.current = trimKey;
+
   async function checkTrim(): Promise<void> {
     if (!selected || trimBusy || running) return;
     if (manualCropApplied) {
@@ -3652,7 +3646,8 @@ function Images() {
       if (!context) throw new Error("This browser could not read the image pixels.");
       context.drawImage(bitmap, 0, 0);
       const data = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
-      const found = alphaBounds(data, { width: bitmap.width, height: bitmap.height });
+      const found = await computeImage({ kind: "trim", data, width: bitmap.width, height: bitmap.height });
+      if (trimKey !== currentTrimKey.current) return;
       if (!found.ok) throw new Error(found.error);
       if (found.empty) {
         setTrim(null);
@@ -3689,6 +3684,7 @@ function Images() {
         `Trim to ${mapped.bounds.width} × ${mapped.bounds.height} px. This image only, until the rotation, flips or image change.`,
       );
     } catch (error) {
+      if (trimKey !== currentTrimKey.current) return;
       setTrim(null);
       setTrimMessage(
         error instanceof Error ? error.message : "Could not read the alpha channel.",
@@ -4008,6 +4004,14 @@ function Images() {
             </button>
           )}
         </div>
+        <details className="image-base64-intake" onToggle={event => setDemoOpen(event.currentTarget.open)}>
+          <summary>Watch the sample turn black and white</summary>
+          <p>Choose Try the sample, then select Mono under Light and colour. Choose Make this image. Slide between the two versions and download the PNG. Open Result details to save the settings as an image receipt.</p>
+          {demoOpen && <video controls playsInline muted preload="none" width="1080" height="760"
+            style={{width: "100%", maxWidth: 1080, height: "auto"}}
+            aria-label="Silent walkthrough of the Mono preset, comparison slider and PNG download"
+            src="/image-workbench-demo.mp4" />}
+        </details>
         <details className="image-base64-intake">
         <summary>File types and size limits</summary>
         <p className="trim-note">
