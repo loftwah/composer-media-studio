@@ -3723,43 +3723,61 @@ function paintWaveform(canvas, peaks) {
   });
 }
 
+// A search can replace the grid while the previous render awaits a file.
+// Share only that URL's pending work and let the latest grid drive the queue.
+const waveformLoads = new Map();
+let waveformPass = 0;
+
+async function readWaveform(url, context) {
+  const response = await fetch(url, { credentials: "same-origin" });
+  if (!response.ok) return;
+  const buffer = await response.arrayBuffer();
+  const audio = await context.decodeAudioData(buffer.slice(0));
+  const channel = audio.getChannelData(0);
+  const bucketCount = 120;
+  const size = Math.max(1, Math.floor(channel.length / bucketCount));
+  let peaks = Array.from({ length: bucketCount }, (_, bucket) => {
+    let peak = 0;
+    for (let index = bucket * size; index < (bucket + 1) * size && index < channel.length; index += 1) {
+      const value = Math.abs(channel[index]);
+      if (value > peak) peak = value;
+    }
+    return peak;
+  });
+  const ceiling = Math.max(...peaks, 0.001);
+  peaks = peaks.map((peak) => Math.min(1, peak / ceiling));
+  waveformCache.set(url, peaks);
+  return peaks;
+}
+
 async function drawWaveforms() {
-  const canvases = Array.from(document.querySelectorAll("canvas[data-waveform]"));
-  if (!canvases.length) return;
+  const pass = ++waveformPass;
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
   if (!AudioContextClass) return;
-  const context = new AudioContextClass();
-  for (const canvas of canvases) {
+  let context;
+  for (const canvas of document.querySelectorAll("canvas[data-waveform]")) {
+    if (pass !== waveformPass) break;
     const url = canvas.dataset.waveform;
-    if (!url) continue;
+    if (!url || !canvas.isConnected) continue;
     try {
       let peaks = waveformCache.get(url);
       if (!peaks) {
-        const response = await fetch(url, { credentials: "same-origin" });
-        if (!response.ok) continue;
-        const buffer = await response.arrayBuffer();
-        const audio = await context.decodeAudioData(buffer.slice(0));
-        const channel = audio.getChannelData(0);
-        const bucketCount = 120;
-        const size = Math.max(1, Math.floor(channel.length / bucketCount));
-        peaks = Array.from({ length: bucketCount }, (_, bucket) => {
-          let peak = 0;
-          for (let index = bucket * size; index < (bucket + 1) * size && index < channel.length; index += 1) {
-            const value = Math.abs(channel[index]);
-            if (value > peak) peak = value;
-          }
-          return peak;
-        });
-        const ceiling = Math.max(...peaks, 0.001);
-        peaks = peaks.map((peak) => Math.min(1, peak / ceiling));
-        waveformCache.set(url, peaks);
+        let load = waveformLoads.get(url);
+        if (!load) {
+          context ??= new AudioContextClass();
+          load = readWaveform(url, context).finally(() => waveformLoads.delete(url));
+          waveformLoads.set(url, load);
+        }
+        peaks = await load;
       }
-      paintWaveform(canvas, peaks);
+      if (peaks && pass === waveformPass && canvas.isConnected && canvas.dataset.waveform === url) {
+        paintWaveform(canvas, peaks);
+      }
     } catch {
       /* An unreadable waveform must not break the studio. */
     }
   }
-  context.close().catch(() => {});
+  context?.close().catch(() => {});
 }
 
 /* ---------- events ---------- */
