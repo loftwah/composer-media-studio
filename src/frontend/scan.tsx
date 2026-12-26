@@ -157,7 +157,7 @@ function Reveal({ project, initial, canEdit, save }: Props) {
     const start = performance.now() - (frame * 1000) / fps;
     let handle = 0;
     function tick(t: number) {
-      const next = Math.max(0, Math.floor((t - start) * fps));
+      const next = Math.max(0, Math.floor(((t - start) * fps) / 1000));
       setFrame(Math.min(total, next));
       if (next < total) handle = requestAnimationFrame(tick);
       else setPlaying(false);
