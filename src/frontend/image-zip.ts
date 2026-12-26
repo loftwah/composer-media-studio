@@ -35,10 +35,31 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+// Each table advances the byte through one more CRC step.
+const advanceByte = (value: number) => CRC_TABLE[value & 0xff] ^ (value >>> 8);
+const CRC_2 = CRC_TABLE.map(advanceByte);
+const CRC_3 = CRC_2.map(advanceByte);
+const CRC_4 = CRC_3.map(advanceByte);
+const CRC_5 = CRC_4.map(advanceByte);
+const CRC_6 = CRC_5.map(advanceByte);
+const CRC_7 = CRC_6.map(advanceByte);
+const CRC_8 = CRC_7.map(advanceByte);
+
 export function crc32(bytes: Uint8Array, seed = 0): number {
   if (!(bytes instanceof Uint8Array)) throw new TypeError("crc32 expects bytes");
-  let crc = (seed ^ 0xffffffff) >>> 0;
-  for (let index = 0; index < bytes.length; index += 1) {
+  let crc = seed ^ 0xffffffff;
+  let index = 0;
+  if (bytes.length >= 8) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (; index + 8 <= bytes.length; index += 8) {
+      // The earliest byte passes through all eight steps.
+      const word = crc ^ view.getUint32(index, true);
+      const next = view.getUint32(index + 4, true);
+      crc = CRC_8[word & 0xff] ^ CRC_7[(word >>> 8) & 0xff] ^ CRC_6[(word >>> 16) & 0xff] ^ CRC_5[word >>> 24] ^
+        CRC_4[next & 0xff] ^ CRC_3[(next >>> 8) & 0xff] ^ CRC_2[(next >>> 16) & 0xff] ^ CRC_TABLE[next >>> 24];
+    }
+  }
+  for (; index < bytes.length; index += 1) {
     crc = (crc >>> 8) ^ CRC_TABLE[(crc ^ bytes[index]) & 0xff];
   }
   return (crc ^ 0xffffffff) >>> 0;
