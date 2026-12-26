@@ -80,3 +80,20 @@ test("fades and per-channel filters restart at the join without changing source"
   assert.equal(output[0][8], 0);
   assert.deepEqual(input[0], new Float32Array(8).fill(0.8));
 });
+
+test("plain cuts copy the selected stereo range into the requested join", () => {
+  const input = [
+    Float32Array.of(0, -0.5, -0, 0.25, 1),
+    Float32Array.of(1, 0.5, 0, -0.25, 0),
+  ];
+  const output = input.map(() => new Float32Array(6).fill(0.75));
+  copySlice(
+    { numberOfChannels: 2, sampleRate: 48000, getChannelData: i => input[i] },
+    { getChannelData: i => output[i] },
+    1, 3, 2,
+    { fadeIn: 0, fadeOut: 0, lowCut: false },
+  );
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(output[i], Float32Array.of(0.75, 0.75, ...input[i].slice(1, 4), 0.75));
+  }
+});

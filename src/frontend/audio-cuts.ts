@@ -87,16 +87,21 @@ export function copySlice(
   offset: number,
   { fadeIn, fadeOut, lowCut }: Slice,
 ) {
+  const sampleRate = buffer.sampleRate;
   for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
     const from = buffer.getChannelData(channel),
       to = result.getChannelData(channel);
-    const filter = lowCut ? createTrimLowCut(buffer.sampleRate) : null;
+    if (!lowCut && !fadeIn && !fadeOut) {
+      to.set(from.subarray(first, first + frames), offset);
+      continue;
+    }
+    const filter = lowCut ? createTrimLowCut(sampleRate) : null;
     for (let i = 0; i < frames; i++) {
-      const elapsed = i / buffer.sampleRate;
+      const elapsed = i / sampleRate;
       const gain = Math.min(
         1,
         fadeIn ? elapsed / fadeIn : 1,
-        fadeOut ? (frames - 1 - i) / buffer.sampleRate / fadeOut : 1,
+        fadeOut ? (frames - 1 - i) / sampleRate / fadeOut : 1,
       );
       const sample = from[first + i];
       to[offset + i] = (filter ? filter(sample) : sample) * Math.max(0, gain);
