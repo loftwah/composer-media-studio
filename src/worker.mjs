@@ -2331,7 +2331,7 @@ async function handlePublic(request, env, url, ctx) {
     });
   }
 
-  if (env.ASSETS && path === "/films/artwork-to-motion.mp4" && request.method === "GET" && request.headers.has("range")) {
+  if (env.ASSETS && (path === "/films/artwork-to-motion.mp4" || path === "/image-workbench-demo.mp4") && request.method === "GET" && request.headers.has("range")) {
     // Workers Assets sends the entire file, even when Safari requests only its first bytes.
     const assetRequest = new Request(request);
     assetRequest.headers.delete("range");

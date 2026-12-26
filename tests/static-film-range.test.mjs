@@ -3,11 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/worker.mjs";
 
-const url = "https://media.example.test/films/artwork-to-motion.mp4";
+const films = ["https://media.example.test/films/artwork-to-motion.mp4", "https://media.example.test/image-workbench-demo.mp4"];
 const bytes = Uint8Array.from([0, 1, 2, 3, 4, 5, 6, 7]);
 const etag = '"fixture"';
 
-test("the static film returns exact ranges and preserves full-file fallback", async () => {
+for (const url of films) test(`the static film ${url} returns exact ranges and preserves full-file fallback`, async () => {
   let assetRange;
   const env = {
     ASSETS: {

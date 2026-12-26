@@ -3,6 +3,12 @@ if (container) {
   import(`/creative/images.js${new URL(import.meta.url).search}`)
     .then(({ mountImages }) => mountImages(container))
     .catch(() => {
-      container.textContent = "The image tool could not load. Refresh this page to try again.";
+      // Never reload a mounted editor or discard an in-progress local batch.
+      if (container.querySelector(".image-page")) return;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Reload image tools";
+      retry.addEventListener("click", () => location.reload());
+      container.replaceChildren("Image tools could not load. ", retry);
     });
 }

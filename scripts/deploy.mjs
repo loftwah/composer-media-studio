@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { verifyLiveRelease } from "./live-release.mjs";
+import { bridgeImageSplit } from "./lib/image-split-bridge.mjs";
 import {
   createGitHubAdapter,
   createReleaseRun,
@@ -89,6 +90,7 @@ await stage("required checks (pnpm check)", () => run(["pnpm", "check"]));
 // `check` already runs TypeScript against this exact clean source revision.
 // Build directly so the release does not repeat the same typecheck.
 await stage("frontend production build", () => run(["pnpm", "exec", "vite", "build"]));
+await bridgeImageSplit();
 
 const builtAt = new Date().toISOString();
 process.env.STUDIO_BUILD_TIME = builtAt;
