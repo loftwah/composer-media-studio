@@ -23,7 +23,7 @@ test('restore lookups preserve duplicate matches and references to deleted asset
   const original = matches();
   assert.equal(original.length, 3);
   assert.ok(!original.includes('deleted'));
-  const migration = readFileSync(new URL('../migrations/0034_asset_lookups.sql', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../migrations/0035_asset_lookups.sql', import.meta.url), 'utf8');
   db.exec(migration);
   db.exec(migration);
   assert.deepEqual(matches(), original);
