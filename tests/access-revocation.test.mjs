@@ -214,3 +214,49 @@ test("saved fingerprints count only live copies inside the selected grant",async
   await env.DB.prepare("UPDATE projects SET workspace_id='unrelated'").run();
   assert.equal((await (await search("sha256:"+digest)).json()).total,0);
 });
+
+test("home groups only visible projects and keeps their covers, counts and budgets separate", async () => {
+  const { env, project } = await setup();
+  const db = env.DB.db;
+  const { periodKey } = await import("../src/lib/util.mjs");
+  const cookie = await bridge(env);
+  db.exec(`
+    INSERT INTO projects(id,name,slug,workspace_id,created_at,updated_at) VALUES
+      ('other','Other','other','ws-other',1,1),
+      ('empty','Empty','empty','ws-personal',1,2);
+  `);
+  db.prepare("INSERT INTO budgets VALUES(?1,?2,100,20,5,1)").run(project.id, periodKey());
+  for (const [id, kind] of [["first","image"], ["latest","image"], ["deleted","image"], ["music","audio"], ["film","video"]])
+    await addAsset(env, project, { id, kind });
+  await addAsset(env, { id: "other" }, { id: "private", kind: "image" });
+  db.exec(`
+    UPDATE assets SET created_at=2 WHERE id='latest';
+    UPDATE assets SET created_at=3 WHERE id IN ('deleted','film');
+    UPDATE assets SET deleted_at=4 WHERE id='deleted';
+  `);
+  const prepare = env.DB.prepare.bind(env.DB);
+  let reads = 0;
+  env.DB.prepare = sql => {
+    if (/FROM (assets|budgets)\b/i.test(sql)) reads++;
+    return prepare(sql);
+  };
+  const read = async () => {
+    reads = 0;
+    const response = await call(env, "/api/state", { cookie });
+    assert.equal(response.status, 200);
+    return (await response.json()).projects;
+  };
+  const projects = await read();
+  const initial = reads;
+  assert.ok(initial > 0);
+  assert.deepEqual(projects.map(p => p.id), [project.id, "empty"]);
+  assert.deepEqual(projects[0].counts, { image: 2, video: 1, audio: 1 });
+  assert.equal(projects[0].cover, "/api/assets/latest/file");
+  assert.equal(projects[0].budget.availableMicro, 75);
+  assert.equal(projects[1].cover, null);
+  assert.equal(projects[1].budget.availableMicro, env.MONTHLY_ALLOWANCE_MICRO);
+  const insert = db.prepare("INSERT INTO projects(id,name,slug,workspace_id,created_at,updated_at) VALUES(?1,'More',?1,'ws-personal',1,1)");
+  for (let i = 0; i < 120; i++) insert.run('added' + i);
+  assert.equal((await read()).length, 122);
+  assert.equal(reads, initial);
+});
