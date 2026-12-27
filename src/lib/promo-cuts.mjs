@@ -15,7 +15,7 @@ async function exactReview(env, projectId, link) {
             COUNT(*) FILTER (WHERE revoked_at IS NULL AND decision='changes_requested') AS changes,
             COUNT(*) FILTER (WHERE revoked_at IS NULL AND expires_at>?4) AS waiting,
             COALESCE(SUM(CASE WHEN revoked_at IS NULL THEN (
-              SELECT COUNT(*) FROM review_feedback f WHERE f.room_id=r.id AND f.project_id=r.project_id
+              SELECT COUNT(*) FROM project_review_feedback f WHERE f.room_id=r.id AND f.project_id=r.project_id
               AND f.version_sha256=r.asset_sha256 AND f.resolved_at IS NULL
             ) END),0) AS unresolved
      FROM review_rooms r WHERE project_id=?1 AND asset_id=?2 AND asset_sha256=?3`

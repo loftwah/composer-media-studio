@@ -985,3 +985,69 @@ test('review rooms expose only selected open notes on the granted project and re
     await client.close();
   }
 });
+
+test('project agent notes survive lost replies, stay out of guest reviews and never change a decision', async t => {
+  const { env, project } = await setup();
+  const projectId = project.id;
+  const cookie = 'studio_session=' + await createSession(env);
+  const path = '/api/projects/' + projectId + '/review-rooms';
+  async function connect(scope) {
+    const token = await flow(env, project, cookie, scope);
+    const client = new Client({ name: 'review-editor', version: '1.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+      requestInit: { headers: { authorization: 'Bearer ' + token } },
+      fetch: (url, init) => worker.fetch(new Request(url, init), env),
+    }));
+    t.after(() => client.close());
+    return client;
+  }
+  const reader = await connect('studio.read');
+  const editor = await connect('studio.read studio.edit');
+  const name = 'studio_add_review_note';
+  assert.equal((await editor.listTools()).tools.find(tool => tool.name === name)?.annotations.readOnlyHint, false);
+  const headers = { cookie, 'content-type': 'application/json' };
+  for (const kind of ['video', 'image']) {
+    const assetId = 'asset_check_' + kind;
+    const sha256 = (kind === 'video' ? 'b' : 'd').repeat(64);
+    await addAsset(env, project, { id: assetId, kind, durationMs: kind === 'video' ? 3000 : null });
+    await env.DB.prepare('UPDATE assets SET sha256=?2,mime=?3 WHERE id=?1')
+      .bind(assetId, sha256, kind === 'video' ? 'video/mp4' : 'image/png').run();
+    const created = await (await call(env, path, { headers, method: 'POST', body: JSON.stringify({ assetId }) })).json();
+    const roomId = created.room.id;
+    const data = { projectId, roomId, sha256, requestId: crypto.randomUUID(), body: 'Private correction',
+      ...(kind === 'video' ? { evidence: 'transcript', atMs: 1030, endMs: 2001 } :
+        { evidence: 'image', region: { x: 0.4, y: 0.1, w: 0.5, h: 0.25 } }) };
+    const save = (changes = {}, client = editor) => client.callTool({ name, arguments: { ...data, ...changes } });
+    assert.equal((await save({}, reader)).isError, true);
+    for (const invalid of [{projectId:'prj_other'}, {sha256:'e'.repeat(64)}, {reviewerName:'Person'},
+      {decision:'approved'}, {atMs:4000}, {region:{x:0.9,y:0.6,w:0.4,h:0.4}}])
+      assert.equal((await save(invalid)).isError, true);
+    const [one, two] = await Promise.all([save(), save()]);
+    assert.ok(one.structuredContent, JSON.stringify(one));
+    assert.deepEqual(one.structuredContent, two.structuredContent);
+    const { feedback } = one.structuredContent;
+    assert.match(feedback.body, kind === 'video' ? /Transcript only/ : /Image/);
+    assert.equal((await save({ body: 'Another correction' })).isError, true);
+    const owner = (await (await call(env, path, { headers })).json()).rooms.find(room => room.id === roomId);
+    assert.deepEqual(owner.feedback, [feedback]);
+    assert.equal(owner.decision, 'awaiting_review');
+    assert.equal(owner.reviewerName, '');
+    const selected = await reader.callTool({name:'studio_list_review_rooms',arguments:{projectId,roomId,noteId:feedback.id}});
+    assert.equal(selected.structuredContent.feedback[0].body, feedback.body);
+    assert.equal(feedback.atMs, data.atMs ?? null);
+    assert.equal(feedback.endMs, data.endMs ?? null);
+    assert.deepEqual(feedback.region, data.region ?? null);
+    const guest = '/api/review/' + created.reviewUrl.split('/').pop();
+    assert.deepEqual((await (await call(env, guest)).json()).room.feedback, []);
+    const page = await call(env, created.reviewUrl);
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(await page.text(), /Private correction/);
+    const resolved = await call(env, path + '/' + roomId + '/feedback/' + feedback.id, {
+      method: 'PATCH', headers, body: JSON.stringify({ resolved: true }),
+    });
+    assert.equal(resolved.status, 200);
+    assert.ok((await save()).structuredContent.feedback.resolvedAt);
+    await env.DB.prepare('UPDATE review_rooms SET revoked_at=1 WHERE id=?1').bind(roomId).run();
+    assert.equal((await save()).isError, true);
+  }
+});

@@ -28,6 +28,7 @@ export {
   revokeReviewRoom,
   rotateReviewRoomToken,
   addReviewFeedback,
+  addAgentReviewNote,
   recordReviewDecision,
   setFeedbackResolved,
   compareReviewRooms,

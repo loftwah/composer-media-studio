@@ -62,6 +62,7 @@ import { createLocalRenderReceipt } from "./lib/local-render-receipts.ts";
 import { createFootageExportReceipt } from "./lib/footage-export-receipts.ts";
 import {
   addReviewFeedback,
+  addAgentReviewNote,
   assertFeedbackAttemptAllowed,
   assertReviewAttemptAllowed,
   compareReviewRooms,
@@ -1168,6 +1169,12 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       if (!/^[a-z0-9_]+$/.test(left) || !/^[a-z0-9_]+$/.test(right))
         throw new HttpError(400, "Choose two saved review versions", "review_compare_invalid");
       return json(await compareReviewRooms(env, project, left, right));
+    }
+    const agentNote = rest?.match(/^review-rooms\/([a-z0-9_]+)\/agent-notes$/);
+    if (agentNote && method === "POST") {
+      if (!scopedAgent?.agentTokenId) throw new HttpError(403, "Use a connected project editor.", "forbidden");
+      const feedback = await addAgentReviewNote(env, project, agentNote[1], await body(request, 16384));
+      return json({ projectId, roomId: agentNote[1], feedback });
     }
     const reviewFeedbackMatch = rest && rest.match(/^review-rooms\/([a-z0-9_]+)\/feedback\/([a-z0-9_]+)$/);
     if (reviewFeedbackMatch && method === "PATCH")

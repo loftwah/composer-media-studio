@@ -626,7 +626,7 @@ export async function listReviewRooms(env: ReviewStorageEnv, project: ProjectRef
   const rooms = rows.results;
   const placeholders = rooms.map((_, index) => `?${index + 2}`).join(",");
   const feedbackRows = await env.DB.prepare(
-    `SELECT * FROM review_feedback WHERE project_id=?1 AND room_id IN (${placeholders}) ORDER BY created_at ASC LIMIT 2000`,
+    `SELECT * FROM project_review_feedback WHERE project_id=?1 AND room_id IN (${placeholders}) ORDER BY created_at ASC LIMIT 2000`,
   )
     .bind(project.id, ...rooms.map((room) => room.id))
     .all<FeedbackRecord>();
@@ -717,11 +717,7 @@ function parseTime(value: unknown, label: string, maxMs: number): number | null 
   return number;
 }
 
-export async function addReviewFeedback(env: ReviewStorageEnv, room: ReviewRoomRecord, input: FeedbackInput | null | undefined): Promise<ReviewFeedbackView> {
-  if (reviewRoomStatus(room) !== "open")
-    throw new HttpError(410, "This review link is no longer open", "review_closed");
-  const reviewerName = text(input?.reviewerName, REVIEW_MAX_REVIEWER_NAME, "Your name");
-  const bodyText = text(input?.body, REVIEW_MAX_FEEDBACK_BODY, "Comment");
+function feedbackLocation(room: ReviewRoomRow, input: FeedbackInput | null | undefined) {
   const duration = Number(room.asset_duration_ms) || 0;
   const maxMs = room.asset_kind === "video" ? (duration > 0 ? duration : 24 * 60 * 60 * 1000) : 0;
   const atMs = parseTime(input?.atMs, "Timecode", maxMs);
@@ -736,6 +732,54 @@ export async function addReviewFeedback(env: ReviewStorageEnv, room: ReviewRoomR
   if (region && room.asset_kind === "video" && atMs === null)
     throw new HttpError(400, "Choose a start time for the point on this video", "review_time_invalid");
 
+  return { atMs, endMs, region };
+}
+
+const evidenceLabels = {
+  image: "Image", transcript: "Transcript only", frames: "Sampled frames only", audio: "Audio only", video: "Video segment",
+};
+
+export async function addAgentReviewNote(env: ReviewStorageEnv, project: ProjectRef, roomId: string,
+  input: FeedbackInput & { sha256: string; requestId: string; evidence: keyof typeof evidenceLabels },
+): Promise<ReviewFeedbackView> {
+  const room = await loadRoom(env, project, roomId);
+  if (reviewRoomStatus(room) !== "open") throw new HttpError(410, "This review room has closed.", "review_closed");
+  if (room.asset_sha256 !== input.sha256) throw new HttpError(409, "Check the saved version before commenting.", "review_version_changed");
+  const { atMs, endMs, region } = feedbackLocation(room, input);
+  if (!Object.hasOwn(evidenceLabels, input.evidence) ||
+      (room.asset_kind === "image" ? input.evidence !== "image" || !region : input.evidence === "image" || atMs === null))
+    throw new HttpError(400, "Choose a point on the image or a time in the video and say what you checked.", "review_evidence_invalid");
+  if (region && (region.x + (region.w ?? 0) > 1 || region.y + (region.h ?? 0) > 1 ||
+      input.evidence === "transcript" || input.evidence === "audio"))
+    throw new HttpError(400, "Mark a region inside an image or frame you inspected.", "review_region_invalid");
+
+  const body = `Agent report · ${evidenceLabels[input.evidence]} · Unverified\n${text(input.body, 1800, "Comment")}`;
+  const location = region ? JSON.stringify(region) : null;
+  // An interrupted editor may reconnect with a different OAuth token.
+  const key = JSON.stringify([project.id, roomId, input.requestId]);
+  const noteId = "agent_" + await sha256Hex(new TextEncoder().encode(key));
+  await env.DB.prepare(`INSERT INTO agent_review_notes
+    (id,room_id,project_id,version_sha256,reviewer_name,body,at_ms,end_ms,region_json,created_at)
+    SELECT ?1,?2,?3,?4,'Studio agent',?5,?6,?7,?8,?9
+    WHERE EXISTS (SELECT 1 FROM review_rooms WHERE id=?2 AND project_id=?3 AND asset_sha256=?4 AND revoked_at IS NULL AND expires_at>?9)
+    AND (SELECT count(*) FROM agent_review_notes WHERE room_id=?2 AND project_id=?3) < ?10
+    ON CONFLICT(id) DO NOTHING`)
+    .bind(noteId, roomId, project.id, input.sha256, body, atMs, endMs, location, now(), REVIEW_MAX_FEEDBACK).run();
+  const row = await env.DB.prepare(`SELECT f.* FROM agent_review_notes f JOIN review_rooms r ON r.id=f.room_id
+    WHERE f.id=?1 AND f.room_id=?2 AND f.project_id=?3 AND r.project_id=f.project_id
+      AND r.revoked_at IS NULL AND r.expires_at>?4`).bind(noteId, roomId, project.id, now()).first<ReviewFeedbackRow>();
+  if (!row) throw new HttpError(409, "Check whether this review room is still open and has space for notes.", "review_note_unavailable");
+  if (row.body !== body || row.at_ms !== atMs || row.end_ms !== endMs || row.region_json !== location)
+    throw new HttpError(409, "This request ID already identifies a different note.", "review_request_conflict");
+  return feedbackView(row);
+}
+
+export async function addReviewFeedback(env: ReviewStorageEnv, room: ReviewRoomRecord, input: FeedbackInput | null | undefined): Promise<ReviewFeedbackView> {
+  if (reviewRoomStatus(room) !== "open")
+    throw new HttpError(410, "This review link is no longer open", "review_closed");
+  const reviewerName = text(input?.reviewerName, REVIEW_MAX_REVIEWER_NAME, "Your name");
+  const bodyText = text(input?.body, REVIEW_MAX_FEEDBACK_BODY, "Comment");
+  const { atMs, endMs, region } = feedbackLocation(room, input);
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM review_feedback WHERE room_id=?1")
     .bind(room.id)
     .first<AttemptCountRow>();
@@ -807,15 +851,16 @@ export async function recordReviewDecision(env: ReviewStorageEnv, room: ReviewRo
 export async function setFeedbackResolved(env: ReviewStorageEnv, project: ProjectRef, roomId: string, feedbackId: string, input: ResolutionInput | null | undefined): Promise<ReviewFeedbackView> {
   if (typeof input?.resolved !== "boolean")
     throw new HttpError(400, "Send resolved as a boolean", "review_resolution_invalid");
-  const row = await env.DB.prepare("SELECT * FROM review_feedback WHERE id=?1 AND room_id=?2 AND project_id=?3")
+  const row = await env.DB.prepare("SELECT * FROM project_review_feedback WHERE id=?1 AND room_id=?2 AND project_id=?3")
     .bind(feedbackId, roomId, project.id)
     .first<ReviewFeedbackRow>();
   if (!row) throw new HttpError(404, "Feedback not found in this review room", "review_feedback_not_found");
   const timestamp = now();
-  await env.DB.prepare("UPDATE review_feedback SET resolved_at=?2,resolved_by=?3 WHERE id=?1 AND room_id=?4 AND project_id=?5")
+  const source = feedbackId.startsWith("agent_") ? "agent_review_notes" : "review_feedback";
+  await env.DB.prepare(`UPDATE ${source} SET resolved_at=?2,resolved_by=?3 WHERE id=?1 AND room_id=?4 AND project_id=?5`)
     .bind(feedbackId, input!.resolved ? timestamp : null, input!.resolved ? "studio-owner" : null, roomId, project.id)
     .run();
-  const updated = await env.DB.prepare("SELECT * FROM review_feedback WHERE id=?1 AND room_id=?2 AND project_id=?3")
+  const updated = await env.DB.prepare("SELECT * FROM project_review_feedback WHERE id=?1 AND room_id=?2 AND project_id=?3")
     .bind(feedbackId, roomId, project.id)
     .first<ReviewFeedbackRow>();
   return feedbackView(updated!);

@@ -249,7 +249,7 @@ export async function attentionIndex(env, projects) {
     `WITH visible AS (SELECT value FROM json_each(?1)), queue AS (
     SELECT project_id,'work' kind,title,due,stage,id,assigned,CASE WHEN outcome='working' AND claim_until<=?2 THEN 'expired' ELSE outcome END AS outcome FROM project_work w WHERE project_id IN visible AND stage!='done' AND ${current}
     UNION ALL SELECT project_id,'brief','Review proposed brief','','waiting','','studio','proposal' FROM project_briefs b WHERE project_id IN visible AND action='propose' AND revision=(SELECT MAX(revision) FROM project_briefs WHERE project_id=b.project_id)
-    UNION ALL SELECT project_id,'notes',count(*),'','','','studio','' FROM review_feedback WHERE project_id IN visible AND resolved_at IS NULL GROUP BY project_id
+    UNION ALL SELECT project_id,'notes',count(*),'','','','studio','' FROM project_review_feedback WHERE project_id IN visible AND resolved_at IS NULL GROUP BY project_id
     UNION ALL SELECT project_id,'jobs',count(*),'','','','studio','' FROM generations WHERE project_id IN visible AND status IN ('admitted','submitting','submitted','running','provider_complete','saving','cancel_requested','unknown') GROUP BY project_id
      ) SELECT * FROM queue ORDER BY outcome IN ('ready','blocked','proposal') DESC,due='',due,project_id LIMIT 300`,
   )
