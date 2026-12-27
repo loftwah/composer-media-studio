@@ -1047,6 +1047,18 @@ test('project agent notes survive lost replies, stay out of guest reviews and ne
     });
     assert.equal(resolved.status, 200);
     assert.ok((await save()).structuredContent.feedback.resolvedAt);
+    if (kind === 'image') {
+      await env.DB.prepare('UPDATE assets SET sha256=?2 WHERE id=?1').bind(assetId, 'f'.repeat(64)).run();
+      assert.equal((await save({ requestId: crypto.randomUUID() })).isError, true);
+      await env.DB.prepare('UPDATE assets SET sha256=?2 WHERE id=?1').bind(assetId, sha256).run();
+      const removed = await call(env, '/api/assets/' + assetId, { method: 'DELETE', headers });
+      assert.equal(removed.status, 200);
+      assert.equal((await call(env, guest)).status, 410);
+      assert.equal((await save({ requestId: crypto.randomUUID() })).isError, true);
+      assert.equal((await save()).isError, true);
+      assert.equal((await env.DB.prepare('SELECT count(*) n FROM agent_review_notes WHERE room_id=?1').bind(roomId).first()).n, 1);
+      assert.equal((await env.DB.prepare('PRAGMA foreign_key_check').all()).results.length, 0);
+    }
     await env.DB.prepare('UPDATE review_rooms SET revoked_at=1 WHERE id=?1').bind(roomId).run();
     assert.equal((await save()).isError, true);
   }

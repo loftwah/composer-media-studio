@@ -758,17 +758,23 @@ export async function addAgentReviewNote(env: ReviewStorageEnv, project: Project
   // An interrupted editor may reconnect with a different OAuth token.
   const key = JSON.stringify([project.id, roomId, input.requestId]);
   const noteId = "agent_" + await sha256Hex(new TextEncoder().encode(key));
+  // Recheck the underlying file in the write itself and when returning a
+  // retry. Removing a file preserves history but closes it to new findings.
+  const pinnedAsset = `JOIN assets a ON a.id=r.asset_id AND a.project_id=r.project_id
+    AND a.deleted_at IS NULL AND a.sha256=r.asset_sha256 AND a.kind=r.asset_kind AND a.mime=r.asset_mime`;
   await env.DB.prepare(`INSERT INTO agent_review_notes
     (id,room_id,project_id,version_sha256,reviewer_name,body,at_ms,end_ms,region_json,created_at)
     SELECT ?1,?2,?3,?4,'Studio agent',?5,?6,?7,?8,?9
-    WHERE EXISTS (SELECT 1 FROM review_rooms WHERE id=?2 AND project_id=?3 AND asset_sha256=?4 AND revoked_at IS NULL AND expires_at>?9)
+    WHERE EXISTS (SELECT 1 FROM review_rooms r ${pinnedAsset}
+      WHERE r.id=?2 AND r.project_id=?3 AND r.asset_sha256=?4 AND r.revoked_at IS NULL AND r.expires_at>?9)
     AND (SELECT count(*) FROM agent_review_notes WHERE room_id=?2 AND project_id=?3) < ?10
     ON CONFLICT(id) DO NOTHING`)
     .bind(noteId, roomId, project.id, input.sha256, body, atMs, endMs, location, now(), REVIEW_MAX_FEEDBACK).run();
   const row = await env.DB.prepare(`SELECT f.* FROM agent_review_notes f JOIN review_rooms r ON r.id=f.room_id
+    ${pinnedAsset}
     WHERE f.id=?1 AND f.room_id=?2 AND f.project_id=?3 AND r.project_id=f.project_id
       AND r.revoked_at IS NULL AND r.expires_at>?4`).bind(noteId, roomId, project.id, now()).first<ReviewFeedbackRow>();
-  if (!row) throw new HttpError(409, "Check whether this review room is still open and has space for notes.", "review_note_unavailable");
+  if (!row) throw new HttpError(409, "Check the saved version, room expiry and note limit.", "review_note_unavailable");
   if (row.body !== body || row.at_ms !== atMs || row.end_ms !== endMs || row.region_json !== location)
     throw new HttpError(409, "This request ID already identifies a different note.", "review_request_conflict");
   return feedbackView(row);
