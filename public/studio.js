@@ -1244,7 +1244,7 @@ function reviewFeedbackItems(room) {
   if (!room.feedback?.length) return '<p class="small">No feedback on this version yet.</p>';
   return `<ul class="review-feedback-owner">${room.feedback.map((item) => `
     <li${item.resolvedAt ? ' class="resolved"' : ""}>
-      <div class="spread"><strong>${esc(item.author)}</strong><span class="small">${esc(reviewWhen(item.createdAt))}${item.resolvedAt ? " · resolved" : ""}</span></div>
+      <div class="spread"><strong>${esc(item.author)}</strong><span class="small">${esc(reviewWhen(item.createdAt))}<span data-resolved-label${item.resolvedAt ? "" : " hidden"}> · resolved</span></span></div>
       ${Number.isFinite(item.atMs)
         ? `<button type="button" class="review-timecode" data-action="review-seek" data-room="${esc(room.id)}" data-ms="${Number(item.atMs)}" ${item.region ? `data-x="${Number(item.region.x)}" data-y="${Number(item.region.y)}"` : ""} aria-label="${item.region ? "Show point at" : "Play this version from"} ${esc(reviewTimecode(item.atMs))}">${esc(reviewTimecode(item.atMs))}${Number.isFinite(item.endMs) ? `–${esc(reviewTimecode(item.endMs))}` : ""}</button>`
         : ""}
@@ -1254,8 +1254,9 @@ function reviewFeedbackItems(room) {
           ? `<span class="review-point">Point ${Math.round(Number(item.region.x) * 100)}% across, ${Math.round(Number(item.region.y) * 100)}% down</span>`
           : ""}
       <p>${esc(item.body)}</p>
-      ${!item.resolvedAt && state.session?.actions.includes("edit") ? `<button type="button" class="secondary" data-action="review-task" data-room="${esc(room.id)}" data-id="${esc(item.id)}">Draft task from note</button>` : ""}
-      <button type="button" class="quiet" data-action="review-resolve" data-room="${esc(room.id)}" data-id="${esc(item.id)}" data-resolved="${item.resolvedAt ? "1" : "0"}">${item.resolvedAt ? "Reopen note" : "Mark resolved"}</button>
+      ${state.session?.actions.includes("edit") ? `
+        <span data-review-draft${item.resolvedAt ? " hidden" : ""}><button type="button" class="secondary" data-action="review-task" data-room="${esc(room.id)}" data-id="${esc(item.id)}">Draft task from note</button></span>
+        <button type="button" class="quiet" data-action="review-resolve" data-room="${esc(room.id)}" data-id="${esc(item.id)}" data-resolved="${item.resolvedAt ? "1" : "0"}">${item.resolvedAt ? "Reopen note" : "Mark resolved"}</button>` : ""}
     </li>`).join("")}</ul>`;
 }
 
@@ -2361,13 +2362,29 @@ async function handleAction(action, element, keyboard = false) {
       return;
     }
     case "review-resolve": {
-      const resolved = element.dataset.resolved !== "1";
-      const result = await api(`/api/projects/${state.projectId}/review-rooms/${encodeURIComponent(element.dataset.room)}/feedback/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ resolved }) });
+      if (element.hasAttribute("aria-busy")) return;
       const room = state.reviewRooms?.find((item) => item.id === element.dataset.room);
       const feedback = room?.feedback?.find((item) => item.id === id);
-      if (feedback) Object.assign(feedback, result.feedback);
-      render();
-      notify(resolved ? "Feedback marked resolved." : "Feedback reopened.");
+      if (!feedback) return;
+      element.setAttribute("aria-busy", "true");
+      try {
+        const result = await api(`/api/projects/${state.projectId}/review-rooms/${encodeURIComponent(room.id)}/feedback/${encodeURIComponent(id)}`, {
+          method: "PATCH", body: JSON.stringify({ resolved: !feedback.resolvedAt }),
+        });
+        Object.assign(feedback, result.feedback);
+        if (!element.isConnected) return;
+        // Rebuilding the inbox closes every preview, rewinds video and drops focus.
+        const resolved = Boolean(feedback.resolvedAt);
+        const row = element.closest("li");
+        row.classList.toggle("resolved", resolved);
+        row.querySelector("[data-resolved-label]").hidden = !resolved;
+        row.querySelector("[data-review-draft]").hidden = resolved;
+        element.dataset.resolved = resolved ? "1" : "0";
+        element.textContent = resolved ? "Reopen note" : "Mark resolved";
+        notify(resolved ? "Feedback marked resolved." : "Feedback reopened.");
+      } finally {
+        element.removeAttribute("aria-busy");
+      }
       return;
     }
     case "review-point": {
