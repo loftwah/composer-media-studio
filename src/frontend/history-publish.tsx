@@ -47,28 +47,31 @@ const money = (micro: number) => {
       ? `$${value.toFixed(3)}`
       : `$${value.toFixed(2)}`;
 };
-const date = (timestamp: string | number) =>
+type Formats = { date?: Intl.DateTimeFormat; time?: Intl.DateTimeFormat };
+const date = (timestamp: string | number, formats: Formats = {}) =>
   timestamp
-    ? new Intl.DateTimeFormat(undefined, {
+    ? (formats.date ??= new Intl.DateTimeFormat(undefined, {
         day: "numeric",
         month: "short",
         year: "numeric",
-      }).format(new Date(timestamp))
+      })).format(new Date(timestamp))
     : "";
-const time = (timestamp: string | number) =>
+const time = (timestamp: string | number, formats: Formats) =>
   timestamp
-    ? new Intl.DateTimeFormat(undefined, {
+    ? (formats.time ??= new Intl.DateTimeFormat(undefined, {
         hour: "numeric",
         minute: "2-digit",
-      }).format(new Date(timestamp))
+      })).format(new Date(timestamp))
     : "";
 
 function JobCard({
   job,
+  when,
   asset,
   model,
 }: {
   job: GenerationV1;
+  when: string;
   asset?: MediaAssetV1;
   model?: ModelV1;
 }) {
@@ -82,7 +85,7 @@ function JobCard({
           <span className={`status ${tone}`}>{label}</span>
           <strong>{model?.label ?? (job.model === "kling-o1-restyle" ? "Kling O1 footage edit" : job.model)}</strong>
           <span className="small">
-            {job.kind} · {date(job.createdAt)} {time(job.createdAt)}
+            {job.kind} · {when}
           </span>
         </div>
         <span className="small">
@@ -186,6 +189,7 @@ function JobCard({
 }
 
 export function History({ generations, assets, models }: HistoryProps) {
+  const formats: Formats = {};
   const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
   const modelsById = new Map(models.map((model) => [model.id, model]));
   return (
@@ -215,6 +219,7 @@ export function History({ generations, assets, models }: HistoryProps) {
           <JobCard
             key={job.id}
             job={job}
+            when={`${date(job.createdAt, formats)} ${time(job.createdAt, formats)}`}
             asset={job.assetId ? assetsById.get(job.assetId) : undefined}
             model={modelsById.get(job.model)}
           />

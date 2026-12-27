@@ -167,9 +167,9 @@ function bytesLabel(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function dateLabel(timestamp) {
+function dateLabel(timestamp, formats = {}) {
   if (!timestamp) return "";
-  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(new Date(timestamp));
+  return (formats.date ??= new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" })).format(new Date(timestamp));
 }
 
 function stillExtension(mime) {
@@ -178,9 +178,9 @@ function stillExtension(mime) {
   return "jpg";
 }
 
-function timeLabel(timestamp) {
+function timeLabel(timestamp, formats = {}) {
   if (!timestamp) return "";
-  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(timestamp));
+  return (formats.time ??= new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })).format(new Date(timestamp));
 }
 
 function statusChip(status) {
@@ -1613,17 +1613,19 @@ function renderEstimate(variant) {
 }
 
 function historyView() {
+  // Reuse the browser defaults only for this render.
+  const formats = {};
   const generations = state.project.generations;
   return `
     <div class="spread"><h2 style="margin:0">Generation history</h2><button class="button secondary" data-action="tab" data-tab="create">New request</button></div>
     <p class="small">Saved results live in the library. Failed and unknown outcomes keep their exact request, cost state and recovery options.</p>
     <div class="stack" style="margin-top:0.8rem">
       ${generations.length === 0 ? `<div class="card"><p style="margin:0">No requests yet.</p></div>` : ""}
-      ${generations.map(jobCard).join("")}
+      ${generations.map(job => jobCard(job, formats)).join("")}
     </div>`;
 }
 
-function jobCard(generation) {
+function jobCard(generation, formats = {}) {
   const model = modelById(generation.model);
   const label = generation.modelLabel ?? model?.label ?? (generation.model === "kling-o1-restyle" ? "Kling O1 footage edit" : generation.model);
   const asset = state.project.assets.find((item) => item.id === generation.assetId);
@@ -1632,7 +1634,7 @@ function jobCard(generation) {
   const canRetrySave = ["provider_complete", "saving"].includes(generation.status);
   return `<article class="job" data-job="${esc(generation.id)}">
     <header>
-      <div class="row">${statusChip(generation.status)}<strong>${esc(label)}</strong><span class="small">${esc(generation.kind)} · ${dateLabel(generation.createdAt)} ${timeLabel(generation.createdAt)}</span></div>
+      <div class="row">${statusChip(generation.status)}<strong>${esc(label)}</strong><span class="small">${esc(generation.kind)} · ${dateLabel(generation.createdAt, formats)} ${timeLabel(generation.createdAt, formats)}</span></div>
       <span class="small">Estimated allocation: ${money(generation.costAllocatedMicro ?? generation.costEstimateMicro)}</span>
     </header>
     ${generation.modelRetired ? `<p class="small">This saved job used a retired model. Its record and result are unchanged. Choose a current model for new work.</p>` : ""}
