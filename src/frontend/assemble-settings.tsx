@@ -1,3 +1,4 @@
+import { indexStoryboardAssets, type StoryboardAssets } from "./assemble-assets";
 import { LocalRenderer } from "./local-render-ui";
 import { PromoBriefs } from "./promo-briefs";
 import { MAX_SHOTS, MAX_SHOT_MS, MAX_TOTAL_MS, hasStoryboardDuration, shotRange } from "../../public/shot-trims.js";
@@ -63,7 +64,7 @@ function CompositionCard({
   onAssetSaved,
   composition,
   generations,
-  assets,
+  storyboardAssets,
   assemblyCost,
   socialCost,
   latestRevision,
@@ -73,7 +74,7 @@ function CompositionCard({
   onAssetSaved: (asset: MediaAssetV1) => void;
   composition: CompositionV1;
   generations: ComposeGenerationV1[];
-  assets: MediaAssetV1[];
+  storyboardAssets: StoryboardAssets;
   assemblyCost: number;
   socialCost: number;
   latestRevision: number | null;
@@ -121,7 +122,7 @@ function CompositionCard({
         </p>
       )}
       <details><summary>Review saved shot timings</summary><ol>{composition.shots.map((shot, index) => {
-        const asset = assets.find((item) => item.id === shot.assetId);
+        const asset = storyboardAssets.all.get(shot.assetId);
         const range = shotRange(shot, asset);
         return <li key={`${shot.assetId}-${index}`}>{asset?.title ?? "Unavailable clip"}: {range ? `${range.start}–${range.end} ms of ${asset!.durationMs} ms` : "unavailable or invalid range"}</li>;
       })}</ol></details>
@@ -154,7 +155,7 @@ function CompositionCard({
         </button>
       </div>
       {hasTrims && <p className="small">Paid provider rendering cannot preserve these trims. Use the local MP4 renderer below.</p>}
-      <LocalRenderer projectId={projectId} composition={composition} assets={assets} canEdit={canEdit} onAssetSaved={onAssetSaved} />
+      <LocalRenderer projectId={projectId} composition={composition} storyboardAssets={storyboardAssets} canEdit={canEdit} onAssetSaved={onAssetSaved} />
       <div className="render-list">
         {renders.length === 0 && (
           <p className="small" style={{ margin: 0 }}>
@@ -162,7 +163,7 @@ function CompositionCard({
           </p>
         )}
         {renders.map((g) => {
-          const asset = assets.find((a) => a.id === g.assetId);
+          const asset = g.assetId == null ? undefined : storyboardAssets.all.get(g.assetId);
           const [tone, label] = labels[g.status] ?? ["", g.status];
           return (
             <div className="render-row" data-job={g.id} key={g.id}>
@@ -284,6 +285,8 @@ export function Assemble({
   const total = chosen.reduce((sum, a) => sum + (shotRange(compose.shotTrims[a.id] ?? {}, a)?.durationMs ?? 0), 0);
   const mixedBed = audio.find((asset) => asset.id === compose.audioAssetId);
   const staleBed = Boolean(compose.audioAssetId && (!mixedBed?.durationMs || Math.abs(mixedBed.durationMs - total) > 100));
+  const showStoryboards = !production || production.kind === "song";
+  const storyboardAssets = indexStoryboardAssets(showStoryboards && compositions.length ? assets : []);
   const latestByPlan = new Map<string, number>();
   for (const composition of compositions) {
     const plan = composition.originSongPlan;
@@ -303,7 +306,7 @@ export function Assemble({
       {(!production || production.kind === "song") && <SongPlans shotModels={shotModels} canPublish={canPublish} requestedId={production?.id} key={projectId} projectId={projectId} assets={assets} canEdit={canEdit} onStoryboard={onSongStoryboard} onAssetSaved={onAssetSaved} onSceneTakeDraft={onSceneTakeDraft} generations={generations} />}
       {(!production || production.kind === "promo") && <PromoBriefs requestedId={production?.id} key={`promo-${projectId}`} projectId={projectId} canEdit={canEdit} onVoiceDraft={onVoiceDraft} desk={{ assets, compositions, generations }} />}
       {(!production || production.kind === "footage") && <FootagePlans requestedId={production?.id} key={`footage-${projectId}`} projectId={projectId} assets={assets} canEdit={canEdit} onAssetSaved={onAssetSaved} />}
-      {(!production || production.kind === "song") && <>
+      {showStoryboards && <>
       <div className="spread">
         <h2 style={{ margin: 0 }}>Storyboard and assembly</h2>
         <span className="small">
@@ -630,7 +633,7 @@ export function Assemble({
             onAssetSaved={onAssetSaved}
             composition={c}
             generations={generations}
-            assets={assets}
+            storyboardAssets={storyboardAssets}
             assemblyCost={assemblyCost}
             socialCost={socialCost}
             latestRevision={c.originSongPlan ? latestByPlan.get(c.originSongPlan.id) ?? null : null}
