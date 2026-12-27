@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parseStudioHash } from '../public/studio-route.js';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import worker from '../src/worker.mjs';
 import { savedScene, reviseScene } from '../src/lib/scene-plan.ts';
@@ -913,6 +914,18 @@ test('review rooms expose only selected open notes on the granted project and re
       assert.doesNotMatch(JSON.stringify(list), /Hold this detail|Private reviewer|decision|reviewUrl/);
       const selected = await read({ roomId });
       assert.equal(selected.structuredContent.room.sha256, hash);
+      const { reviewPath, assetPath } = selected.structuredContent.room;
+      assert.deepEqual(parseStudioHash(new URL(reviewPath, base).hash),
+        { view: 'project', projectId, tab: 'review' });
+      assert.deepEqual(parseStudioHash(new URL(assetPath, base).hash),
+        { view: 'asset', projectId, assetId });
+      const one = { roomId, noteId: feedback.id };
+      assert.deepEqual((await read(one)).structuredContent.feedback, selected.structuredContent.feedback);
+      assert.equal((await read({ noteId: feedback.id })).isError, true);
+      assert.equal((await read({ openOnly: true })).isError, true);
+      assert.equal((await read({ ...one, openOnly: true })).isError, true);
+      assert.equal((await read({ ...one, offset: 0 })).isError, true);
+      assert.equal((await read({ ...one, projectId: 'prj_other' })).isError, true);
       const { author, ...note } = feedback;
       assert.equal(author, 'Private reviewer');
       assert.deepEqual(selected.structuredContent.feedback, [note]);
@@ -934,12 +947,34 @@ test('review rooms expose only selected open notes on the granted project and re
         assert.equal(second.feedback.length, 1);
         assert.equal(second.nextOffset, null);
         assert.equal(new Set([...first.feedback, ...second.feedback].map(row => row.id)).size, 11);
+        const open = (await read({ roomId, openOnly: true })).structuredContent;
+        assert.equal(open.nextOffset, 10);
+        const changed = await call(env, path + '/' + roomId + '/feedback/' + feedback.id, {
+          method: 'PATCH', headers: { cookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ resolved: true }),
+        });
+        assert.equal(changed.status, 200);
+        const tail = (await read({ roomId, openOnly: true, offset: open.nextOffset })).structuredContent;
+        assert.deepEqual(tail.feedback, second.feedback);
+        assert.equal(tail.nextOffset, null);
+        const todo = (await read({ roomId, openOnly: true })).structuredContent;
+        assert.equal(todo.feedback.length, 10);
+        assert.equal(todo.room.unresolvedCount, 10);
+        assert.equal(todo.nextOffset, null);
+        assert.doesNotMatch(JSON.stringify(todo), /Hold this detail/);
+        const checked = (await read(one)).structuredContent;
+        assert.equal(checked.feedback.length, 1);
+        assert.ok(checked.feedback[0].resolvedAt);
+        assert.equal(checked.feedback[0].atMs, 1537);
+        assert.doesNotMatch(JSON.stringify(checked), /More notes|Private reviewer/);
+        assert.deepEqual((await read({ roomId, noteId: 'rvf_missing' })).structuredContent.feedback, []);
         await env.DB.prepare('UPDATE review_rooms SET revoked_at=?1 WHERE id=?2').bind(Date.now(), roomId).run();
       } else {
         await env.DB.prepare('UPDATE review_rooms SET expires_at=1 WHERE id=?1').bind(roomId).run();
       }
       assert.deepEqual((await read()).structuredContent.rooms, []);
       const hidden = await read({ roomId });
+      assert.deepEqual((await read(one)).structuredContent, hidden.structuredContent);
       assert.deepEqual(hidden.structuredContent, (await read({ roomId: 'rev_unknown' })).structuredContent);
       assert.equal(hidden.structuredContent.unavailable, true);
       assert.doesNotMatch(JSON.stringify(hidden), /Private reviewer|Hold this detail/);
