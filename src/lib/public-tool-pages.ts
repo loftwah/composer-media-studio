@@ -1,6 +1,5 @@
 // MIT. Signed-out public utility pages: the browser-local media tool
-// shells, the help page and the 404 shell. Moved verbatim out of ui.mjs for
-// #198; the rendered bytes are unchanged. page-head.ts owns the shared document
+// shells, the help page and the 404 shell. Moved out of ui.mjs for #198. page-head.ts owns the shared document
 // chrome, and util.mjs supplies escapeHtml. The tool routes' response
 // assembly is also owned here so the Worker only supplies the current revision.
 
@@ -19,29 +18,33 @@ export interface HelpPageOptions {
   storyUrl?: string | null;
 }
 
+function toolLoading(fallback: string) {
+  return `<p role="status" class="tool-loading">Opening on this device…</p><noscript><p>${escapeHtml(fallback)}</p></noscript><a href="/">Media Studio home</a>`;
+}
+
 export function audioTrimPage({ revision = "dev" }: RevisionOptions = {}) {
   return `${head({ title: "Trim a song — Media Studio", description: "Trim audio privately on your device and save a WAV.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
-<body><div id="audio-trim"><main id="main"><h1>Trim a song</h1><p>JavaScript is required to trim audio on your device.</p></main></div><script type="module" src="/audio-trim.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
+<body><div id="audio-trim"><main id="main"><h1>Trim a song</h1>${toolLoading("JavaScript is required to trim audio on your device.")}</main></div><script type="module" src="/audio-trim.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
 }
 
 export function audioComparePage({ revision = "dev" }: RevisionOptions = {}) {
   return `${head({ title: "Compare two WAVs — Media Studio", description: "Listen to two WAVs at the same playhead. Both stay on this device.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
-<body><div id="audio-compare"><main id="main"><h1>Compare two WAVs</h1><p>JavaScript is required to compare both files on this device.</p><a href="/tools/audio-trim">Audio Trim</a></main></div><script type="module" src="/audio-compare.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
+<body><div id="audio-compare"><main id="main"><h1>Compare two WAVs</h1>${toolLoading("JavaScript is required to compare both files on this device.")} · <a href="/tools/audio-trim">Audio Trim</a></main></div><script type="module" src="/audio-compare.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
 }
 
 export function imagesPage({ revision = "dev" }: RevisionOptions = {}) {
   return `${head({ title: "Image tools — Media Studio", description: "Resize, crop, convert, batch export and inspect image metadata privately on your device.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
-<body><div id="images" data-studio-revision="${escapeHtml(revision)}"><main id="main"><h1>Image tools</h1><p>JavaScript is required to resize, crop, convert and inspect images on your device.</p></main></div><script type="module" src="/images.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
+<body><div id="images" data-studio-revision="${escapeHtml(revision)}"><main id="main"><h1>Image tools</h1>${toolLoading("JavaScript is required to resize, crop, convert and inspect images on your device.")}</main></div><script type="module" src="/images.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
 }
 
 export function videoClipPage({ revision = "dev" }: RevisionOptions = {}) {
   return `${head({ title: "Clip and frame a video — Media Studio", description: "Trim and frame video, and preview your own captions on this device.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
-<body><div id="video-clip"><main id="main"><h1>Clip and frame a video</h1><p>JavaScript is required to edit video on your device.</p></main></div><script type="module" src="/video-clip.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
+<body><div id="video-clip"><main id="main"><h1>Clip and frame a video</h1>${toolLoading("JavaScript is required to edit video on your device.")}</main></div><script type="module" src="/video-clip.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
 }
 
 export function addMusicPage({ revision = "dev" }: RevisionOptions = {}) {
   return `${head({ title: "Add music to a video — Media Studio", description: "Add music to video privately on your device.", extra: `<link rel="stylesheet" href="/creative/home.css?v=${encodeURIComponent(revision)}">` })}
-<body><div id="add-music"><main id="main"><h1>Add music to a video</h1><p>JavaScript is required to edit video on your device.</p></main></div><script type="module" src="/add-music.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
+<body><div id="add-music"><main id="main"><h1>Add music to a video</h1>${toolLoading("JavaScript is required to edit video on your device.")}</main></div><script type="module" src="/add-music.js?v=${encodeURIComponent(revision)}"></script></body></html>`;
 }
 
 export function notFoundPage() {

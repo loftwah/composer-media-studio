@@ -204,16 +204,16 @@ export function publicGallery({
   ${home ? studioRibbon : ""}
   <div class="gallery-intro-copy">
     <h1>${home ? "Make the next cut." : "Media Studio gallery"}</h1>
-    <p>${home ? "Edit an image, cut a clip or trim a track in your browser." : "Watch films, see images and listen to audio published from Media Studio."}</p>
-    ${home ? `<div class="gallery-actions">
-      <a class="button" href="/gallery">Explore the gallery</a>
-      <a class="button secondary" href="/studio">Open Studio</a>
-    </div>` : ""}
+    <p>${home ? "Edit files on this device without signing in. Open Studio for private projects." : "Watch films, see images and listen to audio published from Media Studio."}</p>
   </div>
   ${home ? `<nav class="studio-workbench-links" aria-label="Start editing">
     <a href="/tools/images"><strong>Edit an image</strong>${toolMark('<rect x="10" y="10" width="32" height="32" rx="6"/><path d="M10 34l9-10 8 8 6-6 9 9"/><circle cx="31" cy="19" r="3"/>')}<span>Crop, resize or export a social kit.</span><b aria-hidden="true">↗</b></a>
     <a href="/tools/video-clip"><strong>Cut a clip</strong>${toolMark('<rect x="6" y="10" width="40" height="32" rx="5"/><path d="M6 17h40M6 35h40M16 10v7m10-7v7m10-7v7M16 35v7m10-7v7m10-7v7"/><path fill="currentColor" d="M22 22v8l8-4z"/>')}<span>Trim footage, add captions or save a frame.</span><b aria-hidden="true">↗</b></a>
     <a href="/tools/audio-trim"><strong>Trim audio</strong>${toolMark('<path d="M6 22v8m6-14v20m7-26v32m7-22v12m7-18v24m7-21v18m6-11v4"/>')}<span>Keep the part of the track you need.</span><b aria-hidden="true">↗</b></a>
+    <div class="studio-pair-tools">
+      <a href="/tools/add-music">Add music to a video</a>
+      <a href="/tools/audio-compare">Compare two WAVs</a>
+    </div>
   </nav>` : ""}
   ${studioShowcase || heroArtwork}
 </section>
@@ -227,7 +227,7 @@ ${studioLead ? `<nav class="studio-example-links" aria-label="Try the tools with
 </nav>` : ""}
 ${home ? `<nav class="gallery-tool-links" aria-label="Media Studio tools">
   <div><a href="/tools/images#pdf">Make a PDF for Paperwork <span aria-hidden="true">→</span></a>
-    <p class="small">On a phone or desktop, try two images first. Reorder them and save a PDF. Larger batches and physical phones still need testing.</p></div>
+    <p class="small">Put your images in page order and save a PDF.</p></div>
   ${buildUrl ? `<a href="${escapeHtml(buildUrl)}">Build your own studio <span aria-hidden="true">→</span></a>` : ""}
   ${storyUrl ? `<a href="${escapeHtml(storyUrl)}">Read the story <span aria-hidden="true">→</span></a>` : ""}
 </nav>` : ""}

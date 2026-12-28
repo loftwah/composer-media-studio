@@ -157,3 +157,20 @@ test("comparison is scoped to valid image rows in one public result page", () =>
   assert.match(panel,/A &lt;title&gt;/);
   assert.doesNotMatch(panel,/other|<title>/);
 });
+
+test("public entry separates all five local tools from one private Studio link", async () => {
+  const home = publicGallery({ home: true });
+  assert.equal(home.match(/href="\/studio"/g)?.length, 1);
+  const tools = await import("../src/lib/public-tool-pages.ts");
+  for (const [path, render] of [
+    ["images", tools.imagesPage], ["video-clip", tools.videoClipPage],
+    ["add-music", tools.addMusicPage], ["audio-trim", tools.audioTrimPage],
+    ["audio-compare", tools.audioComparePage],
+  ]) {
+    assert.ok(home.includes(`href="/tools/${path}"`));
+    const shell = render();
+    assert.match(shell, /<noscript><p>JavaScript is required/);
+    assert.doesNotMatch(shell.replace(/<noscript>.*?<\/noscript>/g, ""), /JavaScript is required/);
+    assert.match(shell, /role="status".*Opening on this device/);
+  }
+});

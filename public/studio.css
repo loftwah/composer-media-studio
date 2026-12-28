@@ -636,7 +636,7 @@ dialog h2 { margin: 0; }
   padding: 0;
   gap: .75rem;
 }
-.studio-workbench-links a {
+.studio-workbench-links > a {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
@@ -795,7 +795,7 @@ body .trim-work > * { min-width: 0; max-width: 100%; }
   .public-gallery--home .studio-showcase-lead .gallery-hero-art img { max-height: max(17rem, 46vh); }
 }
 @media (max-width: 760px) {
-  .studio-workbench-links a {
+  .studio-workbench-links > a {
     text-align: center;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
@@ -864,7 +864,7 @@ body .creative-home .creative-local-tools a:is(:focus-visible,:hover) {
 }
 .studio-workbench-links a:is(:focus-visible,:hover) span { color: #120623; }
 @media (min-width: 761px) {
-  .studio-workbench-links a { min-height: 6rem; }
+  .studio-workbench-links > a { min-height: 6rem; }
 }
 @media (max-width: 760px) {
   .studio-workbench-links a strong { color: var(--tool-light); }
@@ -963,7 +963,7 @@ body .creative-stage-copy { padding: clamp(1.15rem, 2vw, 2rem); }
   .public-gallery--home .gallery-intro--tools { background: #13072e; }
   body .studio-workbench-links a, body .creative-local-tools, body .gallery-hero-art { background: #251251; }
   .public-gallery--home .gallery-intro h1 { text-shadow: none; }
-  .site-header, dialog, .studio-workbench-links a { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .site-header, dialog, .studio-workbench-links > a { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* Selection lives on the fill. Preserve keyboard cues even over artwork. */
@@ -1128,3 +1128,30 @@ input::file-selector-button {
 .scene-picker { position:relative; min-width:0 }
 .scene-picker select { appearance:none; padding-inline:12px 36px }
 .scene-picker::after { content:""; position:absolute; top:42%; right:16px; width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); pointer-events:none }
+
+
+/* These two tools work with a pair of files, below the single-file edits. */
+.studio-workbench-links .studio-pair-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .25rem 1.25rem;
+}
+.studio-workbench-links .studio-pair-tools a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .35rem .65rem;
+  font-size: .9rem;
+  font-weight: 700;
+  text-underline-offset: .25em;
+  border-radius: .5rem;
+  background: #180c40;
+  color: white;
+}
+.studio-workbench-links .studio-pair-tools a:is(:hover, :focus-visible) {
+  color: #180c40;
+  background: #9beeff;
+}
+@media (scripting: none) { .tool-loading { display: none; } }
