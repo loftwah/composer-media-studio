@@ -12,6 +12,7 @@ import { encodeWav } from "../../public/wav.js";
 import { AudioCutList } from "./audio-cut-list";
 import { copySlice } from "./audio-cuts";
 import { LOW_CUT_HZ } from "./audio-trim-low-cut";
+import { moveSelection } from "./move-selection";
 import "./audio-trim.css";
 
 const MAX_BYTES = 16 * 1024 * 1024;
@@ -98,6 +99,18 @@ function AudioTrim() {
     track.pause();
     track.currentTime = value;
     setPosition(value);
+  }
+
+  const span = end - start;
+  const movable = valid && length - span >= .01;
+  const lastTick = movable ? Math.ceil((length - span) * 100 - 1e-8) : 0;
+  function moveCut(target: number) {
+    const next = moveSelection(start, end, length, target);
+    if (!next || locked || looping) return;
+    seek(next.start);
+    setStart(next.start);
+    setEnd(next.end);
+    setMessage("");
   }
 
   function selectTenSeconds() {
@@ -363,6 +376,24 @@ function AudioTrim() {
           <span>{looping ? "Loop" : "Playhead"} {position.toFixed(2)} s</span>
           <strong>{valid ? (end - start).toFixed(2) + " s selected" : "Check start and end"}</strong>
         </div>
+        <div className="trim-shuttle" role="group" aria-label="Move the cut without changing its length">
+          <button className="secondary" disabled={!movable || locked || looping || start <= 0}
+            onClick={() => moveCut(start - span)} aria-label="Previous cut" title="Move back one selection length">
+            <svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 1h2v14H2zM18 1v14L6 8z"/></svg>
+          </button>
+          <label>Move selection
+            <span>{valid ? `${start.toFixed(2)} – ${end.toFixed(2)} s` : "Check times"}</span>
+            <input type="range" min={0} max={lastTick || 1} step={1}
+              disabled={!movable || locked || looping} aria-label="Move selection"
+              aria-valuetext={valid ? `${start.toFixed(2)} to ${end.toFixed(2)} seconds` : "Check times"}
+              value={movable ? (end === length ? lastTick : Math.round(start * 100)) : 0}
+              onChange={event => moveCut(+event.currentTarget.value / 100)}/>
+          </label>
+          <button className="secondary" disabled={!movable || locked || looping || end >= length}
+            onClick={() => moveCut(start + span)} aria-label="Next cut" title="Move forward one selection length">
+            <svg viewBox="0 0 20 16" aria-hidden="true"><path d="M16 1h2v14h-2zM2 1v14l12-7z"/></svg>
+          </button>
+        </div>
         <label className="trim-low-cut">
           <input type="checkbox" checked={sound.muted} onChange={e => sound.change(e.target.checked)}/>
           Mute previews only
@@ -379,7 +410,7 @@ function AudioTrim() {
             {looping ? "Stop loop" : "Loop selection"}
           </button>
         </div>
-        <p className="trim-note">Tap the waveform or use the arrow keys to place the playhead. Set the start and end, then loop the clip to hear your fades and low cut.</p>
+        <p className="trim-note">Tap the waveform or use the arrow keys to place the playhead. Set the start and end. Move selection slides both together. Use the side buttons to skip by the length of your cut.</p>
         <div className="trim-fields">
           <label>Start (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(start) ? "" : start} onChange={e => change(setStart,e.target.value)} /></label>
           <label>End (seconds)<input type="number" min="0" max={buffer.duration} step="0.01" disabled={importing || busy || loadingExample} value={Number.isNaN(end) ? "" : end} onChange={e => change(setEnd,e.target.value)} /></label>
