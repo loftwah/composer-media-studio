@@ -47,10 +47,80 @@ function CheckFile({ project }: { project: string }) {
   </details>;
 }
 
+function Thumbnail({ file, previews }: { file: FileItem; previews: boolean }) {
+  const [unavailable, setUnavailable] = useState(false);
+  if (unavailable) return <b>Image unavailable</b>;
+  const id = encodeURIComponent(file.id);
+  const original = "/api/assets/" + id + "/file";
+  return <img loading="lazy" alt=""
+    src={previews && file.preview ? "/api/studio/assets/" + id + "/preview" : original}
+    onError={event => {
+      if (event.currentTarget.getAttribute("src") === original) setUnavailable(true);
+      else event.currentTarget.src = original;
+    }}/>;
+}
+
+function FilePreview({ file }: { file: FileItem }) {
+  const [failed, setFailed] = useState(false);
+  const props = {
+    src: "/api/assets/" + encodeURIComponent(file.id) + "/file",
+    onError: () => setFailed(true),
+  };
+  return <div className="cue-screen">
+    {failed ? <div role="alert">Preview unavailable. <button onClick={() => setFailed(false)}>Try again</button></div>
+      : file.kind === "image" ? <img {...props} alt={file.caption || file.title}/>
+      : file.kind === "audio" ? <audio {...props} controls preload="metadata" aria-label={file.title}/>
+      : <video {...props} controls playsInline preload="metadata" aria-label={file.title}/>}
+  </div>;
+}
+
+function PreviewDeck({ items, initial, dismiss }: {
+  items: FileItem[]; initial: number; dismiss: () => void;
+}) {
+  const [index, select] = useState(initial);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const file = items[index];
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  function step(by: number) {
+    select(position => (position + by + items.length) % items.length);
+  }
+  return <dialog className="cue-deck" aria-label="Media preview" ref={dialog} onClose={dismiss}
+    onKeyDown={event => {
+      if (event.target instanceof HTMLMediaElement || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        step(event.key === "ArrowRight" ? 1 : -1);
+      }
+    }}>
+    <header>
+      <div aria-live="polite" aria-atomic="true">
+        <small>{index + 1} / {items.length} on this page · {file.name}</small>
+        <strong title={file.title || file.id}>{file.title || file.id}</strong>
+      </div>
+      <button className="secondary" onClick={() => dialog.current?.close()}>Close</button>
+    </header>
+    <FilePreview key={file.id} file={file}/>
+    <footer>
+      <button className="secondary" disabled={items.length === 1} onClick={() => step(-1)} aria-keyshortcuts="ArrowLeft">Previous</button>
+      <button className="secondary" disabled={items.length === 1} onClick={() => step(1)} aria-keyshortcuts="ArrowRight">Next</button>
+      <a className="button" href={assetPath(file)} onClick={() => dialog.current?.close()}>Open file</a>
+    </footer>
+  </dialog>;
+}
+
+function assetPath(file: FileItem) {
+  return "#/a/" + encodeURIComponent(file.project_id) + "/" + encodeURIComponent(file.id);
+}
+
 export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
   const [params, update] = useState(() => new URLSearchParams(location.search));
   const [result, show] = useState<{ previews: boolean; items: FileItem[]; total: number } | null>();
   const [list, toggle] = useState(false);
+  const [preview, setPreview] = useState<number | null>(null);
   const offset = Number(params.get("offset")) || 0;
   function change(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -62,6 +132,7 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
     saved.delete("q");
     if(next.has("q")) saved.delete("offset");
     history.replaceState(history.state, "", "/?" + saved);
+    setPreview(null);
     show(undefined);
     update(next);
   }
@@ -89,36 +160,44 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
       <select aria-label="Studio" value={params.get("project") ?? ""} onChange={e=>change("project",e.target.value)}>
         <option value="">All studios</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-      <select aria-label="Media type" value={params.get("kind") ?? ""} onChange={e=>change("kind",e.target.value)}>
-        <option value="">All types</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option>
-      </select>
       <button className="secondary" onClick={()=>toggle(!list)}>{list?"Grid view":"List view"}</button>
+      <div role="group" aria-label="Media type" className="media-kinds">
+        {Object.entries({ "": "All", image: "Images", video: "Videos", audio: "Audio" }).map(([kind, label]) =>
+          <button key={kind} aria-pressed={(params.get("kind") ?? "") === kind}
+            onClick={() => change("kind", kind)}>{label}</button>)}
+      </div>
     </div>
-    <div className="row">
-      <button className="secondary" aria-pressed={params.get("q")==="is:duplicate"}
-        onClick={()=>change("q",params.get("q")==="is:duplicate"?"":"is:duplicate")}>
-        {params.get("q")==="is:duplicate"?"Show all files":"Find copies"}
-      </button>
-      <small>Copies share a saved fingerprint within the selected studios. Check the original before reuse.</small>
-    </div>
-    <CheckFile key={params.get("project")} project={params.get("project") ?? ""}/>
-    <ReleaseCheck key={"release-"+params.get("project")} project={projects.find(p=>p.id===params.get("project"))?.id??""} find={q=>change("q",q)}/>
+    <details className="media-checks">
+      <summary>Check originals, copies and releases</summary>
+      <div className="row">
+        <button className="secondary" aria-pressed={params.get("q")==="is:duplicate"}
+          onClick={()=>change("q",params.get("q")==="is:duplicate"?"":"is:duplicate")}>
+          {params.get("q")==="is:duplicate"?"Show all files":"Find copies"}
+        </button>
+        <small>Copies share a saved fingerprint within the selected studios. Check the original before reuse.</small>
+      </div>
+      <CheckFile key={params.get("project")} project={params.get("project") ?? ""}/>
+      <ReleaseCheck key={"release-"+params.get("project")} project={projects.find(p=>p.id===params.get("project"))?.id??""} find={q=>change("q",q)}/>
+    </details>
     <div role="status">{result === null ? <>Couldn’t load your files. <button onClick={()=>update(new URLSearchParams(params))}>Try again</button></> :
       !result ? "Finding files…" : result.total ? `${offset+1}–${offset+result.items.length} of ${result.total} · Newest first` : <>No matching files. <a href="/?media=all">Clear filters</a></>}</div>
-    <div className={list?"media-list":"media-grid"}>{result?.items.map(f=>{
-      const src = "/api/assets/"+encodeURIComponent(f.id)+"/file";
-      return <div key={f.id} className="file-match"><a href={`#/a/${encodeURIComponent(f.project_id)}/${encodeURIComponent(f.id)}`}>
-        {f.kind==="image"?<img loading="lazy" src={result.previews && f.preview ? "/api/studio/assets/"+encodeURIComponent(f.id)+"/preview" : src} alt="" onError={e=>{if(e.currentTarget.getAttribute("src")!==src)e.currentTarget.src=src}}/>:<b>{f.kind==="video"?"Play video":"Listen"} {f.duration_ms ? (f.duration_ms/1000).toFixed(1)+"s":""}</b>}
+    <div className={list?"media-list":"media-grid"}>{result?.items.map((f,index)=>{
+      return <div key={f.id} className="file-match"><a href={assetPath(f)}>
+        {f.kind==="image"?<Thumbnail file={f} previews={result.previews}/>:<b>{f.kind==="video"?"Video":"Audio"} {f.duration_ms ? (f.duration_ms/1000).toFixed(1)+"s":""}</b>}
         <span><small>{f.name} · {f.kind}</small><strong>{f.title || f.id}</strong>
           {list && f.caption && <span>{f.caption}</span>}
           <small>{f.mime.split("/")[1]?.toUpperCase()} · {f.width && f.height ? f.width+" × "+f.height+" · ":""}{(f.bytes/1048576).toFixed(2)} MB</small></span>
       </a>
+      <button className="cue-key" aria-label={`Preview ${f.title || f.id}`} aria-haspopup="dialog"
+        onClick={() => setPreview(index)}>Preview</button>
       {f.sha256 && <button className="secondary" onClick={()=>change("q","sha256:"+f.sha256)}
         aria-label={`Find files with the same fingerprint as ${f.title || f.id}`}>
         {f.copies && f.copies>1 ? `${f.copies} copies · ` : "SHA-256 · "}{f.sha256.slice(0,10)}
       </button>}
       </div>
     })}</div>
+    {preview !== null && result?.items[preview] &&
+      <PreviewDeck items={result.items} initial={preview} dismiss={() => setPreview(null)}/>}
     <nav className="row" aria-label="Media pages">
       {offset>0 && <button onClick={()=>{change("offset",String(Math.max(0,offset-36)));window.scrollTo(0,0)}}>Previous</button>}
       {result && offset+36<result.total && <button onClick={()=>{change("offset",String(offset+36));window.scrollTo(0,0)}}>Next</button>}
