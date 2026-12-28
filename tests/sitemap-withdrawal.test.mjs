@@ -407,6 +407,11 @@ test("home and help reuse public task instructions and only link to browser tool
     const page = await (await get(env, path)).text();
     const finder = page.split('id="task-finder"')[1].split('<script')[0];
     assert.ok(finder.includes(steps));
+    const trim = [...finder.matchAll(/<details data-terms="([^"]+)">\s*<summary>([^<]+)/g)]
+      .filter(([,words]) => words.split(" ").some(word => word.startsWith("trim")))
+      .map(([, , title]) => title);
+    assert.deepEqual(trim.slice(0, 2), ["Trim audio", "Trim a video"]);
+    assert(!trim.some(name => /album sleeve/.test(name)));
     assert.match(finder, /href="\/tools\/audio-trim#album"/);
     assert.match(finder, /href="\/tools\/images#image-watermark"/);
     assert.doesNotMatch(finder, /<form|<img|href="(?!\/tools\/)/);

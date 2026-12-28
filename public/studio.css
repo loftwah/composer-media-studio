@@ -886,6 +886,15 @@ body .creative-home .creative-local-tools a:is(:focus-visible,:hover) {
   .site-header:has(+ .public-gallery) .header-nav { gap: 0; margin-right: -.45rem; }
   .site-header:has(+ .public-gallery) .header-nav :is(a, button) { font-size: .75rem; padding-inline: .32rem; }
   .site-header:has(+ .public-gallery) .header-nav .theme-toggle { padding-inline: .32rem !important; }
+  @media (max-width: 420px) {
+    .site-header:has(+ .public-gallery) .wordmark { max-width: calc(100% - 3.5rem); }
+    .site-header:has(+ .public-gallery) .header-nav .theme-toggle {
+      position: absolute;
+      inset: .6rem .8rem auto auto;
+      min-width: 44px;
+      min-height: 44px !important;
+    }
+  }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .studio-workbench-links b, .gallery-hero-art, .gallery-actions .button, .creative-project {

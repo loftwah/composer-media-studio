@@ -51,6 +51,10 @@ const index = resources.flatMap(([, pages]) => pages.map(([title, path, descript
 // Require every meaningful word to match the same task. Only explicit
 // trigger words select a recipe, so "image" keeps the general tool overview.
 const tasks = [
+  ["/tools/audio-trim", "Trim audio", "", "trim trimmer", "cut song music recording wav mp3 track",
+    "Choose a recording, set the start and end, then choose Make WAV. Listen to the cut before you save it."],
+  ["/tools/video-clip", "Trim a video", "", "trim trimmer", "cut footage mp4 webm",
+    "Choose a video and set the start and end. Check the framing, then choose Make MP4."],
   ["/tools/images", "Cover private details in a screenshot", "#image-cover", "redact redaction hide conceal", "private information sensitive black out photo names address screenshot pdf personal details",
     "Choose Make this image. Open Cover, mosaic or blur an area and choose Solid cover. Draw over the private details, choose Make redacted PNG and check every area. Open PDF from this redacted PNG for a single page in Paperwork. Adding the PNG to the batch keeps the original too."],
   ["/tools/images", "Animate photos as a GIF", "#image-gif", "gif", "animation animate photos pictures create captions delay looping speed reverse bounce",
@@ -93,7 +97,7 @@ const tasks = [
     "Choose Save original frame PNG below the source video to pause and download a still without added captions or cropping. For the exported MP4, open Make a poster from this clip, pause the finished video, then choose Capture paused frame and Save poster PNG."],
   ["/tools/audio-trim", "Make an album sleeve from a recording", "#album", "album sleeve cover", "art artwork composer song music sound waveform recording generate create make image",
     "Choose audio and move the playhead. Choose Select 10 seconds, then Make WAV and Save WAV. Open Make an album sleeve in Composer and choose the saved WAV under Add a recording."],
-  ["/tools/audio-trim", "Loop a selection before trimming audio", "", "loop playhead waveform", "range selection preview try audio listen cut song music track clip wav mp3 trim video",
+  ["/tools/audio-trim", "Loop a selection before trimming audio", "", "loop playhead waveform", "range selection preview try audio listen cut song music track clip wav mp3",
     "Choose audio. Tap the waveform or use the arrow keys, then choose Set start here. Move the playhead and choose Set end here. Loop selection plays the cut with fades and low cut. Make WAV renders one pass. For clips up to 16 MiB, choose Use this WAV in a video to open Add Music and select your video there."],
   ["/tools/audio-trim", "Fade music in or out", "", "fade fades", "in out mp3 wav clip",
     "Set the start and end, then enter fade lengths in seconds. Make WAV applies the fades. Listen before choosing Save WAV."],
@@ -105,7 +109,7 @@ const tasks = [
     "Choose two WAVs. Press Play and switch between them at the same playhead. Playback stops at the end of the shorter file."],
 ] as const;
 const taskIndex = tasks.map(([path, title, fragment, triggers, keywords, steps]) => ({
-  title, fragment, filters: [...terms([title, path, triggers, keywords].join(" "))].join(" "),
+  title, fragment, filters: [...terms([title, path.replace("audio-trim", "audio"), triggers, keywords].join(" "))].join(" "),
   path, triggers: terms(triggers), words: terms(title + " " + triggers + " " + keywords + " " + steps), steps,
 }));
 
