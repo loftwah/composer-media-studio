@@ -173,3 +173,34 @@ test("source lookup failures surface as errors rather than zeroed metrics", asyn
     env.DB.prepare = originalPrepare;
   }
 });
+
+test("download only reuses a displayed capture while its authorised evidence still matches", async () => {
+  const { env, project } = await setup({projectId: "prj_capture"});
+  const cookie = await ownerCookie(env);
+  const at = Date.now() - 2 * 86_400_000;
+  const path = ROUTE(project.id);
+  await env.DB.prepare(
+    "INSERT INTO assets(id,project_id,kind,r2_key,mime,bytes,sha256,source,created_at,updated_at) VALUES('still',?1,'image','k','image/png',100,'hash','upload',?2,?2)",
+  ).bind(project.id, at).run();
+  await env.DB.prepare(
+    "INSERT INTO local_render_receipts(id,project_id,output_asset_id,snapshot_json,created_at,expires_at) VALUES('receipt',?1,'still','{}',?2,?3)",
+  ).bind(project.id, at-1000, at+1000).run();
+  const capture = await (await call(env, path + "?days=7", {cookie})).json();
+  const download = path + "?download=1&from=" + capture.window.fromInclusive + "&until=" + capture.window.toExclusive;
+  const check = async () => (await call(env, download, {cookie})).json();
+  const again = await check();
+  assert.equal(capture.metrics[1].value, 1);
+  await env.DB.prepare("UPDATE assets SET deleted_at=?1 WHERE id='still'").bind(Date.now()).run();
+  const changed = await check();
+  assert.equal(changed.metrics[1].value, 0);
+  assert.deepEqual(changed.window, capture.window);
+  const { matchingCapture } = await import("../src/frontend/outcome-capture.ts");
+  assert.equal(matchingCapture(capture, changed), null);
+  assert.equal(matchingCapture(capture, {...again, generatedAt: new Date(at).toISOString()}), capture);
+  for (const patch of [
+    { projectId: "other" }, { window: {...again.window, fromInclusive: "2026-01-01"} },
+    { source: {...again.source, revision: "other"} },
+    { source: {...again.source, watermark: null} },
+    { metrics: changed.metrics },
+  ]) assert.equal(matchingCapture(capture, {...again, ...patch}), null);
+});

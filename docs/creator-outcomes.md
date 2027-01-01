@@ -2,7 +2,7 @@
 
 Studio Library → Saved outcomes reads the last seven complete UTC days for the selected project. The owner or an existing admin grant for that project can download the same v1 JSON. The private `GET /api/projects/:id/creator-outcomes` endpoint also accepts `from` and `until` calendar dates for 1–30 complete UTC days. The start is inclusive and the end is exclusive. A failed refresh leaves the previous capture marked stale. A sign-in or access failure clears it.
 
-The disclosure offers a 7/30 complete-UTC-day selector: `days=7` (the default with no date options) and `days=30` are presets that cannot be repeated, given another value, or mixed with `from`/`until`. The JSON download pins the explicit `from` and `until` of the report currently on screen, even when a refresh for another period failed.
+The disclosure offers a 7/30 complete-UTC-day selector: `days=7` (the default with no date options) and `days=30` are presets that cannot be repeated, given another value, or mixed with `from`/`until`. The JSON download pins the explicit `from` and `until` of the report currently on screen, even when a refresh for another period failed. Studio checks access again and compares the report with the one on screen. If the evidence changed, review the updated figures before downloading again. An unchanged report keeps the original capture time.
 
 | Metric key | Unit | Qualifying record |
 | --- | --- | --- |

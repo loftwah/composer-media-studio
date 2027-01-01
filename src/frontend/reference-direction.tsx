@@ -1,3 +1,4 @@
+import { downloadJson } from "./download-json";
 import { useRef, useState } from 'react';
 import {
   readLibrary,
@@ -16,18 +17,6 @@ type Draft = {
   targetSeconds: number;
   scenes: Scene[];
 };
-
-function download(value: unknown, file: string) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(value, null, 2) + '\n'], {
-      type: 'application/json',
-    }),
-  );
-  link.download = file;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-}
 
 export function Direction({
   draft,
@@ -254,14 +243,14 @@ export function Direction({
             <button
               type="button"
               className="secondary"
-              onClick={() => download(plan, 'shot-plan.json')}
+              onClick={() => downloadJson(plan, 'shot-plan.json')}
             >
               Download shot plan
             </button>
             <button
               type="button"
               className="quiet"
-              onClick={() => download(query, 'brief.json')}
+              onClick={() => downloadJson(query, 'brief.json')}
             >
               Download brief
             </button>
