@@ -171,3 +171,38 @@ test("the project audit view is bounded and only returns this project's rows", a
   assert.deepEqual(view.items[0].previousState, { listed: false, hidden: false, withdrawn: false });
   assert.deepEqual(view.items[0].resultingState, { listed: true, hidden: false, withdrawn: false });
 });
+
+test("two concurrent retries record a single transition for each visibility change", async () => {
+  const { bulkPublicationChange } = await import("../src/lib/publication-bulk.ts");
+  const { env, project } = await setup();
+  const asset = await addAsset(env, project, { id: "asset_retry", kind: "image", source: "upload" });
+  await publication(env, project, { id: "pub_retry", assetId: asset.id, slug: "retry" });
+  for (const action of ["publish", "unlist", "withdraw"]) {
+    const change = () => bulkPublicationChange(env, project.id, { action, publicationIds: ["pub_retry"] });
+    const pair = await Promise.all([change(), change()]);
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM publication_audit WHERE action=?1").bind(action).first();
+    assert.equal(count.n, 1, action);
+    assert.equal(pair[0].changed + pair[1].changed, 1);
+    assert.equal((await change()).changed, 0);
+  }
+  const { parseOutcomeWindow, readCreatorOutcomes } = await import("../src/lib/creator-outcomes.ts");
+  const now = Date.now() + 86400000;
+  const window = parseOutcomeWindow(new URLSearchParams(), now);
+  const report = await readCreatorOutcomes(env.DB, project.id, window, { producer: "fixture", revision: "test", now });
+  assert.deepEqual(Object.fromEntries(report.metrics.map(m => [m.key, m.value])), {
+    saved_provider_outputs: 0, saved_local_exports: 0,
+    publication_published: 1, publication_unlisted: 1, publication_withdrawn: 1,
+  });
+});
+
+test("a failed visibility update rolls back the transition claim", async () => {
+  const { bulkPublicationChange } = await import("../src/lib/publication-bulk.ts");
+  const { env, project } = await setup();
+  const asset = await addAsset(env, project, { id: "asset_abort", kind: "image", source: "upload" });
+  await publication(env, project, { id: "pub_abort", assetId: asset.id, slug: "abort" });
+  env.DB.exec("CREATE TRIGGER fail_update BEFORE UPDATE ON publications BEGIN SELECT RAISE(ABORT, 'fixture'); END");
+  const result = await bulkPublicationChange(env, project.id, { action: "publish", publicationIds: ["pub_abort"] });
+  assert.equal(result.blocked, 1);
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM publication_audit").first()).n, 0);
+  assert.equal((await env.DB.prepare("SELECT listed FROM publications WHERE id='pub_abort'").first()).listed, 0);
+});

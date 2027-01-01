@@ -86,18 +86,6 @@ interface AuditActor {
   mode: "bridge" | "owner";
 }
 
-interface InsertAuditInput {
-  projectId: string;
-  publicationId: string;
-  action: string;
-  previous: PublicationState;
-  resulting: PublicationState;
-  stamp: number;
-  actor: AuditActor;
-  listed: number;
-  hidden: number;
-}
-
 type BulkAction = "publish" | "unlist" | "withdraw";
 type BulkResult =
   | "published"
@@ -162,30 +150,6 @@ function actorOf(session: AuditSession | undefined): AuditActor {
   };
 }
 
-function insertAudit(env: PublicationBulkEnv, { projectId, publicationId, action, previous, resulting, stamp, actor, listed, hidden }: InsertAuditInput) {
-  // The SELECT only matches when the row really holds the state this action
-  // just wrote, so the audit row and the change cannot disagree.
-  return env.DB.prepare(
-    `INSERT INTO publication_audit(id,project_id,publication_id,asset_id,actor,actor_name,session_mode,action,previous_state,resulting_state,created_at)
-     SELECT ?1,p.project_id,p.id,p.asset_id,?2,?3,?4,?5,?6,?7,?8
-     FROM publications p
-     WHERE p.id=?9 AND p.project_id=?10 AND p.revoked_at IS NULL AND p.listed=?11 AND p.hidden=?12`,
-  ).bind(
-    id("audit"),
-    actor.actor,
-    actor.actorName,
-    actor.mode,
-    action,
-    JSON.stringify(previous),
-    JSON.stringify(resulting),
-    stamp,
-    publicationId,
-    projectId,
-    listed,
-    hidden,
-  );
-}
-
 /**
  * Change one bounded set of publications to `publish`, `unlist` or `withdraw`.
  *
@@ -236,32 +200,37 @@ export async function bulkPublicationChange(env: PublicationBulkEnv, projectId: 
       }
 
       const stamp = now();
+      const auditId = id("audit");
+      const resulting = action === "withdraw"
+        ? { ...previous, withdrawn: true }
+        : { listed: action === "publish", hidden: action === "unlist" && previous.hidden, withdrawn: false };
+      // A concurrent request can finish after the read. In one atomic batch,
+      // claim only the exact state observed and update only on that claim.
+      const [, update] = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO publication_audit(id,project_id,publication_id,asset_id,actor,actor_name,session_mode,action,previous_state,resulting_state,created_at)
+           SELECT ?1,p.project_id,p.id,p.asset_id,?2,?3,?4,?5,?6,?7,?8
+           FROM publications p
+           WHERE p.id=?9 AND p.project_id=?10 AND p.revoked_at IS NULL AND p.listed=?11 AND p.hidden=?12
+             AND p.asset_id=?13 AND (?5 <> 'publish' OR EXISTS (
+               SELECT 1 FROM assets a WHERE a.id=p.asset_id AND a.project_id=p.project_id
+                 AND a.deleted_at IS NULL AND a.erasure_pending=0
+             ))`,
+        ).bind(auditId, actor.actor, actor.actorName, actor.mode, action, JSON.stringify(previous),
+          JSON.stringify(resulting), stamp, row.id, projectId, row.listed, row.hidden, row.asset_id),
+        env.DB.prepare(
+          `UPDATE publications SET listed=?3,hidden=?4,revoked_at=?5
+           WHERE id=?1 AND project_id=?2 AND revoked_at IS NULL AND EXISTS (
+             SELECT 1 FROM publication_audit WHERE id=?6 AND publication_id=?1 AND project_id=?2
+           )`,
+        ).bind(row.id, projectId, Number(resulting.listed), Number(resulting.hidden),
+          resulting.withdrawn ? stamp : null, auditId),
+      ]);
+      if (!Number(update.meta?.changes ?? update.changes ?? 0)) {
+        results.push({ publicationId, result: "failed", detail: "The publication or asset changed. Refresh before trying again." });
+        continue;
+      }
       if (action === "withdraw") {
-        const [update] = await env.DB.batch([
-          env.DB.prepare(
-            "UPDATE publications SET revoked_at=?3 WHERE id=?1 AND project_id=?2 AND revoked_at IS NULL",
-          ).bind(row.id, projectId, stamp),
-          env.DB.prepare(
-            `INSERT INTO publication_audit(id,project_id,publication_id,asset_id,actor,actor_name,session_mode,action,previous_state,resulting_state,created_at)
-             SELECT ?1,p.project_id,p.id,p.asset_id,?2,?3,?4,'withdraw',?5,?6,?7
-             FROM publications p WHERE p.id=?8 AND p.project_id=?9 AND p.revoked_at=?10`,
-          ).bind(
-            id("audit"),
-            actor.actor,
-            actor.actorName,
-            actor.mode,
-            JSON.stringify(previous),
-            JSON.stringify({ ...previous, withdrawn: true }),
-            stamp,
-            row.id,
-            projectId,
-            stamp,
-          ),
-        ]);
-        if (!Number(update.meta?.changes ?? update.changes ?? 0)) {
-          results.push({ publicationId, result: "unchanged", previous, resulting: previous });
-          continue;
-        }
         try {
           // Cached previews must stop with the page. A failed byte delete still
           // leaves the row withdrawn, and the page route checks withdrawal first.
@@ -269,41 +238,10 @@ export async function bulkPublicationChange(env: PublicationBulkEnv, projectId: 
         } catch (error) {
           console.warn("Could not remove a withdrawn publication preview", row.id, (error as { message?: unknown } | null)?.message);
         }
-        results.push({
-          publicationId,
-          result: "withdrawn",
-          previous,
-          resulting: { ...previous, withdrawn: true },
-        });
-        continue;
-      }
-
-      const listed = action === "publish" ? 1 : 0;
-      const hidden = action === "publish" ? 0 : (previous.hidden ? 1 : 0);
-      const resulting = { listed: Boolean(listed), hidden: Boolean(hidden), withdrawn: false };
-      const [update] = await env.DB.batch([
-        env.DB.prepare(
-          "UPDATE publications SET listed=?3,hidden=?4 WHERE id=?1 AND project_id=?2 AND revoked_at IS NULL",
-        ).bind(row.id, projectId, listed, hidden),
-        insertAudit(env, {
-          projectId,
-          publicationId: row.id,
-          action,
-          previous,
-          resulting,
-          stamp,
-          actor,
-          listed,
-          hidden,
-        }),
-      ]);
-      if (!Number(update.meta?.changes ?? update.changes ?? 0)) {
-        results.push({ publicationId, result: "unchanged", previous, resulting: previous });
-        continue;
       }
       results.push({
         publicationId,
-        result: action === "publish" ? "published" : "unlisted",
+        result: action === "withdraw" ? "withdrawn" : action === "publish" ? "published" : "unlisted",
         previous,
         resulting,
       });
