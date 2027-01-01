@@ -13,17 +13,18 @@ export async function checkOriginal(projectId: string, file: File, signal: Abort
     method: "POST", headers: {"Content-Type":"application/json"}, redirect:"error", signal,
     body: JSON.stringify({ sha256, size: file.size, mime }),
   });
+  if (response.status === 409)
+    throw new Error("The saved original is missing or has changed. Check Storage health before reusing it.");
+  if (response.status === 503)
+    throw new Error("Couldn’t check the saved original. Try again.");
   if (!response.ok) throw new Error("Couldn’t check the catalogue. Check your studio access and try again.");
   const data = await response.json();
-  if (data.projectId !== projectId || data.readOnly !== true || data.fingerprint?.sha256 !== sha256)
+  if (data.projectId !== projectId || data.readOnly !== true || data.fingerprint?.sha256 !== sha256 ||
+      data.fingerprint.size !== file.size || data.fingerprint.mime !== mime || data.writes !== 0)
     throw new Error("Couldn’t confirm the project or file. Try again.");
   if (data.duplicate === null) return null;
+  if (data.storedBytesVerified !== true || typeof data.duplicate?.id !== "string" || !data.duplicate.id)
+    throw new Error("Couldn’t verify the saved bytes. Refresh and try again.");
   const { id, title } = data.duplicate;
-  const stored = await fetch("/api/assets/" + encodeURIComponent(id) + "/file", {cache:"no-store",redirect:"error",signal});
-  if (!stored.ok)
-    throw new Error("A record matches, but the saved file is unavailable. Check access or storage before reusing it.");
-  const bytes = new Uint8Array(await stored.arrayBuffer());
-  if (bytes.byteLength !== file.size || await sha256Hex(bytes) !== sha256)
-    throw new Error("The saved file differs from its record. Check the original before reusing it.");
   return { title: String(title || id), href: "#/a/" + encodeURIComponent(projectId) + "/" + encodeURIComponent(id) };
 }

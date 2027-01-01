@@ -1099,6 +1099,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
         match: "sha256+size+mime",
         filenameUsed: false,
         fingerprint: lookup.fingerprint,
+        storedBytesVerified: Boolean(lookup.duplicate),
         duplicate: lookup.duplicate
           ? assetView(lookup.duplicate, {
               duplicate: true,

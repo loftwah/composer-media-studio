@@ -35,7 +35,7 @@ function CheckFile({ project }: { project: string }) {
   return <details>
     <summary>Check for a saved original</summary>
     {project ? <>
-      <p>Only the fingerprint, size and file type go to the selected studio. Your browser downloads the matching original to verify it.</p>
+      <p>Only the fingerprint, size and file type go to the selected studio. Studio checks the saved bytes without sending the original to your browser.</p>
       <label>Choose a file to check
         <input type="file" onChange={event => {
           const file = event.currentTarget.files?.[0];

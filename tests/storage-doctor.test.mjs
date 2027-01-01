@@ -275,6 +275,7 @@ test("same bytes, size and MIME are reported and reused without a second object 
   assert.equal(preflight.status, 200);
   const preflightPayload = await preflight.json();
   assert.equal(preflightPayload.writes, 0);
+  assert.equal(preflightPayload.storedBytesVerified, true);
   assert.equal(preflightPayload.duplicate.id, original.id);
   assert.equal(preflightPayload.duplicate.parentAssetId, source.id);
   assert.equal(preflightPayload.duplicate.generationId, "gen_reuse");
@@ -479,4 +480,25 @@ test("preflight and reuse check the stored bytes again without publishing or cop
   assert.equal(env.MEDIA.puts.length, puts);
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM assets").get().n, 1);
   assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM publications").get().n, 0);
+});
+
+test("the reader accepts only a verified preflight without a second download", async (t) => {
+  const { checkOriginal } = await import("../src/frontend/check-original.ts");
+  const file = new File(["abc"], "renamed.png", { type: "image/png" });
+  const signal = new AbortController().signal;
+  let verified = true;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(url);
+    return Response.json({
+      projectId: "prj_read", readOnly: true, writes: 0,
+      fingerprint: JSON.parse(options.body), duplicate: { id: "asset_saved" },
+      storedBytesVerified: verified,
+    });
+  });
+  const result = await checkOriginal("prj_read", file, signal);
+  assert.equal(result.href, "#/a/prj_read/asset_saved");
+  verified = false;
+  await assert.rejects(checkOriginal("prj_read", file, signal), /verify the saved bytes/);
+  assert.deepEqual(requests, Array(2).fill("/api/projects/prj_read/assets/preflight"));
 });
