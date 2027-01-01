@@ -242,7 +242,7 @@ test("same filename with different bytes is not a duplicate", async () => {
 
 test("same bytes, size and MIME are reported and reused without a second object or lineage change", async () => {
   const { env, project } = await setup({ projectId: "prj_reuse" });
-  const digest = sha("same fictional bytes");
+  const digest = sha(new Uint8Array(7));
   const source = await insertAsset(env, project, {
     id: "asset_reuse_source", title: "Fictional source still", bytes: 5, createdAt: 800,
   });
@@ -444,4 +444,39 @@ test("repeated shots keep the first saved use in order and do not consume the re
   const extra = await assetUsageReport(env, project, "shared");
   assert.equal(extra.coverage.usesTruncated, true);
   assert.deepEqual(extra.uses, full.uses);
+});
+
+test("preflight and reuse check the stored bytes again without publishing or copying", async () => {
+  const { env, project } = await setup({ projectId: "prj_recheck" });
+  const cookie = await ownerCookie(env);
+  const bytes = new Uint8Array(7);
+  const asset = await insertAsset(env, project, {
+    id: "asset_recheck", bytes: bytes.length, fingerprint: sha(bytes), object: false,
+  });
+  const check = (action) => call(env, `/api/projects/${project.id}/assets/${action}`, {
+    cookie, method: "POST",
+    body: { assetId: asset.id, sha256: asset.sha256, size: bytes.length, mime: asset.mime, filename: "renamed.png" },
+  });
+  for (const replacement of [null, new Uint8Array(8), bytes.slice().fill(1)]) {
+    if (replacement) await env.MEDIA.put(asset.r2_key, replacement);
+    for (const action of ["preflight", "reuse"]) {
+      const response = await check(action);
+      assert.equal(response.status, 409);
+      const payload = await response.json();
+      assert.equal(payload.error.code, "original_unavailable");
+      assert.ok(!JSON.stringify(payload).includes(asset.id));
+    }
+  }
+  await env.MEDIA.put(asset.r2_key, bytes);
+  const puts = env.MEDIA.puts.length;
+  for (const action of ["preflight", "reuse"]) {
+    assert.equal((await check(action)).status, 200);
+  }
+  env.MEDIA.get = async () => { throw Error("private key"); };
+  const failed = await check("reuse");
+  assert.equal(failed.status, 503);
+  assert.ok(!(await failed.text()).includes("private key"));
+  assert.equal(env.MEDIA.puts.length, puts);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM assets").get().n, 1);
+  assert.equal(env.DB.db.prepare("SELECT COUNT(*) AS n FROM publications").get().n, 0);
 });

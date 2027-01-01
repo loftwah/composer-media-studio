@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {sceneUpdate, reviseScene} from './lib/scene-plan.ts';
 import {renderer, scanUpdate, savedScan} from './lib/scan-recipe.ts';
 import { checkReleaseFiles } from "./lib/release-file-check.mjs";
@@ -1089,7 +1090,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
     }
 
     if (rest === "assets/preflight" && method === "POST") {
-      const lookup = await findDuplicateOriginal(env, project, await body(request, 4096));
+      const lookup = await verifiedDuplicate(env, project, await body(request, 4096));
       if (!lookup.valid) throw new HttpError(400, lookup.reason, "invalid_fingerprint");
       return json({
         readOnly: true,
@@ -1114,7 +1115,7 @@ async function handleApi(request, env, url, ctx, scopedAgent = null) {
       const input = await body(request, 4096);
       const assetId = String(input.assetId ?? "");
       if (!/^[a-z0-9_]{4,80}$/i.test(assetId)) throw new HttpError(400, "Choose a saved original from this project.", "invalid_asset");
-      const lookup = await findDuplicateOriginal(env, project, input);
+      const lookup = await verifiedDuplicate(env, project, input);
       if (!lookup.valid) throw new HttpError(400, lookup.reason, "invalid_fingerprint");
       if (!lookup.duplicate || lookup.duplicate.id !== assetId)
         throw new HttpError(409, "That original no longer matches this project's saved file. Upload the file again or choose the current original.", "duplicate_not_found");
@@ -1868,7 +1869,7 @@ async function receiveAssetUpload(request, env, url, linkId) {
   if (bytes.length > limit)
     throw new HttpError(413, `${sniffed.kind === "image" ? "Images" : sniffed.kind === "audio" ? "Audio" : "Videos"} must stay under ${limit / 1024 / 1024} MiB. Nothing was saved.`, "too_large");
 
-  const duplicate = await findDuplicateOriginal(env, project, { sha256: hash, size: bytes.length, mime: sniffed.mime });
+  const duplicate = await verifiedDuplicate(env, project, { sha256: hash, size: bytes.length, mime: sniffed.mime });
   if (!duplicate.valid) throw new HttpError(400, duplicate.reason, "invalid_fingerprint");
   if (!await claimUploadLink(env, link)) {
     const latest = await loadUploadLink(env, link.id);
@@ -2716,3 +2717,29 @@ export default {
     ctx.waitUntil(refreshCapabilities(env).catch((error) => console.error("Capability refresh unavailable", error?.message ?? error)));
   },
 };
+
+// Metadata identifies a candidate. Recheck its actual object on every use,
+// including after a successful preflight and before consuming an upload link.
+async function verifiedDuplicate(env, project, input) {
+  const lookup = await findDuplicateOriginal(env, project, input);
+  if (!lookup.valid || !lookup.duplicate) return lookup;
+  const { sha256, size } = lookup.fingerprint;
+  try {
+    const object = await env.MEDIA.get(lookup.duplicate.r2_key);
+    if (object?.size === size) {
+      const hash = createHash("sha256");
+      let read = 0;
+      for await (const chunk of object.body) {
+        read += chunk.byteLength;
+        if (read > size) break;
+        hash.update(chunk);
+      }
+      if (read === size && hash.digest("hex") === sha256) return lookup;
+    } else {
+      await object?.body.cancel();
+    }
+  } catch {
+    throw new HttpError(503, "Couldn’t check the saved original. Try again.", "original_check_failed");
+  }
+  throw new HttpError(409, "The saved original is missing or has changed. Check Storage health before reusing it.", "original_unavailable");
+}
