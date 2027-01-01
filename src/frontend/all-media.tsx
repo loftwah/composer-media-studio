@@ -1,3 +1,4 @@
+import { VideoFrame } from "./video-frame";
 import { ReleaseCheck } from "./release-check";
 import { checkOriginal } from "./check-original.ts";
 import { useEffect, useRef, useState } from "react";
@@ -42,7 +43,7 @@ function CheckFile({ project }: { project: string }) {
           event.currentTarget.value = "";
         }} />
       </label>
-      <p role="status">{message} {match && <a href={match.href}>{match.title}</a>}</p>
+      <p role="status">{message} {match && <a href={(location.pathname === "/share-source" ? "/studio" : "")+match.href}>{match.title}</a>}</p>
     </> : <p>Choose a studio above to compare a file without uploading it.</p>}
   </details>;
 }
@@ -113,10 +114,11 @@ function PreviewDeck({ items, initial, dismiss }: {
 }
 
 function assetPath(file: FileItem) {
-  return "#/a/" + encodeURIComponent(file.project_id) + "/" + encodeURIComponent(file.id);
+  return (location.pathname === "/share-source" ? "/studio" : "") + "#/a/" + encodeURIComponent(file.project_id) + "/" + encodeURIComponent(file.id);
 }
 
 export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
+  const embedded = location.pathname === "/share-source";
   const [params, update] = useState(() => new URLSearchParams(location.search));
   const [result, show] = useState<{ previews: boolean; items: FileItem[]; total: number } | null>();
   const [list, toggle] = useState(false);
@@ -131,7 +133,7 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
     const saved = new URLSearchParams(next);
     saved.delete("q");
     if(next.has("q")) saved.delete("offset");
-    history.replaceState(history.state, "", "/?" + saved);
+    history.replaceState(history.state, "", location.pathname + "?" + saved);
     setPreview(null);
     show(undefined);
     update(next);
@@ -150,11 +152,11 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [params]);
   return <div className="all-media">
-    <header className="creative-intro">
+    {!embedded && <header className="creative-intro">
       <div><a href="/">Your studios</a><h1>All media</h1>
       <p>Includes private files. Open a file to review it before sharing.</p></div>
       <a href={composerShare + "/library"} className="button secondary">Browse public media</a>
-    </header>
+    </header>}
     <div className="media-tools">
       <input type="search" placeholder="Search titles, captions and studios" aria-label="Search media" maxLength={160} value={params.get("q") ?? ""} onChange={e=>change("q",e.target.value)}/>
       <select aria-label="Studio" value={params.get("project") ?? ""} onChange={e=>change("project",e.target.value)}>
@@ -180,11 +182,11 @@ export function AllMedia({projects}: {projects: ProjectSummaryV1[]}) {
       <ReleaseCheck key={"release-"+params.get("project")} project={projects.find(p=>p.id===params.get("project"))?.id??""} find={q=>change("q",q)}/>
     </details>
     <div role="status">{result === null ? <>Couldn’t load your files. <button onClick={()=>update(new URLSearchParams(params))}>Try again</button></> :
-      !result ? "Finding files…" : result.total ? `${offset+1}–${offset+result.items.length} of ${result.total} · Newest first` : <>No matching files. <a href="/?media=all">Clear filters</a></>}</div>
+      !result ? "Finding files…" : result.total ? `${offset+1}–${offset+result.items.length} of ${result.total} · Newest first` : <>No matching files. <button onClick={()=>{history.replaceState(null,"",location.pathname+"?media=all");update(new URLSearchParams("media=all"))}}>Clear filters</button></>}</div>
     <div className={list?"media-list":"media-grid"}>{result?.items.map((f,index)=>{
       return <div key={f.id} className="file-match"><a href={assetPath(f)}>
-        {f.kind==="image"?<Thumbnail file={f} previews={result.previews}/>:<b>{f.kind==="video"?"Video":"Audio"} {f.duration_ms ? (f.duration_ms/1000).toFixed(1)+"s":""}</b>}
-        <span><small>{f.name} · {f.kind}</small><strong>{f.title || f.id}</strong>
+        {f.kind==="image"?<Thumbnail file={f} previews={result.previews}/>:f.kind==="video"?<VideoFrame id={f.id} duration={f.duration_ms}/>:<b>Audio {f.duration_ms ? (f.duration_ms/1000).toFixed(1)+"s":""}</b>}
+        <span><strong>{f.title || f.id}</strong><small>{f.name} · {f.kind}</small>
           {list && f.caption && <span>{f.caption}</span>}
           <small>{f.mime.split("/")[1]?.toUpperCase()} · {f.width && f.height ? f.width+" × "+f.height+" · ":""}{(f.bytes/1048576).toFixed(2)} MB</small></span>
       </a>

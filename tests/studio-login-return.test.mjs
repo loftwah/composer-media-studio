@@ -94,6 +94,8 @@ test("retains a comparison destination without allowing an external URL", () => 
 test("All media returns once and never carries extra queries or redirects", () => {
   const tab = storage();
   const route = "/studio?media=all";
+  assert.equal(normalizeStudioSignInRoute(route+"&kind=video"),route+"&kind=video");
+  assert.equal(normalizeStudioSignInRoute(route+"&kind=video&q=secret"),"");
   rememberStudioSignInRoute(route, tab, now);
   assert.equal(consumeStudioSignInRoute("", tab, now + 1), route);
   assert.equal(consumeStudioSignInRoute("", tab, now + 2), "");

@@ -38,6 +38,7 @@ try {
       const matches = items.filter((item) => !kind || item.kind === kind);
       return route.fulfill({ json: { items: matches, total: matches.length } });
     }
+    if (path === "/api/assets/1/file") return route.fulfill({path:resolve("public/image-workbench-demo.mp4"),contentType:"video/mp4"});
     if (path.startsWith("/api/assets/")) return route.fulfill({ status: 404 });
     if (/^\/(creative|brand)\//.test(path) || path === "/studio.css")
       return route.fulfill({ path: resolve("public", path.slice(1)) });
@@ -45,6 +46,10 @@ try {
   });
   await page.goto("http://localhost/?media=all");
   const key = page.getByRole("button", { name: "Preview Take 0" });
+  await page.waitForFunction(()=>{
+    const frame=document.querySelector(".take-frame canvas");
+    return frame && frame.width!==300 && frame.getContext("2d").getImageData(0,0,frame.width,frame.height).data.some((x,i)=>i%4!==3 && x>30);
+  });
   await key.press("Enter");
   await page.getByRole("alert").waitFor();
   await page.keyboard.press("ArrowRight");

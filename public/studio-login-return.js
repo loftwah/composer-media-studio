@@ -26,7 +26,7 @@ function normalizeCompareReturn(value) {
     return validated.size ? `/compare?${validated}` : "/compare";
 }
 export function normalizeStudioSignInRoute(hash) {
-    if (hash === "/studio?media=all")
+    if (typeof hash === "string" && /^\/studio\?media=all(?:&kind=(?:audio|video|image))?$/.test(hash))
         return hash;
     if (typeof hash === "string" && hash.length <= 180 && hash.startsWith("/compare"))
         return normalizeCompareReturn(hash);

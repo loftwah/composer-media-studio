@@ -38,8 +38,18 @@ export function studioResponseHeaders(response: Response, pathname: string, env:
   const studioShell = (pagePath === "/" || pagePath === "/studio") &&
     response.headers.get("cache-control") === "private, no-store";
   const shareImages = env.WOODHOUSE_SHARE === "true" && studioShell;
-  return securityHeaders(response, shareImages, {
-    noReferrer: reviewPath,
+  const source = pathname === "/share-source" && response.status === 200 &&
+    response.headers.get("cache-control") === "private, no-store" &&
+    response.headers.get("content-type")?.startsWith("text/html");
+  const secured = securityHeaders(response, shareImages, {
+    noReferrer: reviewPath || source,
     composerArtwork: pagePath === "/tools/images",
   });
+  if (source) {
+    secured.headers.delete("x-frame-options");
+    secured.headers.set("content-security-policy", secured.headers.get("content-security-policy")!
+      .replace("frame-ancestors 'none'", "frame-ancestors https://maestro.loftwah.com https://composer.loftwah.com")
+      .replace("form-action 'self'", "form-action 'none'"));
+  }
+  return secured;
 }

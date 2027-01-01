@@ -9,8 +9,8 @@ const rememberReturn = () => {
     if (compareSignIn)
         rememberStudioSignInRoute(form.querySelector('[name="next"]')?.value);
     else if (studioSignIn) {
-        const library = location.pathname === "/studio" && location.search === "?media=all";
-        rememberStudioSignInRoute(location.hash || (library ? "/studio?media=all" : ""));
+        const library = location.pathname === "/studio" && new URLSearchParams(location.search).get("media") === "all";
+        rememberStudioSignInRoute(location.hash || (library ? "/studio" + location.search : ""));
     }
 };
 const continueLink = document.querySelector("[data-composer-sign-in]");

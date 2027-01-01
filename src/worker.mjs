@@ -2083,6 +2083,24 @@ async function storeAsset(env, project, bytes, { mime, title, caption, parent = 
 
 async function handlePublic(request, env, url, ctx) {
   const path = url.pathname;
+  // This page exposes only the library reader. Never embed the editor,
+  // sign-in forms or authenticated app shell in another origin.
+  if (path === "/share-source" && request.method === "GET" && env.PUBLIC_ORIGIN === "https://media.loftwah.com") {
+    const session = await readSession(env, request);
+    const kind = url.searchParams.get("kind");
+    const filter = ["video","audio","image"].includes(kind) ? "&amp;kind="+kind : "";
+    const rev = encodeURIComponent(BUILD.revision);
+    const content = session
+      ? `<main data-share-source>Loading Studio files…</main><script type="module" src="/creative/home.js?v=${rev}"></script>`
+      : `<main><h2>Sign in to see your Studio files</h2><p>Choose your workspace to return to this library.</p><a class="button" href="/studio?media=all${filter}">Continue to Studio</a></main>`;
+    return new Response(`<!doctype html><html lang="en" data-theme="${url.searchParams.get("theme")==="light"?"light":"dark"}"><head>
+      <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>Studio files · Maestro Share</title><base target="_top">
+      <link rel="stylesheet" href="/studio.css?v=${rev}"><link rel="stylesheet" href="/creative/home.css?v=${rev}">
+      </head><body class="share-source">${content}</body></html>`, {headers:{
+      "content-type":"text/html; charset=utf-8","cache-control":"private, no-store","x-robots-tag":"noindex"
+    }});
+  }
   if (path === agentSearchPath) return publicAgentSearch(request, url, publicOrigin(env, request.url), env);
 
   // Signed, single-use upload for one original. It carries no session cookie:
