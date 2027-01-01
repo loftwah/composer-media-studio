@@ -382,9 +382,9 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
       <div className="row" role="group" aria-label="Filter">{(["all", "image", "video", "audio"] as const).map(value => <button key={value} type="button" className="quiet" data-action="filter" data-filter={value} aria-pressed={filter === value}>{value[0].toUpperCase() + value.slice(1)}</button>)}</div>
     </div><div className="row"><div className="row" role="group" aria-label="Comparison mode"><button type="button" className="secondary" data-action="compare-mode" data-kind="image" aria-pressed={comparisonKind === "image"}>Compare stills</button><button type="button" className="secondary" data-action="compare-mode" data-kind="video" aria-pressed={comparisonKind === "video"}>Compare videos</button></div><label className="button secondary library-upload" htmlFor="upload">Upload media<input id="upload" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/mp4,.mp3,.wav,.m4a" hidden data-input="upload" /></label></div></div>
     {assets.length > 0 && <p className="small" id="media-hint"><strong role="status">{visible.length} of {assets.length}</strong> · Combine words like <em>portrait video</em> or use <code>is:duplicate</code> to find exact copies in this project.</p>}
-    {canViewStorage && <StorageHealthPanel key={projectId} projectId={projectId}/>}
-    {canViewStorage && <SavedOutcomes key={`outcomes-${projectId}`} projectId={projectId}/>}
-    {canViewStorage && assets.length > 0 && <PreviewBuilder key={`preview-build-${projectId}`} onBuilt={() => setPreviewToken(token => token + 1)}/>}
+    {canViewStorage && <StorageHealthPanel projectId={projectId}/>}
+    {canViewStorage && <SavedOutcomes projectId={projectId}/>}
+    {canViewStorage && assets.length > 0 && <PreviewBuilder onBuilt={() => setPreviewToken(token => token + 1)}/>}
     {comparisonKind && <section className="compare-panel" aria-labelledby="compare-title" data-solid={solidControls || undefined}>
       <div className="spread"><div><h2 id="compare-title" tabIndex={-1}>{isVideo ? "Compare videos" : "Compare stills"}</h2><p className="small">Choose two {isVideo ? "clips" : "images"} from this studio to review them side by side. Your originals stay unchanged.</p></div><div className="row compare-actions">
         <button type="button" className="secondary" aria-pressed={solidControls} onClick={toggleComparisonMaterial}>Solid</button>
@@ -470,7 +470,7 @@ function Library({ projectId, assets, query, filter, canImportShare, canViewStor
     {assets.length === 0 && <div className="card"><h2>Nothing here yet.</h2><p>Upload a photo or a clip to start the library. You can generate new stills once uploads work.</p><button type="button" className="button" data-action="tab" data-tab="create">Make the first image</button></div>}
     {assets.length > 0 && visible.length === 0 && <p className="notice">No media matches that search or filter. <button type="button" className="quiet" data-action="clear-library">Clear search and filters</button></p>}
     <div className="asset-grid">{visible.map(({ asset, fields, copies }) => <AssetCard fields={fields} copies={copies} key={asset.id} asset={asset} comparisonKind={comparisonKind} selected={compareIds.includes(asset.id)} full={selected.length >= 2} previewToken={previewToken}/>)}</div>
-    {canImportShare && <ShareImport key={projectId} projectId={projectId}/>}
+    {canImportShare && <ShareImport projectId={projectId}/>}
     <div className="dropzone library-dropzone" id="dropzone"><p><strong>Drop files here</strong> or use Upload media.</p><p className="small">JPEG, PNG, WebP, MP4, WebM, WAV, MP3 or M4A. Images and audio up to 32 MB, video up to 64 MB.</p></div>
   </div>;
 }
@@ -584,7 +584,7 @@ function AssetViewer({ projectImages, canEdit, projectId, task, asset, still, la
 
 let root: Root | undefined;
 export function renderWork(container:HTMLElement,props:WorkProps):void { root ??= createRoot(container); flushSync(()=>root!.render(<ProjectWork key={props.project.id} {...props}/>)); }
-export function renderLibrary(container: HTMLElement, props: LibraryProps): void { root ??= createRoot(container); flushSync(() => root!.render(<Library {...props}/>)); }
+export function renderLibrary(container: HTMLElement, props: LibraryProps): void { root ??= createRoot(container); flushSync(() => root!.render(<Library key={props.projectId} {...props}/>)); }
 export function renderViewer(container: HTMLElement, props: ViewerProps): void { root ??= createRoot(container); flushSync(() => root!.render(<AssetViewer {...props}/>)); }
 export function renderCreate(container: HTMLElement, props: CreateProps): void { root ??= createRoot(container); flushSync(() => root!.render(<CreateWorkbench {...props}/>)); }
 export function renderHistory(container: HTMLElement, props: HistoryProps): void { root ??= createRoot(container); flushSync(() => root!.render(<History {...props}/>)); }
