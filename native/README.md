@@ -78,3 +78,52 @@ The renderer uses the macOS video exporter. An existing file is refused.
 Choose a different name, or use **Cancel export** while the clip is rendering.
 
 In the headless unit runtime, an attempted missing-video playback remained in `Loading`; it did not demonstrate native failure reporting or elapsed-time updates. Those require a real application session. The local Rust toolchain also emitted a post-link `rust-objcopy`/`libLLVM.dylib` warning even though tests completed.
+
+### Profile repeated local review
+
+From this directory run the checks and retain the second command's output locally.
+
+```sh
+cargo test --locked
+cargo test --locked review_replay -- --ignored --nocapture
+```
+
+The opt-in replay reuses one headless workspace per size. Each of 20 cycles
+cancels a selection, rejects stale results, handles an error, changes audio
+views, checks reduced motion and returns. It checks released state and prints
+elapsed microseconds for each journey plus 60 individual idle frame calls in
+nanoseconds. The first cycle includes first use. These calls explicitly drive
+the view even at rest. Measure real wakeups and presented frames separately.
+The media replies are fixtures. The normal tests also inspect a synthetic WAV
+and, on macOS, the two [opening frames](test-fixtures/README.md).
+
+#### Windows scope
+
+The preview pins Rune ea6ddf8. [Parker's Windows investigation](https://lukeparker.dev/your-app-feels-awful-on-windows/)
+suggests checks for [Studio #3](https://github.com/loftwah/composer-media-studio/issues/3).
+
+- Rune already includes [DXGI selection](https://github.com/anomalyco/rune/pull/625),
+  [CPU first paint](https://github.com/anomalyco/rune/pull/689) and
+  [occlusion tracking](https://github.com/anomalyco/rune/pull/570). Measure
+  first useful input, GPU handover and covered idle independently. The later
+  [pipeline fix](https://github.com/anomalyco/rune/pull/2441) is absent.
+  Verify DX12, shader cache and adapter before trying Cap's DXC approach.
+  OpenCode's launcher and prewarm are separate work. Keep normal scanning
+  and signing. Studio has no Windows installer or updater to qualify yet.
+- File metadata and WAV analysis run on workers. Close drops the analysis,
+  cancels pending selection and pauses the player. Track decoder threads
+  and handles through repeated opens. Playback requests 200 ms wakes,
+  or 80 ms for active WAV visuals. Check paused and covered behaviour
+  before changing timers. Cap's camera polling and encoder readbacks
+  have no equivalent here. The avconvert child and save panel are Mac only.
+- Use an interactive x64 desktop with a reviewed build, record its digest,
+  OS, GPU, driver, DPI, power and trust prompts. Capture CPU, memory, GPU
+  and I/O with Windows Performance Recorder. Compare cold and warm starts.
+  Drop each fixture into local review. Check first picture, seek, pause,
+  keyboard and audio focus, close, reopen, resize across displays and
+  minimise. Record frame tails and resources after close. Use matched
+  alternating runs before assigning a gain. Keep browser timings separate.
+
+Windows playback uses Rune's Media Foundation path. No Windows package
+or interactive session was available for this check. Project import,
+timeline edits and Windows export remain outside this preview.

@@ -299,3 +299,38 @@ macro_rules! window {
 
 window!(minimum_window, (640., 500.));
 window!(default_window, (780., 580.));
+
+/// Opt-in timing observations. Never treat headless frame work as presentation time.
+#[test]
+#[ignore = "local performance replay, no timing threshold"]
+fn review_replay() {
+    for size in [(640., 500.), (780., 580.)] {
+        let mut app = AppTest::new(size);
+        for iteration in 0..20 {
+            let start = Instant::now();
+            app.selection();
+            let selection = start.elapsed();
+            let start = Instant::now();
+            app.audio();
+            let audio = start.elapsed();
+            let state = &app.0.state;
+            assert!(!state.review_mode);
+            assert!(state.media.is_none() && state.media_source.is_none());
+            assert!(state.audio_panel.is_none() && state.media_receive.is_none());
+
+            let mut frames = [0_u128; 60];
+            for elapsed in &mut frames {
+                let start = Instant::now();
+                app.frame();
+                *elapsed = start.elapsed().as_nanos();
+            }
+            println!(
+                "review width={} run={} selection_us={} audio_us={} idle_frame_ns={frames:?}",
+                size.0,
+                iteration,
+                selection.as_micros(),
+                audio.as_micros()
+            );
+        }
+    }
+}
